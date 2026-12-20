@@ -305,6 +305,18 @@
   },
   {
    "group": "Hỏi đáp",
+   "method": "GET",
+   "path": "/v1/feedback",
+   "summary": "Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai",
+   "use_cases": [
+    "01-05"
+   ],
+   "capability": [
+    "approve"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
    "method": "PATCH",
    "path": "/v1/feedback/{id}",
    "summary": "Xử lý báo sai (xác nhận, bác)",

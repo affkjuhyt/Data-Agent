@@ -3034,6 +3034,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai */
+        get: operations["listFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feedback/{id}": {
         parameters: {
             query?: never;
@@ -7832,6 +7849,7 @@ export interface components {
             latency_ms: number | null;
             /** Lineage Hash */
             lineage_hash: string | null;
+            my_feedback?: components["schemas"]["MyFeedback"] | null;
             /** Number Check */
             number_check: unknown;
             /**
@@ -13987,6 +14005,24 @@ export interface components {
             /** Sample Document Ids */
             sample_document_ids?: string[] | null;
         };
+        /** FeedbackCounts */
+        FeedbackCounts: {
+            /**
+             * Down
+             * @default 0
+             */
+            down: number;
+            /**
+             * Up
+             * @default 0
+             */
+            up: number;
+            /**
+             * Wrong
+             * @default 0
+             */
+            wrong: number;
+        };
         /** FeedbackCreate */
         FeedbackCreate: {
             /** Comment */
@@ -14001,6 +14037,17 @@ export interface components {
              */
             rating: "up" | "down" | "wrong";
         };
+        /** FeedbackPage */
+        FeedbackPage: {
+            counts: components["schemas"]["FeedbackCounts"];
+            /** Items */
+            items: components["schemas"]["FeedbackRow"][];
+            /**
+             * Next Page Token
+             * @default
+             */
+            next_page_token: string;
+        };
         /** FeedbackPatch */
         FeedbackPatch: {
             /** Reason */
@@ -14011,6 +14058,65 @@ export interface components {
              */
             status: "open" | "in_review" | "confirmed" | "rejected";
         };
+        /**
+         * FeedbackRow
+         * @description A row of the steward's list: the question, and the answer as the steward may read it.
+         */
+        FeedbackRow: {
+            /**
+             * Answer Id
+             * Format: uuid
+             */
+            answer_id: string;
+            /** Answer Summary */
+            answer_summary: string | null;
+            /** Comment */
+            comment: string | null;
+            /** Conversation Deleted */
+            conversation_deleted: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Error Kind */
+            error_kind: string | null;
+            /** Eval Item Id */
+            eval_item_id: string | null;
+            /** Expected Value */
+            expected_value: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Question */
+            question: string;
+            /** Rating */
+            rating: string;
+            /** Reason */
+            reason: string | null;
+            /** Reporter Name */
+            reporter_name: string | null;
+            /** Reviewer Id */
+            reviewer_id: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
         /** FeedbackToEval */
         FeedbackToEval: {
             /**
@@ -14018,6 +14124,14 @@ export interface components {
              * Format: uuid
              */
             eval_set_id: string;
+            /** Expected */
+            expected?: unknown | null;
+            /**
+             * Expected Action
+             * @default answer
+             * @enum {string}
+             */
+            expected_action?: "answer" | "clarify" | "refuse_missing_source" | "refuse_permission" | "handover" | "flag_conflict";
         };
         /** FeedbackView */
         FeedbackView: {
@@ -17311,6 +17425,20 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** MyFeedback */
+        MyFeedback: {
+            /** Error Kind */
+            error_kind: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rating */
+            rating: string;
+            /** Status */
+            status: string;
         };
         /** NextEvent */
         NextEvent: {
@@ -48322,6 +48450,126 @@ export interface operations {
             };
         };
     };
+    listFeedback: {
+        parameters: {
+            query?: {
+                rating?: ("up" | "down" | "wrong") | null;
+                status?: ("open" | "in_review" | "confirmed" | "rejected")[] | null;
+                error_kind?: ("wrong_metric" | "wrong_scope" | "wrong_period" | "wrong_number" | "wrong_document" | "other") | null;
+                from?: string | null;
+                to?: string | null;
+                page_size?: number;
+                page_token?: string;
+                /** @description A3's name for page_token */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     reviewFeedback: {
         parameters: {
             query?: never;
@@ -52149,7 +52397,7 @@ export interface operations {
                 /** @description 'me' (default without a subject or source_ref: assigned to the caller or a group of theirs) or a user id */
                 assignee?: string | null;
                 /** @description With subject_id: the requests on that object */
-                subject_kind?: ("agent_run" | "metric" | "dataset" | "data_product" | "document" | "knowledge_page" | "skill" | "pipeline" | "forecast_model" | "period_close" | "source" | "report_schedule" | "agent") | null;
+                subject_kind?: ("agent_run" | "metric" | "dataset" | "data_product" | "document" | "knowledge_page" | "skill" | "pipeline" | "forecast_model" | "period_close" | "source" | "report_schedule" | "agent" | "feedback") | null;
                 subject_id?: string | null;
                 source_ref?: string | null;
                 page_size?: number;

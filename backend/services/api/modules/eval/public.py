@@ -18,6 +18,7 @@ from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import org
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
+from services.api.modules.eval.schemas import ExpectedAction as ExpectedAction
 
 
 async def eval_set_accepts_items(

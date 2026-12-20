@@ -2609,6 +2609,16 @@
       ],
       "title": "Lineage Hash"
      },
+     "my_feedback": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MyFeedback"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "number_check": {
       "title": "Number Check"
      },
@@ -20879,6 +20889,27 @@
     "title": "ExtractionTest",
     "type": "object"
    },
+   "FeedbackCounts": {
+    "properties": {
+     "down": {
+      "default": 0,
+      "title": "Down",
+      "type": "integer"
+     },
+     "up": {
+      "default": 0,
+      "title": "Up",
+      "type": "integer"
+     },
+     "wrong": {
+      "default": 0,
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "title": "FeedbackCounts",
+    "type": "object"
+   },
    "FeedbackCreate": {
     "additionalProperties": false,
     "properties": {
@@ -20941,6 +20972,31 @@
     "title": "FeedbackCreate",
     "type": "object"
    },
+   "FeedbackPage": {
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/FeedbackCounts"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/FeedbackRow"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "default": "",
+      "title": "Next Page Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "counts"
+    ],
+    "title": "FeedbackPage",
+    "type": "object"
+   },
    "FeedbackPatch": {
     "additionalProperties": false,
     "properties": {
@@ -20973,12 +21029,217 @@
     "title": "FeedbackPatch",
     "type": "object"
    },
+   "FeedbackRow": {
+    "description": "A row of the steward's list: the question, and the answer as the steward may read it.",
+    "properties": {
+     "answer_id": {
+      "format": "uuid",
+      "title": "Answer Id",
+      "type": "string"
+     },
+     "answer_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer Summary"
+     },
+     "comment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     },
+     "conversation_deleted": {
+      "title": "Conversation Deleted",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "error_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Kind"
+     },
+     "eval_item_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eval Item Id"
+     },
+     "expected_value": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Value"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "reporter_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reporter Name"
+     },
+     "reviewer_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewer Id"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "user_id": {
+      "format": "uuid",
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "answer_id",
+     "user_id",
+     "rating",
+     "error_kind",
+     "expected_value",
+     "comment",
+     "status",
+     "reviewer_id",
+     "decided_at",
+     "reason",
+     "proposal_id",
+     "eval_item_id",
+     "created_at",
+     "updated_at",
+     "question",
+     "answer_summary",
+     "conversation_deleted",
+     "reporter_name"
+    ],
+    "title": "FeedbackRow",
+    "type": "object"
+   },
    "FeedbackToEval": {
     "additionalProperties": false,
     "properties": {
      "eval_set_id": {
       "format": "uuid",
       "title": "Eval Set Id",
+      "type": "string"
+     },
+     "expected": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
+     },
+     "expected_action": {
+      "default": "answer",
+      "enum": [
+       "answer",
+       "clarify",
+       "refuse_missing_source",
+       "refuse_permission",
+       "handover",
+       "flag_conflict"
+      ],
+      "title": "Expected Action",
       "type": "string"
      }
     },
@@ -30627,6 +30888,42 @@
      "updated_at"
     ],
     "title": "MonitorView",
+    "type": "object"
+   },
+   "MyFeedback": {
+    "properties": {
+     "error_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Kind"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "rating",
+     "error_kind",
+     "status"
+    ],
+    "title": "MyFeedback",
     "type": "object"
    },
    "NextEvent": {
@@ -84073,6 +84370,285 @@
     ]
    }
   },
+  "/v1/feedback": {
+   "get": {
+    "operationId": "listFeedback",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "rating",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "up",
+          "down",
+          "wrong"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Rating"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "open",
+           "in_review",
+           "confirmed",
+           "rejected"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "error_kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "wrong_metric",
+          "wrong_scope",
+          "wrong_period",
+          "wrong_number",
+          "wrong_document",
+          "other"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai",
+    "tags": [
+     "Hỏi đáp"
+    ],
+    "x-capability": [
+     "approve"
+    ],
+    "x-use-cases": [
+     "UC-01-05"
+    ]
+   }
+  },
   "/v1/feedback/{id}": {
    "patch": {
     "operationId": "reviewFeedback",
@@ -89774,7 +90350,8 @@
           "period_close",
           "source",
           "report_schedule",
-          "agent"
+          "agent",
+          "feedback"
          ],
          "type": "string"
         },

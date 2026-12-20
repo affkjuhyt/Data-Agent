@@ -80,7 +80,7 @@ Mỗi nhóm ghi dịch vụ sở hữu. Cột Use case dùng số rút gọn (01
 
 ### Hỏi đáp
 
-Dịch vụ: Agent runtime (qa). 23 endpoint.
+Dịch vụ: Agent runtime (qa). 24 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -98,6 +98,7 @@ Dịch vụ: Agent runtime (qa). 23 endpoint.
 | GET | /v1/answers/{id} | Câu trả lời đầy đủ: số, biểu đồ, trích dẫn | 01-01 | ask |
 | GET | /v1/answers/{id}/lineage | Cách tính một con số | 01-02 | ask |
 | POST | /v1/answers/{id}/feedback | Đánh giá hoặc báo sai | 01-05 | ask |
+| GET | /v1/feedback | Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai | 01-05 | approve |
 | PATCH | /v1/feedback/{id} | Xử lý báo sai (xác nhận, bác) | 01-05 | approve |
 | POST | /v1/feedback/{id}:to-eval | Đưa báo sai đã xác nhận vào bộ đánh giá | 01-05 | approve |
 | POST | /v1/answers/{id}/exports | Xuất kết quả ra tệp | 01-06 | ask |
@@ -701,8 +702,9 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06); under\_review khi đang bị báo sai chưa quyết (UC-01-05) | 404 not\_found |
 | GET /v1/answers/{id}/lineage | ?figure | JSON. Cây truy nguồn: chỉ số và phiên bản, bảng, cột, bộ lọc, lượt chạy SQL, kỳ chốt, mã băm (UC-01-02) | 403 policy\_denied (bước ngoài quyền hiện “ngoài quyền”, không lộ tên bảng) |
 | POST /v1/answers/{id}/feedback | rating\*, error\_kind, expected\_value, comment | Feedback | 422 validation\_failed (rating = wrong thiếu error\_kind) |
+| GET /v1/feedback | ?rating, ?status, ?error\_kind, ?from, ?to | 200, FeedbackPage: items (Feedback kèm question, answer\_summary che số theo quyền người đọc, conversation\_deleted, reporter\_name), mới nhất trước; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded | — |
 | PATCH /v1/feedback/{id} | status\*, reason | Feedback | 409 invalid\_state; 412 precondition\_failed |
-| POST /v1/feedback/{id}:to-eval | eval\_set\_id\* | EvalItem | 409 invalid\_state (chưa confirmed) |
+| POST /v1/feedback/{id}:to-eval | eval\_set\_id\*, expected, expected\_action | EvalItem; expected mặc định là expected\_value của người báo, expected\_action mặc định answer | 409 invalid\_state (chưa confirmed); 422 validation\_failed (expected\_action = answer mà không có đáp án) |
 | POST /v1/answers/{id}/exports | format\*, include\_detail\_rows | 202, Location tới export\_job. Có dòng chi tiết chứa dữ liệu cá nhân thì chuyển waiting\_approval và tạo yêu cầu duyệt (BR-85) | 403 policy\_denied; 422 business\_rule\_violated (vượt giới hạn dòng, BR-86) |
 | GET /v1/exports/{id} | — | ExportJob. Khi ready trả kèm download\_url ký có hạn 15 phút; liên kết hết hạn sau 24 giờ | 410 gone (đã hết hạn) |
 | POST /v1/explore/queries | metric\_ids\*, dimensions, filters, as\_of, compare, period, grain | QueryRun. Khám phá theo chỉ số không qua mô hình ngôn ngữ; semantic compiler sinh SQL trực tiếp; period (ISO: 2013, 2013-Q3, 2013-09, khoảng) và grain (day, week, month, quarter, year: chia theo thời gian của chính chỉ số khi chưa có chiều thời gian) | 422 business\_rule\_violated (chiều không hợp lệ với chỉ số) |

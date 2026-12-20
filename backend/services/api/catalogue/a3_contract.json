@@ -322,6 +322,23 @@
    ],
    "request_text": "rating*, error_kind, expected_value, comment"
   },
+  "GET /v1/feedback": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [
+    "rating",
+    "status",
+    "error_kind",
+    "from",
+    "to"
+   ],
+   "returns": "200, FeedbackPage: items (Feedback kèm question, answer_summary che số theo quyền người đọc, conversation_deleted, reporter_name), mới nhất trước; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded",
+   "errors": [],
+   "request_text": "?rating, ?status, ?error_kind, ?from, ?to"
+  },
   "PATCH /v1/feedback/{id}": {
    "group": "Hỏi đáp",
    "groups": [
@@ -351,17 +368,23 @@
     "Hỏi đáp"
    ],
    "body": {
-    "eval_set_id": true
+    "eval_set_id": true,
+    "expected": false,
+    "expected_action": false
    },
    "query": [],
-   "returns": "EvalItem",
+   "returns": "EvalItem; expected mặc định là expected_value của người báo, expected_action mặc định answer",
    "errors": [
     [
      409,
      "invalid_state"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "eval_set_id*"
+   "request_text": "eval_set_id*, expected, expected_action"
   },
   "POST /v1/answers/{id}/exports": {
    "group": "Hỏi đáp",

@@ -534,7 +534,7 @@ async def test_only_confirmed_feedback_goes_to_eval_once(world: World, seed: See
         created = await api.post(
             f"/v1/answers/{answer}/feedback",
             headers=as_(world, "asker"),
-            json={"rating": "wrong", "error_kind": "wrong_period"},
+            json={"rating": "wrong", "error_kind": "wrong_period", "expected_value": "Quý 3"},
         )
         feedback = created.json()["id"]
         url = f"/v1/feedback/{feedback}:to-eval"

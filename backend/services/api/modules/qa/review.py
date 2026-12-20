@@ -17,7 +17,8 @@ from collections.abc import Iterable
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db.models import qa
+from libs.dataagent_db.models import governance, qa
+from libs.dataagent_db.models import org as org_models
 
 DOWN_VOTES_FOR_REVIEW = 3
 DOWN_VOTE_WINDOW = datetime.timedelta(days=7)
@@ -39,3 +40,61 @@ async def under_review(session: AsyncSession, answer_ids: Iterable[uuid.UUID]) -
         .distinct()
     )
     return set(rows)
+
+
+async def restricted(session: AsyncSession, data_space: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Whether an active access policy of the Data Space is aimed at this person (by name, role or
+    group, for what a person reads): they may not see every figure an answer there can hold. A
+    policy aimed at everyone does not count, since no one in the space sees more than they do."""
+    policies = (
+        await session.scalars(
+            select(governance.AccessPolicy.applies_to).where(
+                governance.AccessPolicy.data_space_id == data_space,
+                governance.AccessPolicy.status == "active",
+            )
+        )
+    ).all()
+    if not policies:
+        return False
+    roles = {
+        str(r)
+        for r in (
+            await session.scalars(
+                select(org_models.UserRole.role_id).where(org_models.UserRole.user_id == user_id)
+            )
+        ).all()
+    }
+    roles |= {
+        str(r)
+        for r in (
+            await session.scalars(
+                select(org_models.DataSpaceMember.role_id).where(
+                    org_models.DataSpaceMember.data_space_id == data_space,
+                    org_models.DataSpaceMember.principal_type == "user",
+                    org_models.DataSpaceMember.principal_id == user_id,
+                )
+            )
+        ).all()
+    }
+    groups = {
+        str(g)
+        for g in (
+            await session.scalars(
+                select(org_models.UserGroupMember.group_id).where(
+                    org_models.UserGroupMember.user_id == user_id
+                )
+            )
+        ).all()
+    }
+    for raw in policies:
+        applies = raw if isinstance(raw, dict) else {}
+        actors = {str(a) for a in applies.get("actors", [])}
+        if actors and "person" not in actors:
+            continue
+        if (
+            str(user_id) in {str(u) for u in applies.get("user_ids", [])}
+            or roles & {str(r) for r in applies.get("role_ids", [])}
+            or groups & {str(g) for g in applies.get("group_ids", [])}
+        ):
+            return True
+    return False

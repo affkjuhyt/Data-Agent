@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy import func, or_, select, text, update
 
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, governance, qa
+from libs.dataagent_db.models import context, qa
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as query_models
 from services.api.catalogue import endpoint
@@ -940,64 +940,6 @@ async def create_feedback(
 ESCALATE_TO = "admin_data"
 
 
-async def _restricted(session: Any, data_space: uuid.UUID, user_id: uuid.UUID) -> bool:
-    """Whether an active access policy of the Data Space is aimed at this person (by name, role or
-    group, for what a person reads): they may not see every figure an answer there can hold. A
-    policy aimed at everyone does not count, since no one in the space sees more than they do."""
-    policies = (
-        await session.scalars(
-            select(governance.AccessPolicy.applies_to).where(
-                governance.AccessPolicy.data_space_id == data_space,
-                governance.AccessPolicy.status == "active",
-            )
-        )
-    ).all()
-    if not policies:
-        return False
-    roles = {
-        str(r)
-        for r in (
-            await session.scalars(
-                select(org_models.UserRole.role_id).where(org_models.UserRole.user_id == user_id)
-            )
-        ).all()
-    }
-    roles |= {
-        str(r)
-        for r in (
-            await session.scalars(
-                select(org_models.DataSpaceMember.role_id).where(
-                    org_models.DataSpaceMember.data_space_id == data_space,
-                    org_models.DataSpaceMember.principal_type == "user",
-                    org_models.DataSpaceMember.principal_id == user_id,
-                )
-            )
-        ).all()
-    }
-    groups = {
-        str(g)
-        for g in (
-            await session.scalars(
-                select(org_models.UserGroupMember.group_id).where(
-                    org_models.UserGroupMember.user_id == user_id
-                )
-            )
-        ).all()
-    }
-    for raw in policies:
-        applies = raw if isinstance(raw, dict) else {}
-        actors = {str(a) for a in applies.get("actors", [])}
-        if actors and "person" not in actors:
-            continue
-        if (
-            str(user_id) in {str(u) for u in applies.get("user_ids", [])}
-            or roles & {str(r) for r in applies.get("role_ids", [])}
-            or groups & {str(g) for g in applies.get("group_ids", [])}
-        ):
-            return True
-    return False
-
-
 async def _review_request(
     session: Any,
     principal: Principal,
@@ -1013,7 +955,7 @@ async def _review_request(
     excluded = [principal.user_id]
     assignee: dict[str, Any] = {"assignee_capability": ESCALATE_TO}
     if steward is not None and steward != principal.user_id:
-        if await _restricted(session, data_space, steward):
+        if await review.restricted(session, data_space, steward):
             excluded.append(steward)
         else:
             assignee = {"assignee_id": steward}
@@ -1131,13 +1073,22 @@ async def send_feedback_to_eval(
             raise Problem(409, "invalid_state", "Only confirmed feedback goes into an eval set.")
         if feedback.eval_item_id is not None:
             raise Problem(409, "invalid_state", "This feedback is already in an eval set.")
+        expected = body.expected if body.expected is not None else feedback.expected_value
+        if expected in (None, "") and body.expected_action == "answer":
+            raise _invalid("expected", "An answer needs its expected value.")
         # The eval item lives in schema eval (D1.2): the Eval service creates it from the event,
         # with the id reserved here so the feedback points at it from now on (BR-83).
         item_id = uuid7()
         feedback.eval_item_id = item_id
         feedback.updated_by = principal.user_id
         feedback.updated_at = func.now()
-        answer = await session.scalar(select(qa.Answer).where(qa.Answer.id == feedback.answer_id))
+        asked = (
+            await session.execute(
+                select(qa.Answer.question_id, qa.Answer.plan_id, qa.Question.conversation_id)
+                .join(qa.Question, qa.Question.id == qa.Answer.question_id)
+                .where(qa.Answer.id == feedback.answer_id)
+            )
+        ).one()
         scope.emit(
             session,
             qa.Outbox,
@@ -1150,8 +1101,11 @@ async def send_feedback_to_eval(
                 "eval_item_id": item_id,
                 "eval_set_id": body.eval_set_id,
                 "answer_id": feedback.answer_id,
-                "question_id": answer.question_id if answer else None,
-                "plan_id": answer.plan_id if answer else None,
+                "question_id": asked.question_id,
+                "conversation_id": asked.conversation_id,
+                "plan_id": asked.plan_id,
+                "expected": expected,
+                "expected_action": body.expected_action,
                 "data_space_id": data_space,
                 "requested_by": principal.user_id,
             },

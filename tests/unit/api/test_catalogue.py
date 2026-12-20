@@ -35,7 +35,7 @@ def test_snapshot_holds_all_of_a2() -> None:
     # 28 of the executive vault (group Lớp riêng lãnh đạo, dropped on 13/12/2026), plus the
     # deployments listed and read, and an agent edited and retired (UI-13, 19/12/2026), plus a
     # conversation renamed or pinned, deleted and restored (UI-16, 19/12/2026).
-    assert len(data["endpoints"]) == 462
+    assert len(data["endpoints"]) == 463
     assert len(data["groups"]) == 20
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

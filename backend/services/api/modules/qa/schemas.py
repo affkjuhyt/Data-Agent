@@ -14,6 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from libs.contracts.v1 import TrustCode
+from services.api.modules.eval.public import ExpectedAction
 
 KnowledgeMode = Literal["latest", "period_close", "at"]
 # BigQuery Fast / Thinking, on the question box. Accepted so the client can send it.
@@ -323,6 +324,28 @@ class FeedbackView(_Row):
     updated_at: datetime.datetime
 
 
+class FeedbackRow(FeedbackView):
+    """A row of the steward's list: the question, and the answer as the steward may read it."""
+
+    question: str
+    answer_summary: str | None
+    conversation_deleted: bool
+    reporter_name: str | None
+
+
+class FeedbackCounts(BaseModel):
+    up: int = 0
+    down: int = 0
+    wrong: int = 0
+
+
+class FeedbackPage(BaseModel):
+    items: list[FeedbackRow]
+    next_page_token: str = ""
+    # Over the list's filters but its rating, so the bar shows every rating.
+    counts: FeedbackCounts
+
+
 class FeedbackPatch(_Body):
     status: Literal["open", "in_review", "confirmed", "rejected"]
     reason: str | None = Field(default=None, max_length=4_000)
@@ -337,6 +360,9 @@ class FeedbackPatch(_Body):
 
 class FeedbackToEval(_Body):
     eval_set_id: uuid.UUID
+    # The eval item's answer key; the reporter's expected_value when not given.
+    expected: Any | None = None
+    expected_action: ExpectedAction = "answer"
 
 
 class EvalItemAccepted(JobAccepted):
