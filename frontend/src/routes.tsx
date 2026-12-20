@@ -4,6 +4,7 @@ import type { AreaId } from './components/shell/areas';
 const HomePage = React.lazy(() => import('./features/home/HomePage'));
 const LegacyRequest = React.lazy(() => import('./features/inbox/LegacyRequest'));
 const AgentHubPage = React.lazy(() => import('./features/agents/AgentHubPage'));
+const PromptStudioPage = React.lazy(() => import('./features/agents/PromptStudioPage'));
 const AgentTeamPage = React.lazy(() => import('./features/agents/AgentTeamPage'));
 const RunsPage = React.lazy(() => import('./features/agents/RunsPage'));
 const RunDetailPage = React.lazy(() => import('./features/agents/RunDetailPage'));
@@ -143,6 +144,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     TEAM: { render: () => <AgentTeamPage /> },
     // Off the rail, under "Đội agent": P13 Tạo agent từ mô tả and one agent's page (/agents/agent/<id>).
     HUB: { render: () => <AgentHubPage /> },
+    STUDIO: { render: () => <PromptStudioPage /> },
     BUILDER: { render: () => <CreateAgentPage /> },
     AGENT: { render: () => <AgentConfigPage /> },
     RUNS: { render: () => <RunsPage /> },

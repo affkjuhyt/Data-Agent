@@ -113,7 +113,10 @@ export default function AgentConfigPage() {
 function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) {
   const { navigate } = useAppState();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('config');
+  // Prompt Studio's save opens the versions tab (?tab=versions).
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'versions' ? 'versions' : 'config',
+  );
   const [autonomy, setAutonomy] = useState<Autonomy>(agent.config.autonomy);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>(agent.config.checkpoints);
   const [addingMemory, setAddingMemory] = useState(false);
@@ -280,6 +283,9 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
         }
         actions={
           <>
+            <Button kind="ghost" onClick={() => navigate('agents', 'STUDIO', agent.id)}>
+              Thử mục tiêu
+            </Button>
             {canManage && (
               <Button kind="ghost" onClick={() => setDialog('copy')}>
                 Sao chép

@@ -16,10 +16,16 @@ screens:
     primary_gets: ["/v1/agents"]
   agents/BUILDER:
     primary_gets: ["/v1/agents"]
+  agents/HUB:
+    primary_gets: ["/v1/agent-templates"]
   agents/AGENT:
     needs_id: true
     id_from: "/v1/agents"
     primary_gets: ["/v1/agents/{id}"]
+  agents/STUDIO:
+    needs_id: true
+    id_from: "/v1/agents"
+    primary_gets: ["/v1/agents/{id}", "/v1/runs"]
   agents/RUNS:
     primary_gets: ["/v1/runs"]
   agents/RUN:

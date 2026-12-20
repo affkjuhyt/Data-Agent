@@ -223,6 +223,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
   agents: {
     RUN: 'RUNS',
     AGENT: 'TEAM',
+    STUDIO: 'TEAM',
     SKILL_EDITOR: 'SKILLS',
     SKILL_RUN: 'SKILLS',
     SKILL_FROM_SESSION: 'SKILLS',

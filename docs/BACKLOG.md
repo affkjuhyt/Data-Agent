@@ -125,7 +125,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | | todo | Cần backend |
 | UI-15 | Gỡ `resultSets.ts` và trường `resultSets` của tin nhắn Hỏi đáp | ui | | todo | Worker không gửi `__result_set`, không gì gán trường này; `EvidencePanel` (Sổ tay), `EvidenceStrip` (`RefusalCard`) và `answerLayout` (lệnh `/`) còn dùng, giữ |
 | UI-19 | Trang danh sách dùng `ManagePage`: CRUD, phân trang, lọc, tìm | ui | | todo | |
 | UI-20 | Chọn một bộ icon: `Icon` (svg của repo) hay `lucide-react` | ui | | chờ quyết định | Hai bộ đang dùng song song |

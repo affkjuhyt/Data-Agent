@@ -130,6 +130,10 @@ Một thao tác ghi bị từ chối được báo một lần trên toàn app (
 | Quản trị | `admin` | `admin.<domain>` | `/admin` |
 | (gốc) Trang chủ, Cài đặt | `home`, `account` | `<domain>` | `/`, `/account` |
 
+Hai trang của app Agents có địa chỉ riêng ngoài sidebar chung: `/agents/hub` (Agent Hub, một mục trong nhóm
+"Xây dựng") và `/agents/studio/<id agent>` (Prompt Studio, mở từ nút "Thử mục tiêu" của trang agent; sidebar
+vẫn sáng mục Agents qua `RAIL_PARENT`).
+
 App và nhóm trang của chúng ở `components/shell/areas.ts` và `constants.ts` (`AREAS`, `AREA_RAILS`). Một
 bản build, một image chạy được cả hai cách; chọn cách nào là cấu hình runtime `VITE_APP_HOSTS`
 (`lib/runtimeConfig.ts`): JSON `{"root": …, "agents": …, "data": …, "analyst": …, "admin": …}`, trống thì
@@ -286,6 +290,32 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
   mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
   triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
+- **Agent Hub** (`AgentHubPage`, mẫu A, `/agents/hub`): hai tab.
+  - Tab Mẫu: `GET /v1/agent-templates`, bảng tên, nguồn (`builtin` "Có sẵn" hoặc `org` "Của tổ chức"), loại, số kỹ năng,
+    số lần dùng, người tạo; bộ lọc nguồn có số đếm, ô tìm kiếm. Bấm một hàng mở panel (`GET /v1/agent-templates/{id}`):
+    mục tiêu, kỹ năng (kỹ năng Data Space này không thấy được đánh dấu), công cụ, giới hạn, checkpoint. "Dùng mẫu này"
+    mở Prompt → Agent (`/agents/builder/<id mẫu>`), điền sẵn từ mẫu. "Đổi tên" (`PATCH`, `If-Match`) và "Xoá" chỉ hiện cho
+    mẫu `org` mà người xem được phép sửa; mẫu có sẵn không sửa, không xoá.
+  - Tab Agent trong Data Space: agent chưa nghỉ hưu của Data Space đang đứng. "Sao chép" (hỏi mã và tên mới,
+    `POST /v1/agents/{id}:copy`) cần `create_agent`; "Lưu thành mẫu" (`:save-as-template`) cần thêm `can_manage` của
+    agent. Cả hai cũng có ở menu dòng của `AgentTeamPage` và đầu `AgentConfigPage`. Thiếu quyền thì nút ẩn, 403 hiện
+    "Thiếu quyền". Kỹ năng bị bỏ khi sao chép hoặc dùng mẫu được nêu trong thông báo (`skipped_skills`).
+- **Prompt Studio** (`PromptStudioPage`, mẫu B, `/agents/studio/<id agent>`): bàn làm việc thử mục tiêu của một agent.
+  - Cột trái liệt kê lượt chạy thử của agent (`GET /v1/runs?agent_id&is_test=true`), mới nhất trước: giờ, nhãn mục
+    tiêu, trạng thái, chi phí. Nhãn là "v<N>" khi mục tiêu của lượt (`run.goal`, không có thì tiêu đề) bằng mục tiêu
+    của phiên bản N trong `GET /v1/agents/{id}/configs` (lấy N lớn nhất), còn lại là "bản đang sửa".
+  - Ô mục tiêu điền sẵn mục tiêu của phiên bản đang chạy. "Thử" gửi `POST /v1/agents/{id}/test-runs` với `goal`. Khi
+    danh sách có lượt `queued`, `planning`, `running`, hoặc khi api trả 409, nút khoá và khung hiện "Xem lượt này".
+    Danh sách đọc lại mỗi 3 giây trong lúc đó.
+  - So sánh hai lượt: mặc định lượt mới nhất với lượt mới nhất chạy mục tiêu của phiên bản đang chạy; ô "So với" chọn
+    lượt khác, bấm một hàng ở cột trái đổi lượt chính. Chưa có lượt nào của mục tiêu đang chạy thì khung đề nghị
+    "Chạy mục tiêu của v<N>". Mỗi bên đọc `GET /v1/runs/{id}?view=technical`: tab Kết quả hiện từng câu agent tự đặt
+    (bước `query`, `resultParts`), câu trả lời kèm nhãn tin cậy (`GET /v1/answers/{answer_id}` rồi `trustOfCode`), số
+    bước, thời gian và chi phí; tab Vết dùng `TraceWaterfall`, `SpanDetail` và `useSpanPick` của trang lượt chạy.
+  - "Lưu thành phiên bản" (hộp thoại, `change_note` bắt buộc) gọi `POST /v1/agents/{id}/configs` với các trường của
+    phiên bản đang chạy và `goal` thay bằng bản đang sửa, rồi mở `/agents/agent/<id>?tab=versions` (trang agent đọc
+    `tab` ở lần mở đầu). Nút "Thử" và "Lưu" cần `create_agent` và `can_manage` của agent; người thiếu quyền vẫn xem
+    được lượt chạy và so sánh, ô mục tiêu chỉ đọc.
 - **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments`; tab Hiện tại liệt kê các đợt `rolling` và `pending_approval`; ba thẻ Đang triển
   khai, Chờ duyệt, Quay lui 30 ngày (đếm theo `finished_at`, tối đa 500 dòng mỗi trạng thái). Chọn một dòng
   (`/agents/evaluate/<deployment_id>`) mở tiêu chí, lưu lượng, quay lui và thêm case; tab Dòng thời gian (`EvalTimeline`)
@@ -300,7 +330,8 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   5 giây cho `steward`, dừng khi `done`. Quy ước `agent_call` và nghỉ hưu: [agent](agent.md) §17.
 - **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
 - **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
-  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo".
+  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Mẫu đọc từ `GET /v1/agent-templates` (cùng nguồn
+  với onboarding), gửi `template_ref` là id mẫu.
 - **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
   /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
 - **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ, tạo quan hệ cho `steward`
@@ -487,7 +518,9 @@ không); `v1Get` / `v1Send` không kiểu chỉ cho endpoint api chưa phục v�
 
 Trường hay endpoint mà màn cần nhưng api chưa có được khai ngay trong module của miền, đánh dấu
 `PROPOSAL` (`lib/v1/types.ts`, `ProposalDisplay`, và các module như `adminAccess.ts`, `crawl.ts`,
-`agentBuilder.ts`, `sources.ts`; `rg PROPOSAL frontend/src/lib/v1` là danh sách đầy đủ). Mock gửi chúng,
+`agentBuilder.ts`, `sources.ts`; `rg PROPOSAL frontend/src/lib/v1` là danh sách đầy đủ). Mẫu agent không còn
+trong số đó: `lib/v1/agentTemplates.ts` gọi `/v1/agent-templates` có kiểu, `listTemplates` dựa trên onboarding và
+dấu PROPOSAL của `template_ref` đã bỏ. Mock gửi chúng,
 thường dưới `display`; trên api thật màn suy chúng từ các trường đã có hoặc để trống, không bịa. Các khối
 còn thiếu hẳn API ở §7.
 
