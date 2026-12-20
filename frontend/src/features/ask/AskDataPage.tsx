@@ -3,9 +3,9 @@
  *
  * A conversation panel on the left (new conversation, search, recents); in the centre either the
  * empty chat (greeting, question box, starters, recent chats) or the thread: each question, then
- * the agent's turn — the timeline of its steps, each one opening to what it did, then the answer
- * drawn block by block, its trust label, its next questions and its footer. The question box
- * takes "@" for a metric or dimension and "/" for the chat commands.
+ * the agent's turn — the answer drawn block by block, its trust label, its next questions and its
+ * footer. On the right the turn panel ("Cách làm", useTurnPanel): one turn's steps, queries and
+ * sources. The question box takes "@" for a metric or dimension and "/" for the chat commands.
  *
  * Questions go to POST /v1/questions and are followed on their stream (useQuestionStream). The
  * thread is durable on the server: `/analyst/ask/<conversation_id>` reopens it (R1-13).
@@ -24,7 +24,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { documentStarterQuestions, starterQuestions } from '../../lib/sampleQuestion';
 import { ReceiptDrawer } from '../answer-receipt/AnswerReceiptPage';
 import { requestPage } from '../documents/focusPage';
-import { handOffToExplore } from '../explore/handoff';
+import { handOffToExplore, type ExploreHandoff } from '../explore/handoff';
 import { SaveToSessionDialog } from '../explore/SaveToSessionDialog';
 import { SaveToKnowledgeDialog } from '../knowledge/SaveToKnowledgeDialog';
 import { layoutForCommand } from './answerLayout';
@@ -35,10 +35,11 @@ import { ConversationPanel } from './chat/ConversationPanel';
 import { useConversationActions } from './chat/useConversations';
 import { EmptyChat } from './chat/EmptyChat';
 import { Thread } from './chat/Thread';
+import { TurnPanel } from './chat/TurnPanel';
 import { AnswerTheme } from './components/AnswerTheme';
-import { CitationPassagePanel } from './components/CitationPassagePanel';
 import { csvFileName, downloadCsv, toCsv } from './exportCsv';
 import { useQuestionStream } from './hooks/useQuestionStream';
+import { useTurnPanel } from './hooks/useTurnPanel';
 import type { AskMessage, Citation } from './types';
 
 export default function AskDataPage() {
@@ -69,7 +70,6 @@ export default function AskDataPage() {
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const [sessionFor, setSessionFor] = useState<AskMessage | null>(null);
   const [knowledgeFor, setKnowledgeFor] = useState<string | null>(null);
-  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   // AN-07: the business notes every question reads (targets, seasons, internal rules).
   const notes = useV1(['listBusinessNotes'], listBusinessNotes);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -95,6 +95,10 @@ export default function AskDataPage() {
     resetConversation,
   } = useQuestionStream();
   const [panelOpen, setPanelOpen] = useState(false);
+  const lastTurn = messages.filter((m) => m.role === 'assistant').at(-1);
+  const turnPanel = useTurnPanel(lastTurn?.id);
+  const turnAt = messages.findIndex((m) => m.id === turnPanel.turnId);
+  const turn = turnAt >= 0 ? messages[turnAt] : undefined;
 
   // Reopen from /analyst/ask/<conversation_id> (R1-13).
   useEffect(() => {
@@ -158,19 +162,15 @@ export default function AskDataPage() {
     else ask(q);
   }, [routeId, ask, send]);
 
-  const openCitation = (c: Citation) => {
-    if (c.type === 'document') {
-      setSelectedCitation(c);
-      return;
-    }
+  // "Mở đoạn gốc" of the turn panel's Nguồn tab: the viewer, on the cited page.
+  const openDocument = (c: Citation) => {
     if (!c.doc_id) return;
     requestPage(c.doc_id, c.page, c.box);
     navigate('data', 'DOCUMENT', c.doc_id);
   };
-  const openCitationViewer = (c: Citation) => {
-    if (!c.doc_id) return;
-    requestPage(c.doc_id, c.page, c.box);
-    navigate('data', 'DOCUMENT', c.doc_id);
+  const openExplore = (handoff: ExploreHandoff) => {
+    handOffToExplore(handoff);
+    navigate('analyst', 'EXPLORE');
   };
   const openConversation = (id: string) => {
     setPanelOpen(false);
@@ -218,6 +218,20 @@ export default function AskDataPage() {
             className="min-[1024px]:hidden"
           />
           <h1 className="m-0 min-w-0 flex-1 truncate text-foreground da-heading-3">{title}</h1>
+          {lastTurn && (
+            <Button
+              kind="ghost"
+              size="sm"
+              icon="sparkles"
+              aria-pressed={turnPanel.open}
+              onClick={() =>
+                turnPanel.open ? turnPanel.close() : turnPanel.show(null, turnPanel.tab)
+              }
+              className="shrink-0 text-muted-foreground da-caption"
+            >
+              Cách làm
+            </Button>
+          )}
           <Button
             kind="ghost"
             size="sm"
@@ -274,13 +288,10 @@ export default function AskDataPage() {
                 onSaveSession: (m) => setSessionFor(m),
                 onAsk: ask,
                 onAnswerClarification: (id, reply) => void answerClarification(id, reply),
-                onOpenCitation: openCitation,
                 onExportCsv: exportCsv,
-                onOpenExplore: (handoff) => {
-                  handOffToExplore(handoff);
-                  navigate('analyst', 'EXPLORE');
-                },
+                onOpenExplore: openExplore,
               }}
+              onShowPanel={turnPanel.show}
             />
           )}
         </div>
@@ -295,11 +306,24 @@ export default function AskDataPage() {
           </div>
         )}
       </section>
-      <CitationPassagePanel
-        citation={selectedCitation}
-        onOpen={openCitationViewer}
-        onClose={() => setSelectedCitation(null)}
-      />
+      {turnPanel.open && turn && !deletedId && (
+        <TurnPanel
+          message={turn}
+          question={turn.questionText ?? messages[turnAt - 1]?.content ?? ''}
+          // "Đang chờ làm rõ từ người hỏi" is no longer so once the question back is answered.
+          operatorWhy={
+            turn.clarification && messages.slice(turnAt + 1).some((m) => m.role === 'user')
+              ? undefined
+              : turn.operatorWhy
+          }
+          tab={turnPanel.tab}
+          focus={turnPanel.focus}
+          onShow={(tab, focus) => turnPanel.show(turn.id, tab, focus)}
+          onClose={turnPanel.close}
+          onOpenDocument={openDocument}
+          onOpenExplore={openExplore}
+        />
+      )}
 
       <Drawer
         open={panelOpen}

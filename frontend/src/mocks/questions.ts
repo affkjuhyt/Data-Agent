@@ -413,6 +413,44 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         answer_id: q.reads > 1 ? q.answerId : null,
       });
     }),
+    // The turn panel's Dữ liệu tab: the answer's query run and its rows.
+    http.get('*/v1/query-runs/:id', ({ params }) =>
+      params.id === QUERY_RUN_ID
+        ? HttpResponse.json({
+            id: QUERY_RUN_ID,
+            data_space_id: 'ds',
+            caller_kind: 'question',
+            caller_id: 'u',
+            principal_id: 'u',
+            source_id: null,
+            route: 'live',
+            period_close_id: null,
+            policies_applied: [],
+            metric_version_ids: ['mv-npl-3'],
+            as_of: null,
+            row_count: REGIONS.length,
+            result_hash: null,
+            duration_ms: 420,
+            status: 'succeeded',
+            error: null,
+            started_at: '2026-11-02T10:00:01Z',
+          })
+        : undefined,
+    ),
+    http.get('*/v1/query-runs/:id/rows', ({ params }) =>
+      params.id === QUERY_RUN_ID
+        ? HttpResponse.json({
+            columns: [
+              { name: 'vung', type: 'text' },
+              { name: 'value', type: 'numeric' },
+            ],
+            items: REGIONS.map(([vung, value]) => [vung, Number(value)]),
+            next_page_token: '',
+            truncated: false,
+            expires_at: '2026-12-02T10:00:00Z',
+          })
+        : undefined,
+    ),
     http.get('*/v1/query-runs/:id/sql', ({ params }) =>
       params.id === QUERY_RUN_ID
         ? HttpResponse.json({

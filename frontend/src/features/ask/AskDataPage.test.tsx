@@ -153,6 +153,7 @@ describe('AskDataPage', () => {
     retry.mockReset();
     navigate.mockReset();
     messages = [];
+    localStorage.clear();
   });
 
   it('starts from a greeting, the starters and the recent chats, and asks what is typed', async () => {
@@ -204,6 +205,26 @@ describe('AskDataPage', () => {
     expect(screen.getByRole('button', { name: 'Tốt' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chưa tốt' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Báo sai' })).toBeNull();
+  });
+
+  it('opens the turn panel from a turn and from the page header, never by itself', () => {
+    messages = conversation;
+    const { unmount } = wrap(<AskDataPage />);
+    expect(screen.queryByRole('complementary', { name: 'Cách làm' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cách làm · 1 bước · 2,4 giây' }));
+    const panel = screen.getByRole('complementary', { name: 'Cách làm' });
+    expect(
+      within(panel).getByRole('heading', { name: 'Doanh thu Internet năm 2013 là bao nhiêu?' }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('Hiểu câu hỏi')).toBeInTheDocument();
+    const header = screen.getByRole('button', { name: 'Cách làm', pressed: true });
+    fireEvent.click(header);
+    expect(screen.queryByRole('complementary', { name: 'Cách làm' })).toBeNull();
+    // Left open, it is open the next time the page is drawn.
+    fireEvent.click(screen.getByRole('button', { name: 'Cách làm', pressed: false }));
+    unmount();
+    wrap(<AskDataPage />);
+    expect(screen.getByRole('complementary', { name: 'Cách làm' })).toBeInTheDocument();
   });
 
   it('starts a new conversation from the panel', () => {

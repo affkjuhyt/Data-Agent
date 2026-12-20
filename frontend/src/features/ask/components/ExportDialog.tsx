@@ -10,10 +10,18 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../../design-system/Dialog';
 import { Radio } from '../../../design-system/Radio';
 import { formatNumber } from '../../../lib/formatVN';
+import { exportAnswer } from '../../../lib/v1/exports';
 import { cn } from '../../../lib/utils';
 import type { EvidenceRun } from '../types';
 
 type Format = 'xlsx' | 'csv';
+
+/** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
+ *  signed link; the browser follows it. */
+export async function downloadAnswerXlsx(answerId: string) {
+  const job = await exportAnswer(answerId, 'xlsx');
+  if (job.download_url) window.location.assign(job.download_url);
+}
 
 export function ExportDialog({
   open,

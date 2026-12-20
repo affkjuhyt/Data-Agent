@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render as draw, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TurnPanelOpener } from '../hooks/useTurnPanel';
 import type { AskMessage } from '../types';
 import { AssistantTurn } from './AssistantTurn';
+
+// The turn as Thread draws it: its ways into the turn panel bound to it.
+const openPanel = vi.fn();
+const render = (ui: React.ReactNode) =>
+  draw(<TurnPanelOpener.Provider value={openPanel}>{ui}</TurnPanelOpener.Provider>);
+beforeEach(() => openPanel.mockReset());
 
 const base: AskMessage = {
   id: 'a1',
@@ -50,13 +57,16 @@ const handlers = () => ({
 });
 
 describe('AssistantTurn', () => {
-  it('shows the steps, the answer, the trust label and the next questions', () => {
+  it('shows the answer, the line to its steps, the trust label and the next questions', () => {
     const h = handlers();
     render(<AssistantTurn message={base} busy={false} {...h} />);
     const line = screen.getByRole('button', { name: 'Cách làm · 1 bước · 2,4 giây' });
     const answer = screen.getByText(/16.351.550,34 USD/);
-    // E1: the answer leads, what the agent did is one line under it.
+    // E1: the answer leads, what the agent did is one line under it, opening the turn panel.
     expect(answer.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Các bước suy luận' })).not.toBeInTheDocument();
+    fireEvent.click(line);
+    expect(openPanel).toHaveBeenCalledWith('steps');
     expect(screen.getByText('Theo chỉ số chuẩn')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
     expect(h.onAsk).toHaveBeenCalledWith('Doanh thu Internet năm 2013 theo quý');
@@ -173,19 +183,66 @@ describe('AssistantTurn', () => {
     expect(h.onRetry).toHaveBeenCalledWith('a1');
   });
 
-  it('while running shows the open timeline and no footer', () => {
+  it('while running says so, with a way to its live steps, and no footer', () => {
+    const h = handlers();
     render(
       <AssistantTurn
         message={{ ...base, status: 'streaming', blocks: [], content: '' }}
         busy
-        {...handlers()}
+        {...h}
       />,
     );
     expect(screen.getByTestId('running-status')).toHaveTextContent(/^Đang tính/);
     expect(screen.queryByRole('button', { name: /Cách làm/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Hỏi lại' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem các bước' }));
+    expect(openPanel).toHaveBeenCalledWith('steps');
   });
 
+  it('"Xem SQL" of Cách tính opens the answer\'s query in the Dữ liệu tab', () => {
+    const h = handlers();
+    render(
+      <AssistantTurn
+        message={{
+          ...base,
+          reading: [{ key: 'p', label: 'Kỳ', value: 'năm 2013' }],
+          blocks: [...base.blocks!, { type: 'sql', id: 'sql', query_run_id: 'run-1' }],
+        }}
+        busy={false}
+        {...h}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cách tính' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem SQL' }));
+    expect(openPanel).toHaveBeenCalledWith('data', 'run-1');
+  });
+
+  it('a document citation opens the Nguồn tab on it', () => {
+    const h = handlers();
+    const onOpenCitation = vi.fn();
+    const doc = {
+      index: 1,
+      source: 'Biểu lãi suất',
+      type: 'document' as const,
+      snippet: '',
+      doc_id: 'doc-1',
+    };
+    render(
+      <AssistantTurn
+        message={{
+          ...base,
+          citations: [doc],
+          blocks: [{ type: 'markdown', id: 'm', content: 'Lãi suất là 5,2% [1].' }],
+        }}
+        busy={false}
+        {...h}
+        onOpenCitation={onOpenCitation}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Mở nguồn 1/ }));
+    expect(openPanel).toHaveBeenCalledWith('sources', '1');
+    expect(onOpenCitation).not.toHaveBeenCalled();
+  });
   it('edit an interpretation chip and re-run', async () => {
     const period = { kind: 'period', value: '2026-09', label: 'tháng 9/2026' };
     const onEditReading = vi

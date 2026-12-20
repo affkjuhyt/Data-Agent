@@ -1,41 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
 import { StatusChip } from '../../../design-system/StatusChip';
-import { exportAnswer } from '../../../lib/v1/exports';
 import type { ExploreHandoff } from '../../explore/handoff';
 import { hasReceipt } from '../answerMessage';
 import { ClarificationCard } from '../components/ClarificationCard';
 import { ConfidenceMeter } from '../components/ConfidenceMeter';
 import { DecompositionCard } from '../components/DecompositionCard';
 import { DrillPicker } from '../components/DrillPicker';
-import { ExportDialog } from '../components/ExportDialog';
+import { downloadAnswerXlsx, ExportDialog } from '../components/ExportDialog';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
+import { useOpenTurnPanel } from '../hooks/useTurnPanel';
 import { answerTrust } from '../trust';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
 import { isComposed } from './blocks/ComposedBlocks';
 import { AnswerBlocks } from './blocks/AnswerBlocks';
 import { HowCalculated } from './HowCalculated';
-import { StepTimeline } from './StepTimeline';
+import { stepsSummary, useElapsedSeconds } from './StepTimeline';
 import { TurnFooter } from './TurnFooter';
 
 /*
  * One turn, top to bottom (docs/design/ui.md §5.4): the number and chart as soon as a
  * block arrives, a single "Đang tính" line while nothing has arrived, why and citations inside
- * the blocks, "Cách tính" closed, "Cách làm" closed, the next questions, the footer.
+ * the blocks, "Cách tính" closed, one "Cách làm" line, the next questions, the footer.
  * The trust label sits on the first metric figure. A turn with no metric card keeps it here.
+ * The steps, SQL and document passages open in the turn panel (Thread binds it to this turn).
  */
-
-/** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
- *  signed link; the browser follows it. */
-async function downloadAnswerXlsx(answerId: string) {
-  const job = await exportAnswer(answerId, 'xlsx');
-  if (job.download_url) window.location.assign(job.download_url);
-}
 
 const TRUST_DOT = {
   success: 'success',
@@ -44,18 +38,6 @@ const TRUST_DOT = {
   info: 'info',
   neutral: 'neutral',
 } as const;
-
-/** Seconds since the turn's first step, ticking while it runs. */
-function useElapsedSeconds(running: boolean, since: string | undefined) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  const start = since ? Date.parse(since) : NaN;
-  return Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
-}
 
 export function AssistantTurn({
   message,
@@ -119,24 +101,32 @@ export function AssistantTurn({
   const waiting =
     running && !hasBlocks && !message.content && !message.refusal && !message.clarification;
 
-  const timeline = (
-    <StepTimeline
-      steps={message.steps ?? []}
-      running={running}
-      durationMs={message.durationMs}
-      recorded={message.stepsRecorded !== false}
-      // "Đang chờ làm rõ từ người hỏi" is no longer so once the question back is answered.
-      operatorWhy={
-        message.clarification && answeredWith !== undefined ? undefined : message.operatorWhy
-      }
-    />
-  );
+  const openPanel = useOpenTurnPanel();
+  // A document's passage is read in the panel's Nguồn tab.
+  const openCitation = (c: Citation) =>
+    c.type === 'document' && openPanel
+      ? openPanel('sources', String(c.index))
+      : onOpenCitation?.(c);
+  const steps = message.steps ?? [];
 
   return (
     <article className="flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
       {waiting && (
         <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
           Đang tính{elapsed !== null ? ` · ${elapsed} giây` : ''}
+          {openPanel && (
+            <>
+              {' · '}
+              <Button
+                kind="ghost"
+                size="sm"
+                onClick={() => openPanel('steps')}
+                className="h-auto px-0 py-0 align-baseline text-primary da-body"
+              >
+                Xem các bước
+              </Button>
+            </>
+          )}
         </p>
       )}
 
@@ -167,7 +157,7 @@ export function AssistantTurn({
           )}
           <AnswerBlocks
             message={message}
-            onOpenCitation={onOpenCitation}
+            onOpenCitation={openCitation}
             onExportCsv={onExportCsv ? () => onExportCsv(message) : undefined}
             onSaveToSession={onSaveSession ? () => onSaveSession(message) : undefined}
             onPick={message.drill && finished && !busy ? setPicked : undefined}
@@ -210,7 +200,19 @@ export function AssistantTurn({
         />
       )}
 
-      {!running && timeline}
+      {!running && openPanel && (steps.length > 0 || message.stepsRecorded === false) && (
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="sparkles"
+          onClick={() => openPanel('steps')}
+          className="w-fit max-w-full px-0 text-muted-foreground"
+        >
+          <span className="truncate">
+            {steps.length ? `Cách làm · ${stepsSummary(steps, message.durationMs)}` : 'Cách làm'}
+          </span>
+        </Button>
+      )}
 
       {finished &&
         !message.refusal &&

@@ -1,34 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { HttpResponse, http } from 'msw';
-import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TurnStep } from '../steps';
-import { StepTimeline } from './StepTimeline';
-
-const server = setupServer(
-  http.get('*/v1/query-runs/run-1/sql', () =>
-    HttpResponse.json({
-      sql_executed: 'SELECT vung, sum(x) FROM t GROUP BY vung',
-      sql_generated: '',
-      policies_applied: [],
-    }),
-  ),
-  http.get('*/v1/query-runs/run-hidden/sql', () =>
-    HttpResponse.json(
-      {
-        type: 'about:blank',
-        title: 'Forbidden',
-        status: 403,
-        code: 'forbidden',
-        detail: 'view_detail',
-      },
-      { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
-    ),
-  ),
-);
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+import { StepTimeline, stepsSummary } from './StepTimeline';
 
 const step = (over: Partial<TurnStep>): TurnStep => ({
   stepId: 's1',
@@ -90,12 +63,13 @@ const steps: TurnStep[] = [
 ];
 
 describe('StepTimeline', () => {
-  it('folds the finished turn to one line: its steps and how long, opened on click', () => {
-    render(<StepTimeline steps={steps} running={false} durationMs={2400} recorded />);
-    const header = screen.getByRole('button', { name: 'Cách làm · 3 bước · 2,4 giây' });
-    expect(header).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(header);
-    expect(header).toHaveAttribute('aria-expanded', 'true');
+  it('sums the finished turn up: its steps and how long', () => {
+    expect(stepsSummary(steps, 2400)).toBe('3 bước · 2,4 giây');
+  });
+
+  it('lists the steps of a finished turn, open', () => {
+    render(<StepTimeline steps={steps} running={false} recorded />);
+    expect(screen.getByRole('list', { name: 'Các bước suy luận' })).toBeInTheDocument();
     expect(screen.getByText('Truy vấn')).toBeInTheDocument();
     expect(screen.getByText('AdventureWorksDW cho: Doanh thu Internet')).toBeInTheDocument();
   });
@@ -127,20 +101,14 @@ describe('StepTimeline', () => {
       }),
     ];
     const { rerender } = render(<StepTimeline steps={now} running recorded />);
-    const header = screen.getByRole('button', { name: /^Cách làm/ });
-    expect(header).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(header);
-    expect(header).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Cần số theo tháng để thấy tháng 12 nổi bật.')).toBeInTheDocument();
     expect(screen.getByText(/12 dòng; cao nhất 2013-12/)).toBeInTheDocument();
     // The planned step no step has run for yet.
     expect(screen.getByText('Tìm nguyên nhân tháng 12')).toBeInTheDocument();
-    // The answer arrives: the account folds to one line.
-    rerender(<StepTimeline steps={now} running={false} durationMs={21000} recorded />);
-    expect(screen.getByRole('button', { name: /^Cách làm · 2 bước · 21 giây/ })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    // The answer arrives: nothing is left to come.
+    rerender(<StepTimeline steps={now} running={false} recorded />);
+    expect(screen.queryByText('Tìm nguyên nhân tháng 12')).not.toBeInTheDocument();
+    expect(stepsSummary(now, 21000)).toBe('2 bước · 21 giây');
   });
 
   it('says why a plan was changed', () => {
@@ -153,25 +121,16 @@ describe('StepTimeline', () => {
       detail: { thought: 'Đổi sang đếm số khách hàng mua qua Internet.', steps: [] },
     });
     render(<StepTimeline steps={[changed]} running recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /^Cách làm/ }));
     expect(
       screen.getByText(/Điều chỉnh vì: Không chỉ số chuẩn nào đo khách hàng/),
     ).toBeInTheDocument();
     expect(screen.getByText('Đổi sang đếm số khách hàng mua qua Internet.')).toBeInTheDocument();
   });
 
-  it('counts the failed steps on the folded line', () => {
-    render(
-      <StepTimeline
-        steps={[...steps, step({ stepId: 's5', seq: 5, status: 'failed' })]}
-        running={false}
-        durationMs={2400}
-        recorded
-      />,
+  it('counts the failed steps in the summary', () => {
+    expect(stepsSummary([...steps, step({ stepId: 's5', seq: 5, status: 'failed' })], 2400)).toBe(
+      '4 bước · 2,4 giây · 1 bước lỗi',
     );
-    expect(
-      screen.getByRole('button', { name: 'Cách làm · 4 bước · 2,4 giây · 1 bước lỗi' }),
-    ).toBeInTheDocument();
   });
 
   it('OP-8 shows operator.why when the turn has ended', () => {
@@ -179,7 +138,6 @@ describe('StepTimeline', () => {
       <StepTimeline
         steps={steps}
         running={false}
-        durationMs={2400}
         recorded
         operatorWhy="Có bước lỗi (s2); đã replan 1 lần."
       />,
@@ -187,33 +145,19 @@ describe('StepTimeline', () => {
     expect(screen.getByTestId('operator-why')).toHaveTextContent('Có bước lỗi (s2)');
   });
 
-  it('opens a query step to its SQL, read through the query run', async () => {
-    render(<StepTimeline steps={steps} running={false} durationMs={2400} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+  it('a query step opens its data in the Dữ liệu tab, and draws no SQL itself', () => {
+    const onShowData = vi.fn();
+    render(<StepTimeline steps={steps} running={false} recorded onShowData={onShowData} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Truy vấn' }));
-    expect(await screen.findByText(/GROUP BY vung/)).toBeInTheDocument();
     expect(screen.getByText(/1 dòng/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sao chép SQL' })).toBeInTheDocument();
-  });
-
-  it('says when the SQL may not be read', async () => {
-    const hidden = [
-      step({
-        stepId: 's2',
-        action: 'query',
-        title: 'Truy vấn',
-        detail: { row_count: 1, query_run_id: 'run-hidden' },
-      }),
-    ];
-    render(<StepTimeline steps={hidden} running={false} durationMs={100} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Truy vấn' }));
-    expect(await screen.findByText(/không có quyền xem SQL/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sao chép SQL' })).not.toBeInTheDocument();
+    // Only the query step has a query run.
+    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu' }));
+    expect(onShowData).toHaveBeenCalledWith('run-1');
   });
 
   it('shows the reading of the question and nests the model call', () => {
-    render(<StepTimeline steps={steps} running={false} durationMs={2400} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+    render(<StepTimeline steps={steps} running={false} recorded />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Hiểu câu hỏi' }));
     expect(screen.getByText('Doanh thu Internet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Viết câu trả lời' }));
@@ -230,8 +174,7 @@ describe('StepTimeline', () => {
         summary: 'Chưa truy vấn được nguồn Kho.',
       }),
     ];
-    render(<StepTimeline steps={failed} running={false} durationMs={100} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+    render(<StepTimeline steps={failed} running={false} recorded />);
     const row = screen.getByRole('listitem');
     expect(within(row).getByText(/Chưa truy vấn được nguồn Kho\./)).toBeInTheDocument();
     expect(within(row).getByLabelText('Lỗi')).toBeInTheDocument();
@@ -253,14 +196,13 @@ describe('StepTimeline', () => {
         },
       }),
     ];
-    render(<StepTimeline steps={explored} running={false} durationMs={100} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+    render(<StepTimeline steps={explored} running={false} recorded />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Tìm kỳ có dữ liệu' }));
     expect(screen.getByText('năm 2013 · năm 2014')).toBeInTheDocument();
     expect(screen.getByText('năm 2014', { selector: 'dd' })).toBeInTheDocument();
   });
 
-  it('widening a filter says what was asked and which members have figures', async () => {
+  it('widening a filter says what was asked and which members have figures', () => {
     const widened = [
       step({
         stepId: 's6',
@@ -276,12 +218,13 @@ describe('StepTimeline', () => {
         },
       }),
     ];
-    render(<StepTimeline steps={widened} running={false} durationMs={100} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+    const onShowData = vi.fn();
+    render(<StepTimeline steps={widened} running={false} recorded onShowData={onShowData} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Nới bộ lọc' }));
     expect(screen.getByText('Miền Bắc · Miền Nam')).toBeInTheDocument();
     expect(screen.getByText('Miền Trung', { selector: 'dd' })).toBeInTheDocument();
-    expect(await screen.findByText(/GROUP BY vung/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu' }));
+    expect(onShowData).toHaveBeenCalledWith('run-1');
   });
 
   it('a name looked up in the data says where it was found', () => {
@@ -294,8 +237,7 @@ describe('StepTimeline', () => {
         detail: { phrase: 'mien nam', dimension: 'vùng', value: 'Miền Nam' },
       }),
     ];
-    render(<StepTimeline steps={looked} running={false} durationMs={100} recorded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
+    render(<StepTimeline steps={looked} running={false} recorded />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Tìm giá trị' }));
     expect(screen.getByText('Miền Nam', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('vùng', { selector: 'dd' })).toBeInTheDocument();

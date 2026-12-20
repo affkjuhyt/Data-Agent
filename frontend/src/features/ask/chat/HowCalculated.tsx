@@ -3,10 +3,10 @@ import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
 import { Select } from '../../../design-system/Select';
 import { chipDraft, chipEditor, chipValue } from '../chipEdit';
+import { useOpenTurnPanel } from '../hooks/useTurnPanel';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage } from '../types';
 import type { MetricBlock } from './blocks/MetricCards';
-import { RunSql } from './RunSql';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -19,7 +19,8 @@ function sqlRunId(message: AskMessage): string | null {
   return message.evidence?.runs[0]?.id || null;
 }
 
-/** "Cách tính": the metric, the cut, then the SQL that ran. Closed until asked. */
+/** "Cách tính": the metric and the cut, then "Xem SQL" to its query in the turn panel. Closed
+ *  until asked. */
 export function HowCalculated({
   message,
   onEditReading,
@@ -32,6 +33,7 @@ export function HowCalculated({
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
+  const openPanel = useOpenTurnPanel();
   const submit = async (chip: ReadingChip) => {
     setError(undefined);
     try {
@@ -136,7 +138,16 @@ export function HowCalculated({
             );
           })}
           {error && <p className="m-0 text-error da-caption">Không chạy lại được: {error}</p>}
-          {queryRunId && <RunSql queryRunId={queryRunId} />}
+          {queryRunId && openPanel && (
+            <Button
+              kind="ghost"
+              size="sm"
+              onClick={() => openPanel('data', queryRunId)}
+              className="h-auto w-fit px-0 py-0 text-primary da-body-small"
+            >
+              Xem SQL
+            </Button>
+          )}
         </div>
       )}
     </div>

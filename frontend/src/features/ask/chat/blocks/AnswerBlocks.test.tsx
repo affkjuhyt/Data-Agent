@@ -1,23 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
-import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { TurnPanelOpener } from '../../hooks/useTurnPanel';
 import type { AskMessage } from '../../types';
 import { AnswerBlocks } from './AnswerBlocks';
-
-const server = setupServer(
-  http.get('*/v1/query-runs/run-1/sql', () =>
-    HttpResponse.json({
-      sql_executed: 'SELECT sum(sales) FROM fact',
-      sql_generated: '',
-      policies_applied: [],
-    }),
-  ),
-);
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
 
 const run = {
   id: 'run-1',
@@ -75,9 +61,13 @@ const message = (over: Partial<AskMessage> = {}): AskMessage => ({
   ...over,
 });
 
+/** Inside a turn of the chat, where the turn panel opens. */
+const inTurn = (ui: React.ReactNode, openPanel = vi.fn()) =>
+  render(<TurnPanelOpener.Provider value={openPanel}>{ui}</TurnPanelOpener.Provider>);
+
 describe('AnswerBlocks', () => {
   it('draws the text, a metric card, one result card, the SQL and the caveats', () => {
-    render(<AnswerBlocks message={message()} />);
+    inTurn(<AnswerBlocks message={message()} />);
     expect(screen.getByText(/16.351.550,34 USD\./)).toBeInTheDocument();
     const card = screen.getByRole('group', { name: 'Doanh thu Internet' });
     expect(within(card).getByText(/16\.351\.550,34/)).toBeInTheDocument();
@@ -117,17 +107,20 @@ describe('AnswerBlocks', () => {
   });
 
   it('puts the SQL first when /sql asked for it', () => {
-    render(<AnswerBlocks message={message({ layout: 'sql_first' })} />);
+    inTurn(<AnswerBlocks message={message({ layout: 'sql_first' })} />);
     const order = screen.getAllByTestId('answer-block').map((el) => el.getAttribute('data-type'));
     expect(order[0]).toBe('sql');
   });
 
-  it('opens the SQL that ran, and hides SQL without a query run', async () => {
-    const { unmount } = render(<AnswerBlocks message={message()} />);
+  it('"SQL" and "SQL đã chạy" open the query in the Dữ liệu tab; no SQL without a query run', () => {
+    const openPanel = vi.fn();
+    const { unmount } = inTurn(<AnswerBlocks message={message()} />, openPanel);
     fireEvent.click(screen.getByRole('button', { name: 'SQL' }));
-    expect(await screen.findByText('SELECT sum(sales) FROM fact')).toBeInTheDocument();
+    expect(openPanel).toHaveBeenLastCalledWith('data', 'run-1');
+    fireEvent.click(screen.getByRole('button', { name: 'SQL đã chạy' }));
+    expect(openPanel).toHaveBeenCalledTimes(2);
     unmount();
-    render(
+    inTurn(
       <AnswerBlocks
         message={message({ blocks: message().blocks!.filter((b) => b.type !== 'sql') })}
       />,
