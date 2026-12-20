@@ -1264,6 +1264,28 @@
     "title": "AffectedDocument",
     "type": "object"
    },
+   "AgentCopy": {
+    "properties": {
+     "code": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name"
+    ],
+    "title": "AgentCopy",
+    "type": "object"
+   },
    "AgentCreate": {
     "properties": {
      "code": {
@@ -1337,6 +1359,252 @@
      "kind"
     ],
     "title": "AgentCreate",
+    "type": "object"
+   },
+   "AgentCreated": {
+    "description": "POST /v1/agents and :copy: the skills the template or source brought that the agent's\nData Space does not let it use.",
+    "properties": {
+     "account_user_id": {
+      "format": "uuid",
+      "title": "Account User Id",
+      "type": "string"
+     },
+     "active_deployment": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DeploymentView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "active_deployment_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Deployment Id"
+     },
+     "active_runs": {
+      "default": 0,
+      "title": "Active Runs",
+      "type": "integer"
+     },
+     "can_manage": {
+      "default": false,
+      "title": "Can Manage",
+      "type": "boolean"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "current_config": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConfigView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "current_config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Config Version"
+     },
+     "data_space_id": {
+      "format": "uuid",
+      "title": "Data Space Id",
+      "type": "string"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_run_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Run Status"
+     },
+     "monthly_budget": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Budget"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner_user_id": {
+      "format": "uuid",
+      "title": "Owner User Id",
+      "type": "string"
+     },
+     "paused_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paused Reason"
+     },
+     "permission_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Permission Text"
+     },
+     "runs_7d": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunsWindow"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "skipped_skills": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Skipped Skills",
+      "type": "array"
+     },
+     "spent_this_month": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       }
+      ],
+      "title": "Spent This Month"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "template_ref": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Template Ref"
+     },
+     "trigger_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trigger Text"
+     },
+     "triggers": {
+      "items": {
+       "$ref": "#/components/schemas/TriggerView"
+      },
+      "title": "Triggers",
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "waiting_runs": {
+      "default": 0,
+      "title": "Waiting Runs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "data_space_id",
+     "code",
+     "name",
+     "kind",
+     "owner_user_id",
+     "account_user_id",
+     "template_ref",
+     "current_config_version",
+     "status",
+     "paused_reason",
+     "monthly_budget",
+     "spent_this_month",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "AgentCreated",
     "type": "object"
    },
    "AgentLock": {
@@ -1618,44 +1886,6 @@
      "updated_at"
     ],
     "title": "AgentSummary",
-    "type": "object"
-   },
-   "AgentTemplateChoice": {
-    "properties": {
-     "badge": {
-      "additionalProperties": {
-       "anyOf": [
-        {
-         "type": "boolean"
-        },
-        {
-         "type": "string"
-        }
-       ]
-      },
-      "title": "Badge",
-      "type": "object"
-     },
-     "description": {
-      "title": "Description",
-      "type": "string"
-     },
-     "ref": {
-      "title": "Ref",
-      "type": "string"
-     },
-     "title": {
-      "title": "Title",
-      "type": "string"
-     }
-    },
-    "required": [
-     "ref",
-     "title",
-     "description",
-     "badge"
-    ],
-    "title": "AgentTemplateChoice",
     "type": "object"
    },
    "AgentUsage": {
@@ -31113,6 +31343,7 @@
    "OnboardingAgentRequest": {
     "properties": {
      "template_ref": {
+      "format": "uuid",
       "title": "Template Ref",
       "type": "string"
      }
@@ -31162,20 +31393,12 @@
       },
       "title": "Steps",
       "type": "array"
-     },
-     "templates": {
-      "items": {
-       "$ref": "#/components/schemas/AgentTemplateChoice"
-      },
-      "title": "Templates",
-      "type": "array"
      }
     },
     "required": [
      "state",
      "steps",
-     "context_text",
-     "templates"
+     "context_text"
     ],
     "title": "OnboardingView",
     "type": "object"
@@ -57221,7 +57444,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/AgentView"
+         "$ref": "#/components/schemas/AgentCreated"
         }
        }
       },
@@ -59020,6 +59243,160 @@
     ],
     "x-use-cases": [
      "UC-13-03"
+    ]
+   }
+  },
+  "/v1/agents/{id}:copy": {
+   "post": {
+    "description": "A draft of the serving version for the person copying; triggers, memory, budget and runs\nstay with the source.",
+    "operationId": "copyAgent",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentCopy"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentCreated"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
     ]
    }
   },

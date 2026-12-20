@@ -683,6 +683,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agents/{id}:copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026)
+         * @description A draft of the serving version for the person copying; triggers, memory, budget and runs
+         *     stay with the source.
+         */
+        post: operations["copyAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agents/{id}:lock": {
         parameters: {
             query?: never;
@@ -7440,6 +7461,13 @@ export interface components {
             /** Title */
             title: string | null;
         };
+        /** AgentCopy */
+        AgentCopy: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
         /** AgentCreate */
         AgentCreate: {
             /** Code */
@@ -7456,6 +7484,93 @@ export interface components {
             name: string;
             /** Template Ref */
             template_ref?: string | null;
+        };
+        /**
+         * AgentCreated
+         * @description POST /v1/agents and :copy: the skills the template or source brought that the agent's
+         *     Data Space does not let it use.
+         */
+        AgentCreated: {
+            /**
+             * Account User Id
+             * Format: uuid
+             */
+            account_user_id: string;
+            active_deployment?: components["schemas"]["DeploymentView"] | null;
+            /** Active Deployment Id */
+            active_deployment_id?: string | null;
+            /**
+             * Active Runs
+             * @default 0
+             */
+            active_runs: number;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /** Code */
+            code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            current_config?: components["schemas"]["ConfigView"] | null;
+            /** Current Config Version */
+            current_config_version: number | null;
+            /**
+             * Data Space Id
+             * Format: uuid
+             */
+            data_space_id: string;
+            /** Goal */
+            goal?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Last Run Status */
+            last_run_status?: string | null;
+            /** Monthly Budget */
+            monthly_budget: number | string | null;
+            /** Name */
+            name: string;
+            /**
+             * Owner User Id
+             * Format: uuid
+             */
+            owner_user_id: string;
+            /** Paused Reason */
+            paused_reason: string | null;
+            /** Permission Text */
+            permission_text?: string | null;
+            runs_7d?: components["schemas"]["RunsWindow"] | null;
+            /** Skipped Skills */
+            skipped_skills?: string[];
+            /** Spent This Month */
+            spent_this_month: number | string;
+            /** Status */
+            status: string;
+            /** Template Ref */
+            template_ref: string | null;
+            /** Trigger Text */
+            trigger_text?: string | null;
+            /** Triggers */
+            triggers?: components["schemas"]["TriggerView"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Waiting Runs
+             * @default 0
+             */
+            waiting_runs: number;
         };
         /** AgentLock */
         AgentLock: {
@@ -7553,19 +7668,6 @@ export interface components {
              * @default 0
              */
             waiting_runs: number;
-        };
-        /** AgentTemplateChoice */
-        AgentTemplateChoice: {
-            /** Badge */
-            badge: {
-                [key: string]: boolean | string;
-            };
-            /** Description */
-            description: string;
-            /** Ref */
-            ref: string;
-            /** Title */
-            title: string;
         };
         /** AgentUsage */
         AgentUsage: {
@@ -17571,7 +17673,10 @@ export interface components {
         };
         /** OnboardingAgentRequest */
         OnboardingAgentRequest: {
-            /** Template Ref */
+            /**
+             * Template Ref
+             * Format: uuid
+             */
             template_ref: string;
         };
         /** OnboardingStep */
@@ -17591,8 +17696,6 @@ export interface components {
             state: string;
             /** Steps */
             steps: components["schemas"]["OnboardingStep"][];
-            /** Templates */
-            templates: components["schemas"]["AgentTemplateChoice"][];
         };
         /** OrganizationPatch */
         OrganizationPatch: {
@@ -29525,7 +29628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentView"];
+                    "application/json": components["schemas"]["AgentCreated"];
                 };
             };
             /** @description Invalid request */
@@ -30689,6 +30792,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_TriggerView_"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    copyAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCopy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCreated"];
                 };
             };
             /** @description Invalid request */
