@@ -1,6 +1,6 @@
 # Phản hồi nhanh trên câu trả lời, nối tới bộ eval
 
-Trạng thái: chờ duyệt
+Trạng thái: đã duyệt 20/12/2026 (câu hỏi §8 đã trả lời)
 
 Ngày 20/12/2026. Dự án 2 trong 5 dự án cải tiến màn phân tích, lấy ý từ DB-GPT, Databricks, ChatGPT và
 ClickHouse Agent (dự án 1 là lịch sử chat, D100). Thay [D65](../DECISIONS.md) "Không có nút thích/không thích".
@@ -100,26 +100,26 @@ Mẫu dùng:
   - ô "Con số hoặc cách hiểu đúng" (`expected_value`);
   - ô đánh dấu "Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi chuẩn". Có đánh dấu thì gửi
     `rating: wrong`, khi đó chip là bắt buộc như route đang đòi. Không đánh dấu thì gửi `down`.
-- Bấm 👎 rồi đóng popover mà không gửi thì vẫn ghi `down` không lý do, như ChatGPT. Bấm "Gửi" thì gửi đánh giá đó
-  kèm lý do. Gửi rồi thì popover đóng và 👎 đậm lên.
-- Đã gửi `wrong` thì hàng tin cậy hiện "Đang kiểm tra" như hiện nay (`under_review`). Hai nút vẫn bấm được.
+- Bấm 👎 là ghi ngay `down` không lý do, như ChatGPT, rồi mở popover. "Gửi" ghi thêm lý do: `down` kèm lý do (thay
+  dòng vừa ghi) hoặc `wrong` khi có đánh dấu. Đóng popover mà không gửi thì giữ `down` không lý do.
+- Đã gửi `wrong` thì hàng tin cậy hiện "Đang kiểm tra" như hiện nay (`under_review`). Hai nút vẫn bấm được, nhưng
+  báo sai đã gửi là một việc có chủ ý: nó ở lại chờ người duyệt, không bị 👍/👎 sau thay thế (§3.2).
 - Đánh giá của mình đọc từ server (§3.2), không giữ trong state của trang.
 
 ### 3.2 API
 
 - `AnswerView` (và lượt trong `ConversationDetail`) có thêm `my_feedback: {rating, error_kind, status} | null`:
   dòng mới nhất của người đang đọc cho câu trả lời đó.
-- `POST /v1/answers/{id}/feedback` giữ hình dạng cũ. Một dòng mới thay dòng cũ của cùng người:
-  - dòng cũ còn `open` thì chuyển sang `superseded`, giá trị mới của `status`;
-  - dòng đã có người quyết (confirmed hoặc rejected) thì giữ nguyên.
+- `POST /v1/answers/{id}/feedback` giữ hình dạng cũ. Một đánh giá `up` hoặc `down` mới thay đánh giá `up`/`down`
+  chưa có người quyết của cùng người cho câu trả lời đó: dòng cũ chuyển sang `superseded`, giá trị mới của
+  `status`. Dòng `wrong` và dòng đã có người quyết không bao giờ bị thay. Inbox không có đường để một module rút
+  yêu cầu đã mở, và một báo sai là việc có chủ ý, nên nó ở lại cho người duyệt.
 
   Có migration thêm `superseded` vào CHECK của `status`, và partial unique index
-  `(answer_id, user_id) WHERE status <> 'superseded' AND decided_at IS NULL`.
-- Lượt đếm 3 👎 chỉ đếm dòng `down` chưa `superseded`.
-- Khi chuyển dòng sang `superseded`:
-  - nếu yêu cầu duyệt của dòng cũ còn mở, server phát `hitl.cancelled`, tức là đóng yêu cầu bằng cách nhóm inbox
-    đã dùng cho đối tượng không còn. Tên event chính xác sẽ ghi trong plan;
-  - nếu dòng mới là `wrong`, nó mở yêu cầu mới như hiện nay.
+  `(answer_id, user_id) WHERE rating IN ('up','down') AND status <> 'superseded' AND decided_at IS NULL`.
+- Lượt đếm 3 👎 và `review.under_review` bỏ qua dòng `superseded`. Hiện `under_review` coi mọi trạng thái khác
+  open/in_review là "đã quyết", nên phải sửa cùng lúc.
+- `my_feedback` là dòng mới nhất của người đọc, kể cả `wrong`.
 - Route mới `GET /v1/feedback`:
   - tham số lọc: `rating`, `status`, `error_kind`, `from`, `to`;
   - keyset, mới nhất trước;
@@ -134,12 +134,15 @@ Mẫu dùng:
   - `expected_action`: mặc định `answer`.
 
   Chỉ nhận dòng `confirmed`, như hiện nay.
-- Yêu cầu `data_review` của phản hồi ghi `subject_kind = 'feedback'` và `subject_id` là id phản hồi.
-  `SUBJECT_PAGE` trỏ `feedback` tới màn §3.3, `?feedback=<id>`.
+- Yêu cầu `data_review` của phản hồi ghi `subject = ('feedback', <id phản hồi>)`. Việc này thêm `feedback` vào
+  `libs/contracts/hitl_subject.py` và vào CHECK `hitl_request_subject_kind_check` (cùng migration), và
+  `SUBJECT_PAGE` trỏ `feedback` tới màn §3.3 với id của phản hồi.
 
 ### 3.3 Người duyệt: màn "Phản hồi" của Data Space
 
-- Một tab "Phản hồi" trên trang Đánh giá (`agent-ops/EvaluatePage`), mẫu A:
+- Trang "Phản hồi câu trả lời" (`FEEDBACK`) ở khu Dữ liệu, cửa vào cạnh "Error Book" và "Đánh giá lớp ngữ cảnh"
+  (`DOOR_LINKS.data.METRIC_CATALOG`). Trang "Agent Review" (`EvaluatePage`) nói về triển khai agent, không phải
+  bộ eval của Data Space, nên không đặt ở đó. `/data/feedback/<id>` mở thẳng panel của một phản hồi. Mẫu A:
   - thanh số đếm 👍 / 👎 / Báo sai trong 30 ngày;
   - bộ lọc theo đánh giá, lý do, trạng thái và kỳ;
   - bảng: thời điểm, câu hỏi, đánh giá, lý do, người gửi, trạng thái;
@@ -151,10 +154,11 @@ Mẫu dùng:
 
   Nút cuối mở form ≤ 4 trường: bộ eval của Data Space (chọn trong các bộ đang mở), đáp án, hành động đúng, ghi
   chú. Nó gọi PATCH rồi `:to-eval`.
-- Khối "Việc chờ bạn ở đây" (D99) hiện các yêu cầu `data_review` đang mở ở đầu tab. Quyết trong `RequestDrawer`
+- Khối "Việc chờ bạn ở đây" (D99) hiện các yêu cầu `data_review` đang mở của phản hồi đang xem, ở đầu panel. Quyết trong `RequestDrawer`
   vẫn đi đường `hitl.resolved` như cũ. Hai đường cho cùng một kết quả và không quyết hai lần, vì
   `feedback_reviews.py` đã bỏ qua dòng đã có người quyết.
-- Người không có quyền duyệt không thấy tab này.
+- Chỉ người giữ năng lực `approve` (như `PATCH /v1/feedback/{id}`) thấy cửa vào và trang này. Người khác nhận
+  `AccessDenied`.
 
 ### 3.4 Vào bộ eval: consumer `feedback.sent_to_eval`
 
@@ -164,7 +168,9 @@ Mẫu dùng:
   - `origin = 'feedback'`, `origin_ref` là id phản hồi;
   - `input`: câu hỏi, cùng các lượt trước của hội thoại làm lịch sử, như golden case `aw` đã làm;
   - `expected`, `expected_action` lấy từ sự kiện;
-  - `verification_status = 'verified'`, vì một người đã xác nhận ở §3.3.
+  - `status = 'active'`, nên lượt eval kế tiếp chấm nó ngay (owner, 20/12). `verification_status` để `draft`:
+    `human_verified` nghĩa là hai người giải mù khớp nhau, ở đây chỉ một người xác nhận;
+  - `input` qua `pii.mask_deep` (BR-74).
 - Consumer chạy lặp lại không sao (idempotent): id đã có thì bỏ qua. Bộ eval đã đóng thì ghi lỗi vào DLQ như các
   consumer khác.
 - Sau đó lượt eval kế tiếp của bộ chấm mục này. Mục này có thêm kiểu kết quả "từ phản hồi" khi lọc mục của bộ eval
@@ -174,14 +180,14 @@ Mẫu dùng:
 
 | Tệp | Đổi gì |
 | --- | --- |
-| `backend/alembic/versions/v3_00NN_feedback_superseded.py` | `superseded`, partial unique index. Số migration lấy lúc merge |
+| `backend/alembic/versions/v3_00NN_feedback_superseded.py` | `superseded`, partial unique index, subject `feedback`. Số migration lấy lúc merge |
 | `backend/schema/csdl/*`, `dataagent.sql`, `models/qa.py` | cùng thay đổi, sửa tay như D100 (generator đang lệch) |
 | `services/api/modules/qa/routes.py`, `schemas.py`, `review.py` | `my_feedback`, thay dòng cũ, đếm 👎, `GET /v1/feedback`, `:to-eval` thêm trường, `subject_kind` |
 | `services/api/catalogue/source/tab4.md`, `a2_endpoints.json`, `a3_contract.json` | route mới |
 | `services/worker_agent/feedback_to_eval.py` (mới), `events.py` | consumer |
 | `frontend/src/features/ask/chat/TurnFeedback.tsx` (mới), `TurnFooter.tsx`, `AskDataPage.tsx` | nút và popover; bỏ state `reported` |
 | `frontend/src/features/ask/components/ReportDialog.tsx`, `lib/v1/answerReports.ts` | xoá, thay bằng `lib/v1/feedback.ts` |
-| `frontend/src/features/agent-ops/FeedbackTab.tsx` (mới), `EvaluatePage.tsx`, `inbox/subjectRoute.ts` | màn người duyệt |
+| `frontend/src/features/feedback/FeedbackPage.tsx` (mới), `routes.tsx`, `constants.ts`, `inbox/subjectRoute.ts` | màn người duyệt |
 | `docs/design/ui.md` §5.1, `docs/design/evaluation.md`, `docs/DECISIONS.md` (D101 thay D65), `docs/design/checklist/status.tsv` | tài liệu |
 
 Ước lượng:
@@ -230,7 +236,7 @@ Mẫu dùng:
 - 👎 rồi đóng popover thì gửi `down`.
 - Gửi có đánh dấu thì gửi `wrong` kèm chip, và thiếu chip thì không gửi được.
 - Tải lại vẫn thấy nút đậm, vì đọc từ `my_feedback`.
-- `FeedbackTab`:
+- `FeedbackPage`:
   - lọc;
   - Từ chối không lý do thì không gửi;
   - "Xác nhận và thêm vào bộ eval" gọi PATCH rồi `:to-eval` với bộ eval đã chọn;
@@ -246,11 +252,8 @@ bộ "Câu hỏi AdventureWorks", rồi `make agent-eval --limit` thấy mục m
 - Chú thích sai trong `TurnFooter.tsx`.
 - Dòng "Không có nút thích (D65)" ở ui §5.1. D65 chuyển sang "thay bởi D101".
 
-## 8. Câu hỏi mở
+## 8. Quyết định của owner (20/12)
 
-1. **Ai được xem tab Phản hồi?** Spec đề xuất chỉ người duyệt được `data_review`. Một lựa chọn khác là mọi người
-   đọc được Data Space đều thấy số đếm và câu hỏi, nhưng không thấy ghi chú của người khác.
-2. **Mục eval từ phản hồi được chấm ngay, hay nằm `draft` chờ thêm một người xem?** Spec đề xuất chấm ngay, vì đã
-   có một người khác người báo xác nhận.
-3. **👍 trên câu trả lời không phải SQL khám phá** (đã có chỉ số chứng nhận). Spec chỉ lưu và đếm. Một lựa chọn
-   khác là đề xuất nó làm mục eval nháp "đúng", để có cả ca dương.
+1. Chỉ người duyệt xem trang Phản hồi.
+2. Mục eval từ phản hồi được chấm ngay.
+3. 👍 chỉ được lưu và đếm. 👍 trên câu trả lời từ SQL khám phá vẫn thành truy vấn mẫu nháp như hiện nay.
