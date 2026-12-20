@@ -16,9 +16,13 @@ export const useOpenTurnPanel = () => useContext(TurnPanelOpener);
 
 const STORED = 'ask.turnPanel';
 
+/** Left open, it opens again only where it sits beside the chat: below 1280px it would float
+ *  over the answer, so there it opens only when someone opens it. */
 function storedOpen() {
   try {
-    return localStorage.getItem(STORED) === 'open';
+    return (
+      localStorage.getItem(STORED) === 'open' && window.matchMedia('(min-width: 1280px)').matches
+    );
   } catch {
     return false;
   }

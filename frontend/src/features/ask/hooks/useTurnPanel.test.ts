@@ -1,9 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTurnPanel } from './useTurnPanel';
+
+/** The window is at least 1280px wide, where the panel sits beside the chat. */
+const wide = (matches = true) =>
+  vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation((query) => ({ matches, media: query }) as MediaQueryList);
 
 describe('useTurnPanel', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
 
   it('is closed the first time; show opens it on a turn, a tab and an item', () => {
     const { result } = renderHook(() => useTurnPanel('a2'));
@@ -24,6 +31,7 @@ describe('useTurnPanel', () => {
   });
 
   it('remembers open or closed in this browser', () => {
+    wide();
     const first = renderHook(() => useTurnPanel('a1'));
     act(() => first.result.current.show(null, 'steps'));
     first.unmount();
@@ -33,5 +41,14 @@ describe('useTurnPanel', () => {
     again.unmount();
     expect(renderHook(() => useTurnPanel('a1')).result.current.open).toBe(false);
     expect(localStorage.getItem('ask.turnPanel')).toBe('closed');
+  });
+
+  it('below 1280px a panel left open waits to be opened, as it would cover the answer', () => {
+    wide(false);
+    localStorage.setItem('ask.turnPanel', 'open');
+    const { result } = renderHook(() => useTurnPanel('a1'));
+    expect(result.current.open).toBe(false);
+    act(() => result.current.show(null, 'steps'));
+    expect(result.current.open).toBe(true);
   });
 });

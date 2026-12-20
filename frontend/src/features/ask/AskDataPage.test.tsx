@@ -220,11 +220,38 @@ describe('AskDataPage', () => {
     const header = screen.getByRole('button', { name: 'Cách làm', pressed: true });
     fireEvent.click(header);
     expect(screen.queryByRole('complementary', { name: 'Cách làm' })).toBeNull();
-    // Left open, it is open the next time the page is drawn.
+    // Left open, it is open the next time the page is drawn, where it sits beside the chat.
     fireEvent.click(screen.getByRole('button', { name: 'Cách làm', pressed: false }));
     unmount();
+    const wide = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((query) => ({ matches: true, media: query }) as MediaQueryList);
     wrap(<AskDataPage />);
     expect(screen.getByRole('complementary', { name: 'Cách làm' })).toBeInTheDocument();
+    wide.mockRestore();
+  });
+
+  it('an older turn\'s "Cách làm" moves the open panel to that turn', () => {
+    const later: AskMessage[] = [
+      { ...conversation[0], id: 'q2', content: 'Còn năm 2014?' },
+      {
+        ...conversation[1],
+        id: 'a2',
+        questionText: 'Còn năm 2014?',
+        durationMs: 1000,
+        steps: [{ ...conversation[1].steps![0], stepId: 's9', title: 'Truy vấn năm 2014' }],
+      },
+    ];
+    messages = [...conversation, ...later];
+    wrap(<AskDataPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cách làm · 1 bước · 1 giây' }));
+    const panel = screen.getByRole('complementary', { name: 'Cách làm' });
+    expect(within(panel).getByText('Truy vấn năm 2014')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cách làm · 1 bước · 2,4 giây' }));
+    expect(
+      within(panel).getByText('Doanh thu Internet năm 2013 là bao nhiêu?'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('Hiểu câu hỏi')).toBeInTheDocument();
   });
 
   it('starts a new conversation from the panel', () => {
