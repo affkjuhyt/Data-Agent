@@ -24,10 +24,18 @@ afterEach(() => {
 afterAll(() => server.close());
 
 const onReported = vi.fn();
-const renderFeedback = (initial: Parameters<typeof TurnFeedback>[0]['initial'] = null) =>
+const renderFeedback = (
+  initial: Parameters<typeof TurnFeedback>[0]['initial'] = null,
+  reportPending = false,
+) =>
   render(
     <ToastProvider>
-      <TurnFeedback answerId="ans-1" initial={initial} onReported={onReported} />
+      <TurnFeedback
+        answerId="ans-1"
+        initial={initial}
+        reportPending={reportPending}
+        onReported={onReported}
+      />
     </ToastProvider>,
   );
 
@@ -99,6 +107,55 @@ describe('TurnFeedback', () => {
       ]),
     );
     await waitFor(() => expect(onReported).toHaveBeenCalledOnce());
+  });
+
+  it('says who reads the feedback under the steward checkbox', async () => {
+    renderFeedback();
+    fireEvent.click(down());
+    await screen.findByRole('dialog', { name: 'Vì sao chưa tốt?' });
+    expect(
+      screen.getByText(
+        'Người phụ trách dữ liệu thấy mọi phản hồi và ghi chú; đánh dấu để họ xem và sửa ngay.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a pending report offers no second one', async () => {
+    renderFeedback(
+      { id: 'f-1', rating: 'wrong', error_kind: 'wrong_number', status: 'in_review' },
+      true,
+    );
+    fireEvent.click(down());
+    await screen.findByRole('dialog', { name: 'Vì sao chưa tốt?' });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Bạn đã báo sai câu trả lời này; đang chờ người phụ trách xem.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Sai kỳ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    await waitFor(() => expect(posted).toEqual([{ rating: 'down', error_kind: 'wrong_period' }]));
+    expect(onReported).not.toHaveBeenCalled();
+  });
+
+  it('Gửi waits for the silent down to land', async () => {
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    server.use(
+      http.post('*/v1/answers/:id/feedback', async ({ request }) => {
+        const body = (await request.clone().json()) as { error_kind?: string };
+        if (!body.error_kind) await landed;
+        return HttpResponse.json({ id: crypto.randomUUID(), status: 'open' }, { status: 201 });
+      }),
+    );
+    renderFeedback();
+    fireEvent.click(down());
+    await screen.findByRole('dialog', { name: 'Vì sao chưa tốt?' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Sai kỳ' }));
+    expect(screen.getByRole('button', { name: 'Gửi' })).toHaveAttribute('aria-disabled', 'true');
+    land();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Gửi' })).not.toHaveAttribute('aria-disabled'),
+    );
   });
 
   it('initial vote is shown', () => {

@@ -18,6 +18,7 @@ import {
   type FeedbackRow,
 } from '../../lib/v1/feedback';
 import { queryClient } from '../../lib/v1/queryClient';
+import { useV1 } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { FeedbackPanel, KIND_LABEL, RATING_LABEL, STATUS } from './FeedbackPanel';
 
@@ -25,10 +26,12 @@ import { FeedbackPanel, KIND_LABEL, RATING_LABEL, STATUS } from './FeedbackPanel
  * Phản hồi câu trả lời: pattern A over the Data Space's 👍/👎 and
  * reports, for whoever holds `approve`. Rating, reason, status and period are the server's filters
  * and its counts; the table searches, sorts and pages what has loaded. /data/feedback/<id> opens
- * that feedback's panel.
+ * that feedback's panel, read by id whatever the filters (an inbox link may name an old one).
  */
 const PAGE_SIZE = 50;
 const DAY_MS = 86_400_000;
+// Its inbox request is decided elsewhere; then the panel offers the eval step.
+const IN_REVIEW_POLL_MS = 5_000;
 
 type Status = NonNullable<FeedbackFilter['status']>[number];
 
@@ -95,6 +98,16 @@ export default function FeedbackPage() {
     queryClient,
   );
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
+  const opened = useV1(
+    ['listFeedback', { id: openId }],
+    openId ? () => listFeedback({ id: openId }) : null,
+    {
+      keepPrevious: false,
+      refetchInterval: (page) =>
+        page?.items[0]?.status === 'in_review' ? IN_REVIEW_POLL_MS : false,
+    },
+  );
+  const openRow = opened.data?.items[0] ?? rows.find((row) => row.id === openId);
   const counts = list.data?.pages[0]?.counts;
 
   const view = useTableView(rows, {
@@ -217,12 +230,7 @@ export default function FeedbackPage() {
         ]}
         detail={
           openId ? (
-            <FeedbackPanel
-              row={rows.find((row) => row.id === openId)}
-              loading={list.isPending}
-              onLoadMore={list.hasNextPage ? () => void list.fetchNextPage() : undefined}
-              onClose={() => open(null)}
-            />
+            <FeedbackPanel row={openRow} loading={opened.loading} onClose={() => open(null)} />
           ) : undefined
         }
       />

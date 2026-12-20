@@ -99,9 +99,8 @@ export function AssistantTurn({
   const [picked, setPicked] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [reportedNow, setReportedNow] = useState(false);
-  // Reported wrong and not decided yet: "Đang kiểm tra" until someone reviews it.
-  const reported =
-    reportedNow || message.myFeedback?.rating === 'wrong' || Boolean(message.underReview);
+  // Under review by the server's word (it ends with the decision), or just reported here.
+  const reported = reportedNow || Boolean(message.underReview);
   const run = message.evidence?.runs[0] ?? null;
   // Every finished answer carries a trust label (invariant 14): the one the server gave, else the
   // one its runs and citations imply, down to "no evidence".
@@ -259,6 +258,7 @@ export function AssistantTurn({
           receipt={hasReceipt(message)}
           answerId={message.answerId}
           myFeedback={message.myFeedback ?? null}
+          reportPending={reportedNow || Boolean(message.myReportPending)}
           onRetry={() => onRetry(message.id)}
           onReported={() => setReportedNow(true)}
           onReceipt={() => onReceipt(message.answerId!)}

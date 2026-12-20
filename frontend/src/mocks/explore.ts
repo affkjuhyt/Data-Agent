@@ -396,6 +396,7 @@ function artifactAnswer(queryRunId: string): Schemas['AnswerView'] {
   return {
     id: ARTIFACT_ANSWER,
     under_review: false,
+    my_report_pending: false,
     question_id: ARTIFACT_QUESTION,
     plan_id: 'plan-npl-region',
     kind: 'data',

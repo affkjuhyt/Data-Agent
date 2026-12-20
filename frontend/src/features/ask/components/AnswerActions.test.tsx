@@ -76,15 +76,30 @@ describe('answer meta row', () => {
     expect(onOpenReceipt).toHaveBeenCalledOnce();
   });
 
-  it('marks an answer the reader reported as under review, its 👎 still pressed', () => {
+  it('marks an answer under review by the server, the reader’s 👎 still pressed', () => {
     const myFeedback = {
       id: 'f-1',
       rating: 'wrong',
       error_kind: 'wrong_number',
       status: 'in_review',
     };
-    wrap(<AnswerBlock msg={{ ...msg, answerId: 'answer-1', myFeedback }} />);
+    wrap(<AnswerBlock msg={{ ...msg, answerId: 'answer-1', myFeedback, underReview: true }} />);
     expect(screen.getByText('Đang kiểm tra')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chưa tốt' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('drops "Đang kiểm tra" once the reader’s report is decided', () => {
+    const myFeedback = {
+      id: 'f-1',
+      rating: 'wrong',
+      error_kind: 'wrong_number',
+      status: 'confirmed',
+    };
+    wrap(<AnswerBlock msg={{ ...msg, answerId: 'answer-1', myFeedback, underReview: false }} />);
+    expect(screen.queryByText('Đang kiểm tra')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chưa tốt' })).toHaveAttribute(
       'aria-pressed',
       'true',

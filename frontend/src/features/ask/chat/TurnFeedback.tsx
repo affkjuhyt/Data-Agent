@@ -17,15 +17,19 @@ const pressedLook = (pressed: boolean) =>
 /*
  * 👍 / 👎 under an answer. A vote shows at once and is undone with a
  * toast if the server refuses it. 👎 records `down` as it opens its reasons, as ChatGPT does;
- * Gửi adds them, or sends the answer to the steward as `wrong`, which then needs a reason.
+ * Gửi adds them, or sends the answer to the steward as `wrong`, which then needs a reason. While
+ * the reader's report waits for its reviewer, a second one is not offered (the server refuses it).
  */
 export function TurnFeedback({
   answerId,
   initial,
+  reportPending = false,
   onReported,
 }: {
   answerId: string;
   initial: MyFeedback | null;
+  /** The reader reported this answer and no one has decided yet. */
+  reportPending?: boolean;
   /** A `wrong` report landed: the answer is under review from now on. */
   onReported?: () => void;
 }) {
@@ -36,6 +40,8 @@ export function TurnFeedback({
   const [expected, setExpected] = useState('');
   const [toSteward, setToSteward] = useState(false);
   const [sending, setSending] = useState(false);
+  // Gửi waits for the reasonless `down`: landing after it, that one would supersede the reasons.
+  const [settling, setSettling] = useState(false);
 
   const vote = async (body: Parameters<typeof rateAnswer>[1]) => {
     const before = rating;
@@ -54,10 +60,11 @@ export function TurnFeedback({
     if (await vote({ rating: 'up' })) toast({ tone: 'success', message: 'Cảm ơn phản hồi' });
   };
 
+  const report = toSteward && !reportPending;
   const send = async (close: () => void) => {
     setSending(true);
     const sent = await vote({
-      rating: toSteward ? 'wrong' : 'down',
+      rating: report ? 'wrong' : 'down',
       ...(kind && { error_kind: kind }),
       ...(comment.trim() && { comment: comment.trim() }),
       ...(expected.trim() && { expected_value: expected.trim() }),
@@ -65,15 +72,15 @@ export function TurnFeedback({
     setSending(false);
     if (!sent) return;
     close();
-    if (toSteward) onReported?.();
+    if (report) onReported?.();
     toast({
       tone: 'success',
-      message: toSteward ? 'Đã gửi người phụ trách dữ liệu xem' : 'Cảm ơn phản hồi',
+      message: report ? 'Đã gửi người phụ trách dữ liệu xem' : 'Cảm ơn phản hồi',
     });
   };
 
   const isDown = rating === 'down' || rating === 'wrong';
-  const canSend = toSteward ? kind !== '' : Boolean(kind || comment.trim() || expected.trim());
+  const canSend = report ? kind !== '' : Boolean(kind || comment.trim() || expected.trim());
 
   return (
     <>
@@ -101,7 +108,10 @@ export function TurnFeedback({
         className="w-80"
         // Pressing 👎 again only reopens the reasons: the vote is already down.
         onOpenChange={(open) => {
-          if (open && !isDown) void vote({ rating: 'down' });
+          if (open && !isDown) {
+            setSettling(true);
+            void vote({ rating: 'down' }).finally(() => setSettling(false));
+          }
         }}
       >
         {(close) => (
@@ -123,14 +133,26 @@ export function TurnFeedback({
               <span className="text-foreground da-body-small">Con số hoặc cách hiểu đúng</span>
               <Input value={expected} onChange={(event) => setExpected(event.target.value)} />
             </label>
-            <Checkbox checked={toSteward} onChange={setToSteward}>
-              Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi chuẩn
-            </Checkbox>
+            {reportPending ? (
+              <p className="m-0 text-muted-foreground da-caption">
+                Bạn đã báo sai câu trả lời này; đang chờ người phụ trách xem.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-da-xs">
+                <Checkbox checked={toSteward} onChange={setToSteward}>
+                  Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi chuẩn
+                </Checkbox>
+                <p className="m-0 pl-6 text-muted-foreground da-caption">
+                  Người phụ trách dữ liệu thấy mọi phản hồi và ghi chú; đánh dấu để họ xem và sửa
+                  ngay.
+                </p>
+              </div>
+            )}
             <div className="flex justify-end">
               <Button
                 kind="primary"
                 size="sm"
-                disabled={!canSend}
+                disabled={!canSend || settling}
                 loading={sending}
                 onClick={() => void send(close)}
               >

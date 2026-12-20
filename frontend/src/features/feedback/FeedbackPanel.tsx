@@ -39,8 +39,7 @@ const ACTIONS: { value: ExpectedAction; label: string }[] = [
   { value: 'handover', label: 'Chuyển cho người' },
   { value: 'flag_conflict', label: 'Báo số liệu mâu thuẫn' },
 ];
-// A decision also closes the inbox request about this feedback.
-const INVALIDATES = [['listFeedback'], ['listInbox']];
+const INVALIDATES = [['listFeedback']];
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -53,19 +52,18 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 /*
  * One feedback for its reviewer: question, answer as the reviewer may read it, what the reporter
- * said, then the decision (BR-62: never on one's own feedback; a rejection says why). Confirming
- * into an eval set is PATCH then :to-eval, in that order, since only a confirmed row goes in.
+ * said, then the decision (BR-62: never on one's own feedback; a rejection says why). A row in
+ * review opened an inbox request, and that request decides it (the server refuses a PATCH); the
+ * buttons here decide an open down vote. Confirming into an eval set is PATCH then :to-eval, in
+ * that order, since only a confirmed row goes in.
  */
 export function FeedbackPanel({
   row,
   loading,
-  onLoadMore,
   onClose,
 }: {
   row: FeedbackRow | undefined;
   loading: boolean;
-  /** The id is not among the loaded rows yet, but more can be loaded. */
-  onLoadMore?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -73,14 +71,7 @@ export function FeedbackPanel({
       {row ? (
         <FeedbackDetail key={row.id} row={row} />
       ) : loading ? null : (
-        <div className="flex flex-col items-start gap-3">
-          <Notice tone="warning">Không tìm thấy phản hồi này</Notice>
-          {onLoadMore && (
-            <Button kind="secondary" size="sm" onClick={onLoadMore}>
-              Tìm trong các phản hồi cũ hơn
-            </Button>
-          )}
-        </div>
+        <Notice tone="warning">Không tìm thấy phản hồi này</Notice>
       )}
     </DetailPanel>
   );
@@ -108,7 +99,7 @@ function FeedbackDetail({ row }: { row: FeedbackRow }) {
   );
 
   const own = row.user_id === user.id;
-  const undecided = (row.status === 'open' || row.status === 'in_review') && row.rating !== 'up';
+  const decidable = row.status === 'open' && row.rating !== 'up';
   const status = STATUS[row.status as keyof typeof STATUS];
 
   const reject = () => {
@@ -135,14 +126,16 @@ function FeedbackDetail({ row }: { row: FeedbackRow }) {
       <section className="flex flex-col items-start gap-1">
         <h3 className="text-[13px] font-medium text-muted-foreground">Câu trả lời</h3>
         <p className="m-0 text-[14px]">{row.answer_summary ?? '—'}</p>
-        <Button
-          kind="ghost"
-          size="sm"
-          icon="file"
-          onClick={() => navigate('analyst', 'RECEIPT', row.answer_id)}
-        >
-          Mở biên nhận
-        </Button>
+        {row.has_receipt && (
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="file"
+            onClick={() => navigate('analyst', 'RECEIPT', row.answer_id)}
+          >
+            Mở biên nhận
+          </Button>
+        )}
       </section>
       <dl className="m-0 flex flex-col gap-2">
         <Fact label="Đánh giá">
@@ -167,7 +160,12 @@ function FeedbackDetail({ row }: { row: FeedbackRow }) {
         <p className="m-0 text-[13px] text-muted-foreground">
           Đây là phản hồi của bạn: người khác duyệt nó.
         </p>
-      ) : undecided ? (
+      ) : row.status === 'in_review' ? (
+        <p className="m-0 border-t border-border pt-4 text-[13px] text-muted-foreground">
+          Phản hồi này đã mở một yêu cầu duyệt trong Hộp việc: quyết ở yêu cầu đó. Khi đã xác nhận,
+          thêm nó vào bộ eval ở đây.
+        </p>
+      ) : decidable ? (
         <section className="flex flex-col gap-3 border-t border-border pt-4">
           <div className="flex flex-col gap-1">
             <label htmlFor={reasonId} className="text-[13px]">
@@ -196,7 +194,12 @@ function FeedbackDetail({ row }: { row: FeedbackRow }) {
             >
               Xác nhận
             </Button>
-            <Button kind="primary" size="sm" onClick={() => setAdding(true)}>
+            <Button
+              kind="primary"
+              size="sm"
+              disabled={decide.pending}
+              onClick={() => setAdding(true)}
+            >
               Xác nhận và thêm vào bộ eval
             </Button>
           </div>
@@ -221,7 +224,10 @@ function AddToEvalDialog({ row, onClose }: { row: FeedbackRow; onClose: () => vo
   const [picked, setPicked] = useState<string | null>(null);
   // The only open set is the obvious choice.
   const setId = picked ?? (open.length === 1 ? open[0].id : null);
-  const [expected, setExpected] = useState(row.expected_value ?? '');
+  // A figure hidden from this reader ("…") is no answer key: left empty, :to-eval takes the
+  // reporter's own value.
+  const [expected, setExpected] = useState(row.numbers_hidden ? '' : (row.expected_value ?? ''));
+  const reported = row.numbers_hidden && Boolean(row.expected_value);
   const [action, setAction] = useState<ExpectedAction>('answer');
   const [tried, setTried] = useState(false);
 
@@ -248,7 +254,8 @@ function AddToEvalDialog({ row, onClose }: { row: FeedbackRow; onClose: () => vo
     },
   );
   const missingSet = !setId ? 'Chọn bộ eval.' : undefined;
-  const missingExpected = action === 'answer' && !expected.trim() ? 'Nhập đáp án đúng.' : undefined;
+  const missingExpected =
+    action === 'answer' && !expected.trim() && !reported ? 'Nhập đáp án đúng.' : undefined;
 
   return (
     <Dialog
@@ -284,6 +291,7 @@ function AddToEvalDialog({ row, onClose }: { row: FeedbackRow; onClose: () => vo
           <Input
             {...field}
             aria-label="Đáp án"
+            placeholder={reported ? 'Để trống: dùng con số người báo' : undefined}
             value={expected}
             onChange={(event) => setExpected(event.target.value)}
           />

@@ -8018,6 +8018,11 @@ export interface components {
             /** Lineage Hash */
             lineage_hash: string | null;
             my_feedback?: components["schemas"]["MyFeedback"] | null;
+            /**
+             * My Report Pending
+             * @default false
+             */
+            my_report_pending: boolean;
             /** Number Check */
             number_check: unknown;
             /**
@@ -14255,11 +14260,15 @@ export interface components {
             eval_item_id: string | null;
             /** Expected Value */
             expected_value: string | null;
+            /** Has Receipt */
+            has_receipt: boolean;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Numbers Hidden */
+            numbers_hidden: boolean;
             /** Proposal Id */
             proposal_id: string | null;
             /** Question */
@@ -49482,6 +49491,7 @@ export interface operations {
     listFeedback: {
         parameters: {
             query?: {
+                id?: string | null;
                 rating?: ("up" | "down" | "wrong") | null;
                 status?: ("open" | "in_review" | "confirmed" | "rejected")[] | null;
                 error_kind?: ("wrong_metric" | "wrong_scope" | "wrong_period" | "wrong_number" | "wrong_document" | "other") | null;

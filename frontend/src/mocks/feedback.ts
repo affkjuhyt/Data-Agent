@@ -7,8 +7,9 @@ type FeedbackRow = components['schemas']['FeedbackRow'];
 /*
  * MSW handlers for feedback on answers (A2 · Hỏi đáp, UC-01-05), for tests and the mock dev mode.
  * Same rules as the api: `wrong` needs an error_kind (422) and starts in review; the steward's list
- * counts per rating over the other filters; only an undecided row is decided, a rejection needs a
- * reason, and only a confirmed one goes to an eval set.
+ * counts per rating over the other filters; only an open down or report is decided here (one in
+ * review is decided on its inbox request), a rejection needs a reason, and only a confirmed one
+ * goes to an eval set.
  */
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json(
@@ -22,8 +23,6 @@ const problem = (status: number, code: string, detail: string) =>
     },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
-
-const UNDECIDED = new Set(['open', 'in_review']);
 
 export function createFeedbackHandlers(rows: FeedbackRow[] = []) {
   const store = new Map(rows.map((row) => [row.id, { ...row }]));
@@ -54,10 +53,14 @@ export function createFeedbackHandlers(rows: FeedbackRow[] = []) {
       const query = new URL(request.url).searchParams;
       const statuses = query.getAll('status');
       const kind = query.get('error_kind');
+      const id = query.get('id');
+      const from = query.get('from');
       const filtered = [...store.values()].filter(
         (row) =>
           (statuses.length === 0 || statuses.includes(row.status)) &&
-          (!kind || row.error_kind === kind),
+          (!kind || row.error_kind === kind) &&
+          (!id || row.id === id) &&
+          (!from || row.created_at >= from),
       );
       const counts = { up: 0, down: 0, wrong: 0 };
       for (const row of filtered) counts[row.rating as keyof typeof counts] += 1;
@@ -72,7 +75,13 @@ export function createFeedbackHandlers(rows: FeedbackRow[] = []) {
       const row = store.get(String(params.id));
       if (!row) return problem(404, 'not_found', 'Không có phản hồi này.');
       const body = (await request.json()) as { status: string; reason?: string };
-      if (!UNDECIDED.has(row.status) || !['confirmed', 'rejected'].includes(body.status))
+      if (row.status === 'in_review')
+        return problem(409, 'invalid_state', 'Quyết ở yêu cầu duyệt trong Hộp việc.');
+      if (
+        row.status !== 'open' ||
+        row.rating === 'up' ||
+        !['confirmed', 'rejected'].includes(body.status)
+      )
         return problem(409, 'invalid_state', `Feedback in status ${row.status}.`);
       if (body.status === 'rejected' && !body.reason)
         return problem(422, 'validation_failed', 'Từ chối cần lý do.');

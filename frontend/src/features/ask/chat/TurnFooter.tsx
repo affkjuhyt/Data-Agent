@@ -42,6 +42,7 @@ export function TurnFooter({
   receipt,
   answerId,
   myFeedback,
+  reportPending,
   onRetry,
   onReported,
   onReceipt,
@@ -54,6 +55,7 @@ export function TurnFooter({
   receipt: boolean;
   answerId: string;
   myFeedback: MyFeedback | null;
+  reportPending: boolean;
   onRetry: () => void;
   onReported: () => void;
   onReceipt: () => void;
@@ -79,6 +81,7 @@ export function TurnFooter({
         key={`${answerId}:${myFeedback?.id ?? ''}`}
         answerId={answerId}
         initial={myFeedback}
+        reportPending={reportPending}
         onReported={onReported}
       />
       <Action

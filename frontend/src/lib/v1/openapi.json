@@ -2859,6 +2859,11 @@
        }
       ]
      },
+     "my_report_pending": {
+      "default": false,
+      "title": "My Report Pending",
+      "type": "boolean"
+     },
      "number_check": {
       "title": "Number Check"
      },
@@ -21354,10 +21359,18 @@
       ],
       "title": "Expected Value"
      },
+     "has_receipt": {
+      "title": "Has Receipt",
+      "type": "boolean"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
+     },
+     "numbers_hidden": {
+      "title": "Numbers Hidden",
+      "type": "boolean"
      },
      "proposal_id": {
       "anyOf": [
@@ -21447,7 +21460,9 @@
      "question",
      "answer_summary",
      "conversation_deleted",
-     "reporter_name"
+     "reporter_name",
+     "numbers_hidden",
+     "has_receipt"
     ],
     "title": "FeedbackRow",
     "type": "object"
@@ -86037,6 +86052,23 @@
    "get": {
     "operationId": "listFeedback",
     "parameters": [
+     {
+      "in": "query",
+      "name": "id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Id"
+      }
+     },
      {
       "in": "query",
       "name": "rating",

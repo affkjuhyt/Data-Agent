@@ -20,6 +20,7 @@ vi.mock('../../AppStateContext', () => ({
   }),
 }));
 
+const YESTERDAY = new Date(Date.now() - 86_400_000).toISOString();
 const feedback = (id: string, extra: Partial<FeedbackRow> = {}): FeedbackRow => ({
   id,
   answer_id: `ans-${id}`,
@@ -34,12 +35,14 @@ const feedback = (id: string, extra: Partial<FeedbackRow> = {}): FeedbackRow => 
   reason: null,
   proposal_id: null,
   eval_item_id: null,
-  created_at: '2026-12-19T03:00:00Z',
-  updated_at: '2026-12-19T03:00:00Z',
+  created_at: YESTERDAY,
+  updated_at: YESTERDAY,
   question: 'Doanh thu Internet năm 2013 là bao nhiêu?',
   answer_summary: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.',
   conversation_deleted: false,
   reporter_name: 'Lê Hoa',
+  numbers_hidden: false,
+  has_receipt: true,
   ...extra,
 });
 
@@ -61,7 +64,21 @@ const ROWS = [
     conversation_deleted: true,
   }),
   feedback('f-mine', { user_id: 'u-steward', question: 'Câu tôi tự báo' }),
+  feedback('f-confirmed', { status: 'confirmed', question: 'Số đơn hàng quý 3?' }),
+  feedback('f-hidden', {
+    rating: 'down',
+    status: 'open',
+    question: 'Doanh thu … tháng …?',
+    expected_value: '…',
+    numbers_hidden: true,
+    has_receipt: false,
+  }),
+  feedback('f-old', {
+    created_at: '2025-01-02T03:00:00Z',
+    question: 'Câu hỏi của năm ngoái',
+  }),
 ];
+const OPEN_DOWN = 'Lãi gộp đại lý năm 2013?';
 
 const server = setupServer();
 const requests: { method: string; url: URL; body: unknown }[] = [];
@@ -118,8 +135,8 @@ describe('FeedbackPage', () => {
     renderPage();
     const counts = await screen.findByRole('group', { name: /Số phản hồi/ });
     await waitFor(() => expect(within(counts).getByText('Tốt').nextSibling).toHaveTextContent('1'));
-    expect(within(counts).getByText('Chưa tốt').nextSibling).toHaveTextContent('1');
-    expect(within(counts).getByText('Báo sai').nextSibling).toHaveTextContent('2');
+    expect(within(counts).getByText('Chưa tốt').nextSibling).toHaveTextContent('2');
+    expect(within(counts).getByText('Báo sai').nextSibling).toHaveTextContent('3');
     const row = screen.getByRole('row', { name: 'Mở Doanh thu Internet năm 2013 là bao nhiêu?' });
     expect(within(row).getByText('Báo sai')).toBeInTheDocument();
     expect(within(row).getByText('Sai kỳ')).toBeInTheDocument();
@@ -141,7 +158,7 @@ describe('FeedbackPage', () => {
 
   it('reject needs a reason', async () => {
     renderPage();
-    const panel = await openPanel('Doanh thu Internet năm 2013 là bao nhiêu?');
+    const panel = await openPanel(OPEN_DOWN);
     fireEvent.click(within(panel).getByRole('button', { name: 'Từ chối' }));
     expect(await within(panel).findByText('Nhập lý do từ chối.')).toBeInTheDocument();
     expect(writes()).toEqual([]);
@@ -159,7 +176,7 @@ describe('FeedbackPage', () => {
 
   it('confirm and add sends PATCH then to-eval with the chosen set', async () => {
     renderPage();
-    const panel = await openPanel('Doanh thu Internet năm 2013 là bao nhiêu?');
+    const panel = await openPanel(OPEN_DOWN);
     fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận và thêm vào bộ eval' }));
     const dialog = await screen.findByRole('dialog', { name: 'Thêm vào bộ eval' });
     fireEvent.click(within(dialog).getByRole('button', { name: /Bộ eval/, expanded: false }));
@@ -173,10 +190,10 @@ describe('FeedbackPage', () => {
     await waitFor(() => expect(writes()).toHaveLength(2));
     const [patch, toEval] = writes();
     expect(patch.method).toBe('PATCH');
-    expect(patch.url.pathname).toMatch(/\/v1\/feedback\/f-1$/);
+    expect(patch.url.pathname).toMatch(/\/v1\/feedback\/f-3$/);
     expect(patch.body).toEqual({ status: 'confirmed' });
     expect(toEval.method).toBe('POST');
-    expect(toEval.url.pathname).toMatch(/\/v1\/feedback\/f-1:to-eval$/);
+    expect(toEval.url.pathname).toMatch(/\/v1\/feedback\/f-3:to-eval$/);
     expect(toEval.body).toEqual({
       eval_set_id: 'set-aw',
       expected: '16.351.550 USD',
@@ -197,7 +214,7 @@ describe('FeedbackPage', () => {
       }),
     );
     renderPage();
-    const panel = await openPanel('Doanh thu Internet năm 2013 là bao nhiêu?');
+    const panel = await openPanel(OPEN_DOWN);
     fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận và thêm vào bộ eval' }));
     const dialog = await screen.findByRole('dialog', { name: 'Thêm vào bộ eval' });
     // The only open set is chosen already.
@@ -208,6 +225,84 @@ describe('FeedbackPage', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Chưa thêm được');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(writes().map((w) => w.method)).toEqual(['PATCH', 'POST', 'POST']));
+  });
+
+  it('a report in review is decided on its inbox request, not here', async () => {
+    server.use(
+      http.get('*/v1/inbox', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        const mine = query.get('subject_kind') === 'feedback' && query.get('subject_id') === 'f-1';
+        return HttpResponse.json({
+          items: mine
+            ? [{ id: 'req-1', title: 'Câu trả lời bị báo sai', risk: 'medium', can_decide: true }]
+            : [],
+          next_page_token: '',
+        });
+      }),
+    );
+    renderPage();
+    const panel = await openPanel('Doanh thu Internet năm 2013 là bao nhiêu?');
+    expect(
+      await within(panel).findByRole('button', { name: 'Xem và quyết định' }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/quyết ở yêu cầu đó/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Từ chối' })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /^Xác nhận/ })).not.toBeInTheDocument();
+  });
+
+  it('a confirmed report is offered to the eval set alone', async () => {
+    renderPage();
+    const panel = await openPanel('Số đơn hàng quý 3?');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Thêm vào bộ eval' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm vào bộ eval' });
+    await within(dialog).findAllByText('Câu hỏi AdventureWorks');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    await waitFor(() => expect(writes().map((w) => w.method)).toEqual(['POST']));
+  });
+
+  it('a decision pending disables confirm-and-add', async () => {
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    server.use(
+      http.patch('*/v1/feedback/:id', async () => {
+        await landed;
+        return HttpResponse.json(feedback('f-3', { status: 'confirmed' }));
+      }),
+    );
+    renderPage();
+    const panel = await openPanel(OPEN_DOWN);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole('button', { name: 'Xác nhận và thêm vào bộ eval' }),
+      ).toHaveAttribute('aria-disabled', 'true'),
+    );
+    land();
+  });
+
+  it('a hidden figure is no answer key, and an answer without receipt has no link', async () => {
+    renderPage();
+    const panel = await openPanel('Doanh thu … tháng …?');
+    expect(within(panel).queryByRole('button', { name: 'Mở biên nhận' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận và thêm vào bộ eval' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm vào bộ eval' });
+    await within(dialog).findAllByText('Câu hỏi AdventureWorks');
+    expect(within(dialog).getByLabelText('Đáp án')).toHaveValue('');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận và thêm' }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    // The server takes the reporter's own value.
+    expect(writes()[1].body).toEqual({ eval_set_id: 'set-aw', expected_action: 'answer' });
+  });
+
+  it('a deep link opens a feedback older than the period', async () => {
+    routeId = 'f-old';
+    renderPage();
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết phản hồi' });
+    expect((await within(panel).findAllByText('Câu hỏi của năm ngoái')).length).toBeGreaterThan(0);
+    // The table keeps its 30 days.
+    expect(screen.queryByRole('row', { name: 'Mở Câu hỏi của năm ngoái' })).not.toBeInTheDocument();
+    const byId = requests.find((r) => r.url.searchParams.get('id') === 'f-old');
+    expect(byId?.url.searchParams.get('from')).toBeNull();
   });
 
   it('own feedback has no decision buttons', async () => {

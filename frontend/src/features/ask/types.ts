@@ -323,6 +323,8 @@ export interface AskMessage {
   underReview?: boolean;
   /** GET /v1/answers/{id} my_feedback: the reader's own current vote or report */
   myFeedback?: MyFeedback;
+  /** GET /v1/answers/{id} my_report_pending: the reader's report waits for its reviewer */
+  myReportPending?: boolean;
   role: 'user' | 'assistant';
   content: string;
   /** ISO timestamp */
