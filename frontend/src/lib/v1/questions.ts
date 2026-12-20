@@ -16,18 +16,23 @@ export type Answer = components['schemas']['AnswerView'];
 export type ConversationDetail = components['schemas']['ConversationDetail'];
 export type Conversation = components['schemas']['ConversationView'];
 
+/** How a question is asked: its depth and how it reads the data (agent.md §8.3). */
+export type AskOptions = Required<Pick<QuestionCreate, 'answer_depth' | 'knowledge_mode'>> &
+  Pick<QuestionCreate, 'knowledge_at'>;
+
+const DEFAULT_ASK: AskOptions = { answer_depth: 'fast', knowledge_mode: 'latest' };
+
 export const askQuestion = (
   text: string,
   conversationId: string | null,
-  opts?: { sessionId?: string | null; answerDepth?: 'fast' | 'careful' },
+  opts?: { sessionId?: string | null; asked?: AskOptions },
 ) =>
   ok<QuestionAccepted>(
     api.POST('/v1/questions', {
       body: {
         text,
         conversation_id: conversationId,
-        knowledge_mode: 'latest',
-        answer_depth: opts?.answerDepth ?? 'fast',
+        ...(opts?.asked ?? DEFAULT_ASK),
         stream: true,
         // The session the new conversation belongs to: an investigation runs its prepared plan.
         ...(opts?.sessionId ? { workspace_id: opts.sessionId } : {}),

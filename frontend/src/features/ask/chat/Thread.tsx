@@ -33,7 +33,7 @@ export function Thread({
     <div className="mx-auto flex w-full max-w-[880px] flex-col gap-da-2xl px-da-xl py-da-2xl">
       {messages.map((m, i) =>
         m.role === 'user' ? (
-          <UserMessage key={m.id} text={m.content} />
+          <UserMessage key={m.id} text={m.content} asked={m.asked} />
         ) : (
           <TurnPanelOpener.Provider
             key={m.id}

@@ -164,24 +164,35 @@ describe('useQuestionStream', () => {
     );
   });
 
-  it("sends the asker's Nhanh or Kỹ, and a report always as Kỹ", async () => {
+  it('sends each question as it is asked, keeps that on the question, and a retry asks it alike', async () => {
     setDataSpace('ds-rr');
-    type Sent = { text: string; answer_depth: string; purpose?: string };
+    type Sent = { answer_depth: string; knowledge_mode: string; knowledge_at?: string };
     const sent: Sent[] = [];
     server.use(
       http.post('*/v1/questions', async ({ request }) => {
         sent.push((await request.clone().json()) as Sent);
       }),
     );
+    const asOf = {
+      answer_depth: 'careful',
+      knowledge_mode: 'at',
+      knowledge_at: '2026-12-01T10:00:00Z',
+    } as const;
     const { result } = renderHook(() => useQuestionStream());
     await act(async () => {
       await result.current.send('Doanh thu tháng này');
-      await result.current.send('Vì sao doanh thu giảm?', 'auto', undefined, 'careful');
-      await result.current.send('Báo cáo doanh thu quý', 'report');
+      await result.current.send('Vì sao doanh thu giảm?', 'auto', undefined, asOf);
+    });
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).toMatchObject({ answer_depth: 'fast', knowledge_mode: 'latest' });
+    expect(sent[0]).not.toHaveProperty('knowledge_at');
+    expect(sent[1]).toMatchObject(asOf);
+    expect(result.current.messages[2].asked).toEqual(asOf);
+    await act(async () => {
+      await result.current.retry(result.current.messages[3].id);
     });
     await waitFor(() => expect(sent).toHaveLength(3));
-    expect(sent.map((body) => body.answer_depth)).toEqual(['fast', 'careful', 'careful']);
-    expect(sent.some((body) => 'purpose' in body)).toBe(false);
+    expect(sent[2]).toMatchObject(asOf);
   });
 
   it('queues a follow-up while the current answer is streaming', async () => {

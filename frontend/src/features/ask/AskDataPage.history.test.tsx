@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, delay, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { setDataSpace } from '../../lib/v1/client';
 import { queryClient } from '../../lib/v1/queryClient';
-import type { Conversation } from '../../lib/v1/questions';
+import { listConversations, type Conversation } from '../../lib/v1/questions';
 import { createQuestionHandlers } from '../../mocks/questions';
 import AskDataPage from './AskDataPage';
 
@@ -141,5 +142,39 @@ describe('AskDataPage and the conversation history', () => {
     await waitFor(() =>
       expect(within(panel()).queryByText('Tồn kho cuối kỳ?')).not.toBeInTheDocument(),
     );
+  });
+
+  it('a question goes as its chips say, keeps their labels, and has them when reopened', async () => {
+    const user = userEvent.setup();
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post('*/v1/questions', async ({ request }) => {
+        sent.push((await request.clone().json()) as Record<string, unknown>);
+      }),
+    );
+    const page = renderPage();
+    const plus = () => screen.getByRole('button', { name: 'Thêm vào câu hỏi' });
+    await user.click(plus());
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Trả lời kỹ' }));
+    await user.click(plus());
+    await user.click(screen.getByRole('menuitem', { name: 'Cách đọc dữ liệu' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Số đã chốt của kỳ' }));
+    ask('Doanh thu quý 3?');
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ answer_depth: 'careful', knowledge_mode: 'period_close' });
+    expect(sent[0]).not.toHaveProperty('knowledge_at');
+    const labels = (question: string) =>
+      within(screen.getByText(question, { selector: 'p' }).parentElement as HTMLElement);
+    expect(labels('Doanh thu quý 3?').getByText('Kỹ')).toBeInTheDocument();
+    expect(labels('Doanh thu quý 3?').getByText('Số đã chốt')).toBeInTheDocument();
+    // The chips stay for the next question until removed.
+    expect(screen.getByRole('button', { name: 'Bỏ Số đã chốt' })).toBeInTheDocument();
+
+    const { items } = await listConversations();
+    page.unmount();
+    route.id = items[0].id;
+    renderPage();
+    expect(await screen.findByText('Số đã chốt')).toBeInTheDocument();
+    expect(labels('Doanh thu quý 3?').getByText('Kỹ')).toBeInTheDocument();
   });
 });

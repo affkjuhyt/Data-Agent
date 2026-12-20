@@ -1,61 +1,51 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type Dispatch } from 'react';
 import { AutocompleteTextArea, type Suggestion } from '../../../design-system/AutocompleteTextArea';
 import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
-import { Segmented } from '../../../design-system/Segmented';
+import { Tooltip } from '../../../design-system/Tooltip';
 import type { ExploreModel } from '../../../lib/v1/explore';
 import { CHAT_COMMANDS } from '../chatCommands';
+import { ComposerMenu } from './ComposerMenu';
+import {
+  composerChips,
+  composeText,
+  pinOptions,
+  type ComposerAction,
+  type ComposerState,
+} from './composerState';
 
 /*
- * The question box (design C3): "@" pins a metric or dimension of the Data Space as a chip above
- * the field, "/" lists the chat commands. On send the chips' names go in front of the text, so
- * the reader of the question sees them as written words — no new request field. Enter sends,
- * Shift+Enter breaks the line; "Dừng" stops the answer coming in.
+ * The question box (design C3): "+" opens its options, "@" pins a metric or dimension and "/"
+ * lists the chat commands; the options show as chips above the field (composerState). Enter
+ * sends, Shift+Enter breaks the line; "Dừng" stops the answer coming in. The state lives with the
+ * page, so the chips outlive the box moving from the empty chat to the thread.
  */
-
-interface Pin {
-  kind: 'metric' | 'dimension';
-  label: string;
-}
 
 const MAX_HEIGHT = 200;
 
 export function ChatComposer({
+  state,
+  dispatch,
   sending,
   onSend,
   onStop,
   model,
-  placeholder = 'Hỏi về dữ liệu, gõ @ để thêm ngữ cảnh và / để dùng lệnh',
   autoFocus,
 }: {
+  state: ComposerState;
+  dispatch: Dispatch<ComposerAction>;
   sending: boolean;
-  onSend: (text: string, depth: 'fast' | 'careful') => void;
+  onSend: (text: string) => void;
   onStop: () => void;
   model: ExploreModel | null | undefined;
-  placeholder?: string;
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState('');
-  const [pins, setPins] = useState<Pin[]>([]);
-  const [depth, setDepth] = useState<'fast' | 'careful'>('fast');
   const ref = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = text.trimStart();
   const mention = /(?:^|\s)@([^\s@]*)$/.exec(text);
-  const mentionQuery = mention ? mention[1].toLowerCase() : null;
-  const candidates =
-    mentionQuery === null
-      ? []
-      : [
-          ...(model?.metrics ?? []).map((m) => ({ kind: 'metric' as const, label: m.label })),
-          ...(model?.dimensions ?? []).map((d) => ({ kind: 'dimension' as const, label: d.label })),
-        ]
-          .filter(
-            (c) =>
-              c.label.toLowerCase().includes(mentionQuery) &&
-              !pins.some((p) => p.label === c.label),
-          )
-          .slice(0, 8);
+  const candidates = mention ? pinOptions(model, mention[1], state.pins) : [];
   const commands =
     trimmed.startsWith('/') && !trimmed.includes(' ')
       ? CHAT_COMMANDS.filter((c) => c.label.startsWith(trimmed.toLowerCase()))
@@ -73,32 +63,30 @@ export function ChatComposer({
           ),
         }))
       : candidates.map((c) => ({
-          id: `${c.kind}:${c.label}`,
+          id: c.id,
           textValue: c.label,
           content: (
             <span className="flex items-center gap-da-sm">
-              <Icon
-                name={c.kind === 'metric' ? 'chart' : 'layers'}
-                size={14}
-                className="text-muted-foreground"
-              />
+              <Icon name={c.icon} size={14} className="text-muted-foreground" />
               <span className="text-foreground da-body-small">{c.label}</span>
               <span className="text-muted-foreground da-caption">
-                {c.kind === 'metric' ? 'chỉ số' : 'chiều'}
+                {c.id.startsWith('metric:') ? 'chỉ số' : 'chiều'}
               </span>
             </span>
           ),
         }));
 
+  const focus = () => ref.current?.focus();
+
   const pick = (id: string) => {
     const command = commands.find((c) => `command:${c.name}` === id);
-    if (command) {
-      setText(`${command.label} `);
-      ref.current?.focus();
-      return;
+    if (command) setText(`${command.label} `);
+    const candidate = candidates.find((c) => c.id === id);
+    if (candidate) {
+      dispatch(candidate.action);
+      setText((prev) => prev.replace(/@[^\s@]*$/, '').trimEnd());
     }
-    const candidate = candidates.find((c) => `${c.kind}:${c.label}` === id);
-    if (candidate) pin(candidate);
+    focus();
   };
 
   const resize = () => {
@@ -108,65 +96,62 @@ export function ChatComposer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
   };
 
-  const pin = (p: Pin) => {
-    setPins((prev) => [...prev, p]);
-    setText((prev) => prev.replace(/@[^\s@]*$/, '').trimEnd());
-    ref.current?.focus();
-  };
-
+  const canSend = Boolean(text.trim()) || state.pins.length > 0;
   const submit = () => {
-    const body = text.trim();
-    if (!body && pins.length === 0) return;
-    // A command keeps its leading "/": the chips go after it, before the rest.
-    const command = /^\/\S+/.exec(body)?.[0];
-    const rest = command ? body.slice(command.length).trim() : body;
-    const words = [...pins.map((p) => p.label), rest].filter(Boolean).join(' ');
-    onSend(command ? `${command} ${words}`.trim() : words, depth);
+    if (!canSend) return;
+    onSend(composeText(state, text));
+    dispatch({ type: 'sent' });
     setText('');
-    setPins([]);
     if (ref.current) ref.current.style.height = 'auto';
   };
+  const chips = composerChips(state);
 
   return (
     <div className="relative flex flex-col gap-da-xs rounded-xl border border-border-strong bg-card px-da-md py-da-sm shadow-sm focus-within:border-ring">
-      <Segmented<'fast' | 'careful'>
-        label="Độ sâu câu trả lời"
-        variant="outline"
-        value={depth}
-        onChange={setDepth}
-        items={[
-          { value: 'fast', label: 'Nhanh' },
-          { value: 'careful', label: 'Kỹ' },
-        ]}
-      />
-      {pins.length > 0 && (
+      {chips.length > 0 && (
         <div className="flex flex-wrap gap-da-xs">
-          {pins.map((p) => (
-            <span
-              key={p.label}
-              className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[2px] text-primary da-caption"
-            >
-              <Icon name={p.kind === 'metric' ? 'chart' : 'layers'} size={12} />
-              {p.label}
-              <Button
-                kind="ghost"
-                icon="x"
-                size="sm"
-                aria-label={`Bỏ ${p.label}`}
-                onClick={() => setPins((prev) => prev.filter((x) => x.label !== p.label))}
-                className="size-5 min-h-0 px-0"
-              />
-            </span>
-          ))}
+          {chips.map((chip) => {
+            const body = (
+              <span className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[2px] text-primary da-caption">
+                <Icon name={chip.icon} size={12} />
+                {chip.label}
+                <Button
+                  kind="ghost"
+                  icon="x"
+                  size="sm"
+                  aria-label={`Bỏ ${chip.label}`}
+                  onClick={() => {
+                    dispatch(chip.remove);
+                    focus();
+                  }}
+                  className="size-5 min-h-0 px-0"
+                />
+              </span>
+            );
+            return chip.hint ? (
+              <Tooltip key={chip.id} content={chip.hint}>
+                {body}
+              </Tooltip>
+            ) : (
+              <span key={chip.id}>{body}</span>
+            );
+          })}
         </div>
       )}
       <div className="flex items-end gap-da-sm">
+        <ComposerMenu
+          state={state}
+          dispatch={dispatch}
+          model={model}
+          // Later than the menu's own focus restore, so the caret ends in the field.
+          onClose={() => setTimeout(focus, 0)}
+        />
         <AutocompleteTextArea
           textAreaRef={ref}
           value={text}
           autoFocus={autoFocus}
           label="Câu hỏi"
-          placeholder={sending ? 'Đang trả lời… gõ tiếp để xếp câu hỏi' : placeholder}
+          placeholder={sending ? 'Đang trả lời… gõ tiếp để xếp câu hỏi' : 'Hỏi về dữ liệu'}
           onChange={(next) => {
             setText(next);
             resize();
@@ -198,7 +183,7 @@ export function ChatComposer({
           icon="arrow-up"
           size="sm"
           aria-label="Gửi câu hỏi"
-          disabled={!text.trim() && pins.length === 0}
+          disabled={!canSend}
           onClick={submit}
           className="size-8 px-0"
         />

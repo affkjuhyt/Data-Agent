@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../design-system/Toast';
 import AskDataPage from './AskDataPage';
 import type { AskMessage } from './types';
@@ -101,6 +102,8 @@ vi.mock('./hooks/useQuestionStream', () => ({
   }),
 }));
 
+const LATEST = { answer_depth: 'fast', knowledge_mode: 'latest' };
+
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
 
 const conversation: AskMessage[] = [
@@ -163,7 +166,7 @@ describe('AskDataPage', () => {
     const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
     fireEvent.change(box, { target: { value: 'Tồn kho cuối năm 2013' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(send).toHaveBeenCalledWith('Tồn kho cuối năm 2013', 'auto', undefined, 'fast');
+    expect(send).toHaveBeenCalledWith('Tồn kho cuối năm 2013', undefined, undefined, LATEST);
   });
 
   it('the conversation panel opens a recent chat and filters by title', async () => {
@@ -191,9 +194,24 @@ describe('AskDataPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
     expect(send).toHaveBeenCalledWith(
       'Doanh thu Internet năm 2013 theo quý',
-      'auto',
       undefined,
-      'fast',
+      undefined,
+      LATEST,
+    );
+  });
+
+  it('a next question is asked under the chips of the box, as a typed one is', async () => {
+    const user = userEvent.setup();
+    messages = conversation;
+    wrap(<AskDataPage />);
+    await user.click(screen.getByRole('button', { name: 'Thêm vào câu hỏi' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Trả lời kỹ' }));
+    await user.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
+    expect(send).toHaveBeenLastCalledWith(
+      'Doanh thu Internet năm 2013 theo quý',
+      undefined,
+      undefined,
+      { ...LATEST, answer_depth: 'careful' },
     );
   });
 

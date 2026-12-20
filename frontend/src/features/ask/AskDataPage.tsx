@@ -10,7 +10,7 @@
  * Questions go to POST /v1/questions and are followed on their stream (useQuestionStream). The
  * thread is durable on the server: `/analyst/ask/<conversation_id>` reopens it (R1-13).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { Drawer } from '../../design-system/Drawer';
@@ -31,6 +31,7 @@ import { layoutForCommand } from './answerLayout';
 import { commandHelp, commandPrompt, parseChatInput } from './chatCommands';
 import { BusinessNotesDrawer } from './chat/BusinessNotesDrawer';
 import { ChatComposer } from './chat/ChatComposer';
+import { askOptions, composerReducer, EMPTY_COMPOSER } from './chat/composerState';
 import { ConversationPanel } from './chat/ConversationPanel';
 import { useConversationActions } from './chat/useConversations';
 import { EmptyChat } from './chat/EmptyChat';
@@ -94,6 +95,8 @@ export default function AskDataPage() {
     hydrate,
     resetConversation,
   } = useQuestionStream();
+  // The question box's options; every way of asking reads them, so a chip is what is sent.
+  const [options, dispatch] = useReducer(composerReducer, EMPTY_COMPOSER);
   const [panelOpen, setPanelOpen] = useState(false);
   const lastTurn = messages.filter((m) => m.role === 'assistant').at(-1);
   const turnPanel = useTurnPanel(lastTurn?.id);
@@ -112,7 +115,7 @@ export default function AskDataPage() {
   }, [conversationId, routeId, navigate]);
 
   const ask = useCallback(
-    (raw: string, depth: 'fast' | 'careful' = 'fast') => {
+    (raw: string) => {
       const text = raw.trim();
       if (!text || hydrating) return;
       const parsed = parseChatInput(text);
@@ -137,9 +140,9 @@ export default function AskDataPage() {
         ? commandPrompt(parsed.command.name, parsed.argument)
         : parsed.argument;
       const layout = parsed.command ? layoutForCommand(parsed.command.name) : undefined;
-      void send(q, layout ?? 'auto', undefined, depth);
+      void send(q, layout, undefined, askOptions(options, text));
     },
-    [hydrating, resetConversation, navigate, addNotice, sending, queued.length, send],
+    [hydrating, resetConversation, navigate, addNotice, sending, queued.length, send, options],
   );
 
   // A question handed over from elsewhere (Trang chủ's question bar, ⌘K) arrives as ?q=.
@@ -195,7 +198,15 @@ export default function AskDataPage() {
   };
 
   const composer = (
-    <ChatComposer sending={sending} onSend={ask} onStop={stop} model={model.data} autoFocus />
+    <ChatComposer
+      state={options}
+      dispatch={dispatch}
+      sending={sending}
+      onSend={ask}
+      onStop={stop}
+      model={model.data}
+      autoFocus
+    />
   );
   const title = messages.find((m) => m.role === 'user')?.content ?? 'Hỏi đáp';
 
@@ -287,7 +298,8 @@ export default function AskDataPage() {
                 onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),
                 onSaveSession: (m) => setSessionFor(m),
                 onAsk: ask,
-                onAnswerClarification: (id, reply) => void answerClarification(id, reply),
+                onAnswerClarification: (id, reply) =>
+                  void answerClarification(id, reply, askOptions(options, reply.text)),
                 onExportCsv: exportCsv,
                 onOpenExplore: openExplore,
               }}

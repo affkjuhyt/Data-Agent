@@ -1,5 +1,8 @@
 import { http, HttpResponse } from 'msw';
 import type { Answer, Conversation } from '../lib/v1/questions';
+import type { components } from '../lib/v1/schema';
+
+type QuestionCreate = components['schemas']['QuestionCreate'];
 
 /*
  * MSW handlers for Hỏi đáp's question flow (POST /v1/questions, its stream, GET /v1/answers/{id}),
@@ -22,6 +25,8 @@ interface Asked {
   earlier: { version: number; answerId: string; outcome: Outcome }[];
   outcome: Outcome;
   edited?: Record<string, unknown>[];
+  /** How it was asked, as the question row keeps it. */
+  asked: Pick<QuestionCreate, 'answer_depth' | 'knowledge_mode' | 'knowledge_at'>;
 }
 
 /** The worker's plan for a question (questions.py _plan_ir, resolver follow_up): a follow-up
@@ -221,7 +226,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
           },
           { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
         );
-      const body = (await request.json()) as { text: string; conversation_id?: string | null };
+      const body = (await request.json()) as QuestionCreate;
       const id = crypto.randomUUID();
       const conversationId = body.conversation_id ?? crypto.randomUUID();
       const seq = (turns.get(conversationId) ?? 0) + 1;
@@ -253,6 +258,11 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         version: 1,
         earlier: [],
         outcome: 'answered',
+        asked: {
+          answer_depth: body.answer_depth ?? 'fast',
+          knowledge_mode: body.knowledge_mode ?? 'latest',
+          knowledge_at: body.knowledge_at ?? null,
+        },
       });
       return HttpResponse.json(
         {
@@ -395,8 +405,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         text: q.text,
         parent_question_id: null,
         as_of: null,
-        knowledge_mode: 'latest',
-        knowledge_at: null,
+        ...q.asked,
         purpose: null,
         status: q.reads > 1 ? 'answered' : 'planning',
         received_at: new Date().toISOString(),
@@ -514,6 +523,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
           answer_id: q.answerId,
           received_at: new Date().toISOString(),
           answered_at: new Date().toISOString(),
+          ...q.asked,
         }));
       if (turns.length === 0) return new HttpResponse(null, { status: 404 });
       return HttpResponse.json({

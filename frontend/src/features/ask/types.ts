@@ -1,5 +1,6 @@
 import type { components } from '../../lib/v1/schema';
 import type { MyFeedback } from '../../lib/v1/feedback';
+import type { AskOptions } from '../../lib/v1/questions';
 import type { TurnStep } from './steps';
 /**
  * Wire types for one answer from the orchestrator SSE stream
@@ -330,6 +331,8 @@ export interface AskMessage {
   /** ISO timestamp */
   timestamp: string;
   status?: 'streaming' | 'done' | 'error';
+  /** A question's depth and way of reading the data, labelled under it. */
+  asked?: AskOptions;
   /** Presentation preference selected by a chat command; answer data remains server-owned. */
   layout?: AnswerLayout;
   sessionId?: string;
