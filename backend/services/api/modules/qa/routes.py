@@ -24,6 +24,7 @@ from libs.dataagent_db.models import context, qa
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as query_models
 from services.api.catalogue import endpoint
+from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.pagination import (
@@ -40,6 +41,7 @@ from services.api.kernel.ratelimit import questions_per_minute, within_quota
 from services.api.kernel.sse import Event, event_stream
 from services.api.kernel.sse import last_event_id as get_last_event_id
 from services.api.modules.agent import turn_steps
+from services.api.modules.audit import record_self_approval
 from services.api.modules.eval.public import eval_set_accepts_items
 from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
 from services.api.modules.inbox.public import hitl_requested
@@ -1004,6 +1006,16 @@ async def _feedback(
     return feedback
 
 
+def _decided_by_reporter(principal: Principal, feedback: qa.Feedback) -> bool:
+    """BR-62: the reporter does not decide their own feedback unless the org allows it."""
+    return two_people(
+        principal,
+        feedback.user_id,
+        message="The reporter of a feedback does not decide it"
+        " unless the organisation allows self-approval.",
+    )
+
+
 @router.patch(
     "/v1/feedback/{id}",
     response_model=FeedbackView,
@@ -1023,6 +1035,7 @@ async def review_feedback(
                 "invalid_state",
                 f"Feedback in status {feedback.status} cannot become {body.status}.",
             )
+        by_reporter = _decided_by_reporter(principal, feedback)
         feedback.status = body.status
         if body.reason is not None:
             feedback.reason = body.reason
@@ -1047,6 +1060,10 @@ async def review_feedback(
                 "status": body.status,
             },
         )
+        if by_reporter:
+            await record_self_approval(
+                principal, step="feedback.review", object_kind="feedback", object_id=feedback.id
+            )
         await session.refresh(feedback)
     return FeedbackView.model_validate(feedback)
 
@@ -1073,6 +1090,7 @@ async def send_feedback_to_eval(
             raise Problem(409, "invalid_state", "Only confirmed feedback goes into an eval set.")
         if feedback.eval_item_id is not None:
             raise Problem(409, "invalid_state", "This feedback is already in an eval set.")
+        by_reporter = _decided_by_reporter(principal, feedback)
         expected = body.expected if body.expected is not None else feedback.expected_value
         if expected in (None, "") and body.expected_action == "answer":
             raise _invalid("expected", "An answer needs its expected value.")
@@ -1110,6 +1128,10 @@ async def send_feedback_to_eval(
                 "requested_by": principal.user_id,
             },
         )
+        if by_reporter:
+            await record_self_approval(
+                principal, step="feedback.to_eval", object_kind="feedback", object_id=feedback.id
+            )
     return EvalItemAccepted(
         id=item_id, status="requested", feedback_id=feedback.id, eval_set_id=body.eval_set_id
     )

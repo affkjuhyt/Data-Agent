@@ -288,3 +288,64 @@ async def test_to_eval_without_any_expected_is_422(world: World, seed: Seed) -> 
         assert refusal.status_code == 202, refusal.text
     [[stored]] = sql(seed, "SELECT eval_item_id FROM qa.feedback WHERE id = %s", feedback)
     assert stored is not None
+
+
+async def _own_report(api: httpx.AsyncClient, seed: Seed, world: World) -> str:
+    answer, _ = await answered(api, seed, world)
+    return await _vote(
+        api,
+        world,
+        answer,
+        "reviewer",
+        rating="wrong",
+        error_kind="wrong_number",
+        expected_value="1",
+    )
+
+
+async def test_the_reporter_does_not_decide_their_own_feedback(world: World, seed: Seed) -> None:
+    eval_set = _eval_set(seed, world, world.space)
+    async with api_for(world) as api:
+        feedback = await _own_report(api, seed, world)
+        decided = await api.patch(
+            f"/v1/feedback/{feedback}", headers=as_(world, "reviewer"), json={"status": "confirmed"}
+        )
+        assert decided.status_code == 403, decided.text
+        assert decided.json()["code"] == "forbidden"
+        # Confirmed by someone else, the reporter still does not send it into an eval set.
+        sql(
+            seed,
+            "UPDATE qa.feedback SET status = 'confirmed', decided_at = now(), reviewer_id = %s"
+            " WHERE id = %s",
+            world.users["auditor"],
+            feedback,
+        )
+        sent = await api.post(
+            f"/v1/feedback/{feedback}:to-eval",
+            headers=as_(world, "reviewer"),
+            json={"eval_set_id": eval_set},
+        )
+        assert sent.status_code == 403, sent.text
+        assert sent.json()["code"] == "forbidden"
+    [[eval_item]] = sql(seed, "SELECT eval_item_id FROM qa.feedback WHERE id = %s", feedback)
+    assert eval_item is None
+
+
+async def test_self_approval_lets_the_reporter_decide_and_is_audited(
+    world: World, seed: Seed, self_approvals: Any
+) -> None:
+    seed.allow_self_approval(world.org)
+    eval_set = _eval_set(seed, world, world.space)
+    async with api_for(world) as api:
+        feedback = await _own_report(api, seed, world)
+        decided = await api.patch(
+            f"/v1/feedback/{feedback}", headers=as_(world, "reviewer"), json={"status": "confirmed"}
+        )
+        assert decided.status_code == 200, decided.text
+        sent = await api.post(
+            f"/v1/feedback/{feedback}:to-eval",
+            headers=as_(world, "reviewer"),
+            json={"eval_set_id": eval_set},
+        )
+        assert sent.status_code == 202, sent.text
+    assert self_approvals(world.org) == ["feedback.review", "feedback.to_eval"]

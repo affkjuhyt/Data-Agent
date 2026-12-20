@@ -225,7 +225,11 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         # The report is the row its review decides: in review from the start.
         assert feedback["status"] == "in_review"
         assert feedback["user_id"] == str(world.users["asker"])
-        [(event, aggregate, payload), (opened, _, request)] = events(seed, "qa", feedback["id"])
+        # Both rows share the transaction's created_at; their uuid7 ids order only by millisecond.
+        written = sorted(
+            events(seed, "qa", feedback["id"]), key=lambda e: e[0] != "feedback.reported"
+        )
+        [(event, aggregate, payload), (opened, _, request)] = written
         assert (event, aggregate) == ("feedback.reported", "feedback")
         assert payload["trigger"] == "reported_wrong" and "expected_value" not in payload
         assert payload["status"] == "in_review"
@@ -251,11 +255,9 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
             url, headers=as_(world, "reviewer"), json={"status": "rejected", "reason": "đổi ý"}
         )
         assert final.status_code == 409 and final.json()["code"] == "invalid_state"
-    assert [e for e, _, _ in events(seed, "qa", feedback["id"])] == [
-        "feedback.reported",
-        "hitl.requested",
-        "feedback.confirmed",
-    ]
+    written_types = [e for e, _, _ in events(seed, "qa", feedback["id"])]
+    assert sorted(written_types[:2]) == ["feedback.reported", "hitl.requested"]
+    assert written_types[2:] == ["feedback.confirmed"]
 
 
 @pytest.mark.req("AC-01-05-05")

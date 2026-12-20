@@ -352,6 +352,10 @@
    "returns": "Feedback",
    "errors": [
     [
+     403,
+     "forbidden"
+    ],
+    [
      409,
      "invalid_state"
     ],
@@ -375,6 +379,10 @@
    "query": [],
    "returns": "EvalItem; expected mặc định là expected_value của người báo, expected_action mặc định answer",
    "errors": [
+    [
+     403,
+     "forbidden"
+    ],
     [
      409,
      "invalid_state"
