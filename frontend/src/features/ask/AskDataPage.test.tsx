@@ -249,7 +249,8 @@ describe('AskDataPage', () => {
     };
     const expectAskedUnderChips = (question: string) => {
       expect(send).toHaveBeenLastCalledWith(
-        `${REPORT}: Doanh thu Internet ${question}`,
+        // The pin goes in front unless the question already names it.
+        `${REPORT}: ${question.includes('Doanh thu Internet') ? '' : 'Doanh thu Internet '}${question}`,
         'report',
         undefined,
         { ...LATEST, answer_depth: 'careful' },

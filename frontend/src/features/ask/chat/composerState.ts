@@ -175,7 +175,12 @@ export function composeText(state: ComposerState, typed: string): string {
   const typedCommand = state.layout ? undefined : /^\/\S+/.exec(body)?.[0];
   const rest = typedCommand ? body.slice(typedCommand.length).trim() : body;
   const command = state.layout ? `/${state.layout}` : typedCommand;
-  return [command, ...state.pins.map((p) => p.label), rest].filter(Boolean).join(' ');
+  // A pin the question already names (an agent-written "Hỏi tiếp") is not said twice.
+  const said = rest.toLowerCase();
+  const pins = state.pins
+    .map((p) => p.label)
+    .filter((label) => !said.includes(label.toLowerCase()));
+  return [command, ...pins, rest].filter(Boolean).join(' ');
 }
 
 /** How `text` is asked under the state; a report (/report) is always careful. */

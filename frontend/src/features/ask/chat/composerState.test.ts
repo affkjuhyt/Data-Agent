@@ -62,6 +62,10 @@ describe('composerState', () => {
   it('puts the answer form, then the pinned names, then the typed words in the text', () => {
     const state = run({ type: 'layout', layout: 'chart' }, { type: 'pin', pin: metric });
     expect(composeText(state, ' năm 2013 ')).toBe('/chart Doanh thu Internet năm 2013');
+    // A question that already names the pin (an agent-written follow-up) does not repeat it.
+    expect(composeText(state, 'Doanh thu Internet năm 2013 theo quý')).toBe(
+      '/chart Doanh thu Internet năm 2013 theo quý',
+    );
     expect(composeText(run({ type: 'pin', pin: metric }), '/sql năm 2013')).toBe(
       '/sql Doanh thu Internet năm 2013',
     );
