@@ -215,17 +215,8 @@ async def get_conversation(
                 if question_id not in answer_by_question:
                     answer_by_question[question_id] = answer_id
         turns = [
-            ConversationTurnView(
-                question_id=q.id,
-                seq=q.seq,
-                text=q.text,
-                status=q.status,
-                answer_id=answer_by_question.get(q.id),
-                received_at=q.received_at,
-                answered_at=q.answered_at,
-                answer_depth=q.answer_depth,
-                knowledge_mode=q.knowledge_mode,
-                knowledge_at=q.knowledge_at,
+            ConversationTurnView.model_validate(q).model_copy(
+                update={"answer_id": answer_by_question.get(q.id)}
             )
             for q in questions
         ]

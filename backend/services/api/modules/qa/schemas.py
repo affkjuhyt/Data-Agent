@@ -11,7 +11,7 @@ import datetime
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from libs.contracts.v1 import TrustCode
 from services.api.modules.eval.public import ExpectedAction
@@ -173,7 +173,7 @@ class ConversationPatch(_Body):
 class ConversationTurnView(_Row):
     """One question in a conversation, ordered by seq (R1-13 reopen)."""
 
-    question_id: uuid.UUID
+    question_id: uuid.UUID = Field(validation_alias=AliasChoices("question_id", "id"))
     seq: int
     text: str
     status: str
