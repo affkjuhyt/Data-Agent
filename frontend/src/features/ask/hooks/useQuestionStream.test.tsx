@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import fc from 'fast-check';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDataSpace } from '../../../lib/v1/client';
 import { editQuestionPlan, getQuestion, questionEvents } from '../../../lib/v1/questions';
 import { createQuestionHandlers } from '../../../mocks/questions';
@@ -194,6 +194,81 @@ describe('useQuestionStream', () => {
     });
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toMatchObject(asOf);
+  });
+
+  describe('asking an agent', () => {
+    const LATEST = { answer_depth: 'fast', knowledge_mode: 'latest' } as const;
+    const posted = () => {
+      const sent: { agent_id?: string }[] = [];
+      server.use(
+        http.post('*/v1/questions', async ({ request }) => {
+          sent.push((await request.clone().json()) as { agent_id?: string });
+        }),
+      );
+      return sent;
+    };
+
+    it('posts agent_id of the chosen agent', async () => {
+      setDataSpace('ds-rr');
+      const sent = posted();
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      expect(sent[0].agent_id).toBe('agent-reconcile');
+    });
+
+    it('posts no agent_id for Hệ thống chọn', async () => {
+      setDataSpace('ds-rr');
+      const sent = posted();
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, { ...LATEST, agent_id: null });
+      });
+      expect(sent[0]).not.toHaveProperty('agent_id');
+    });
+
+    it('a 409 for the chosen agent calls onAgentRefused', async () => {
+      setDataSpace('ds-rr');
+      server.use(
+        http.post('*/v1/questions', () =>
+          HttpResponse.json(
+            { type: 'x', title: 'invalid_state', status: 409, code: 'invalid_state', detail: 'x' },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+        ),
+      );
+      const onAgentRefused = vi.fn();
+      const { result } = renderHook(() => useQuestionStream({ onAgentRefused }));
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      expect(onAgentRefused).toHaveBeenCalledTimes(1);
+    });
+
+    it("answeredBy comes from the question's agent", async () => {
+      setDataSpace('ds-rr');
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      await waitFor(() =>
+        expect(result.current.messages[1].answeredBy).toEqual({
+          id: 'agent-reconcile',
+          name: 'Agent Đối soát',
+          configVersion: 5,
+        }),
+      );
+    });
   });
 
   it('queues a follow-up while the current answer is streaming', async () => {

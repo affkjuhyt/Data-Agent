@@ -23,6 +23,8 @@ export interface ComposerState {
   layout: ChatCommandName | null;
   pins: Pin[];
   reading: Reading;
+  /** The agent the question is put to; null = the system chooses. */
+  agentId: string | null;
 }
 
 export const EMPTY_COMPOSER: ComposerState = {
@@ -30,6 +32,7 @@ export const EMPTY_COMPOSER: ComposerState = {
   layout: null,
   pins: [],
   reading: { mode: 'latest' },
+  agentId: null,
 };
 
 export type ComposerAction =
@@ -38,6 +41,7 @@ export type ComposerAction =
   | { type: 'pin'; pin: Pin }
   | { type: 'unpin'; label: string }
   | { type: 'reading'; reading: Reading }
+  | { type: 'agent'; agentId: string | null }
   | { type: 'sent' };
 
 export function composerReducer(state: ComposerState, action: ComposerAction): ComposerState {
@@ -54,6 +58,8 @@ export function composerReducer(state: ComposerState, action: ComposerAction): C
       return { ...state, pins: state.pins.filter((p) => p.label !== action.label) };
     case 'reading':
       return { ...state, reading: action.reading };
+    case 'agent':
+      return { ...state, agentId: action.agentId };
     case 'sent':
       return { ...state, layout: null };
   }
@@ -179,5 +185,6 @@ export function askOptions(state: ComposerState, text: string): AskOptions {
     answer_depth: careful ? 'careful' : 'fast',
     knowledge_mode: state.reading.mode,
     ...(state.reading.mode === 'at' ? { knowledge_at: state.reading.at } : {}),
+    ...(state.agentId ? { agent_id: state.agentId } : {}),
   };
 }

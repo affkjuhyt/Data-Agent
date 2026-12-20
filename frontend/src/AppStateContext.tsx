@@ -36,6 +36,8 @@ interface AppStateContextType {
   navigate: (moduleId: AreaId, subId?: string, id?: string, options?: NavigateOptions) => void;
   /** The record a detail page shows: the third URL segment, /agents/run/<id>. */
   routeId: string | undefined;
+  /** The page's query string, as the router has it (a page reads its own ?agent= from it). */
+  searchStr: string;
   /** The HITL request the request drawer shows, from ?request= on any page. */
   requestId: string | undefined;
   /** Opens the drawer on a request (a history entry), or closes it (null, in place). */
@@ -212,6 +214,7 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         getSubTab,
         navigate,
         routeId,
+        searchStr,
         requestId,
         openRequest,
         inboxOpen,

@@ -61,6 +61,7 @@ export function AssistantTurn({
   onRephrase,
   onExportCsv,
   onOpenExplore,
+  onOpenAgent,
   answeredWith,
 }: {
   /** The question that answered this turn's question back: the card is then read only. */
@@ -79,6 +80,8 @@ export function AssistantTurn({
   onExportCsv?: (message: AskMessage) => void;
   /** "Mở trong Khám phá" on a chart or table of the answer (E3). */
   onOpenExplore?: (handoff: ExploreHandoff) => void;
+  /** The badge "Trả lời bởi …" opens the agent's page. */
+  onOpenAgent?: (id: string) => void;
 }) {
   const running = message.status === 'streaming';
   const failed = message.status === 'error';
@@ -280,6 +283,8 @@ export function AssistantTurn({
           onReceipt={() => onReceipt(message.answerId!)}
           onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
           onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
+          answeredBy={message.answeredBy}
+          onOpenAgent={onOpenAgent}
           onExport={
             run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
           }

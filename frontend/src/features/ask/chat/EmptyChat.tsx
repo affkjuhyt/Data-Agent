@@ -7,12 +7,15 @@ import { useConversations } from './useConversations';
 export function EmptyChat({
   name,
   starters,
+  startersLabel,
   composer,
   onAsk,
   onOpen,
 }: {
   name: string;
   starters: string[];
+  /** Where the starters come from, drawn over them when it is not the Data Space. */
+  startersLabel?: string | null;
   composer: ReactNode;
   onAsk: (text: string) => void;
   onOpen: (id: string) => void;
@@ -28,6 +31,9 @@ export function EmptyChat({
         </p>
       </div>
       {composer}
+      {starters.length > 0 && startersLabel && (
+        <span className="-mb-da-lg text-muted-foreground da-caption">{startersLabel}</span>
+      )}
       {starters.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-[2px] p-0" aria-label="Câu hỏi gợi ý">
           {starters.map((q) => (

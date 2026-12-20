@@ -333,6 +333,8 @@ export interface AskMessage {
   status?: 'streaming' | 'done' | 'error';
   /** A question's depth and way of reading the data, labelled under it. */
   asked?: AskOptions;
+  /** The agent version that answered (GET /v1/questions/{id} agent); absent when none is named. */
+  answeredBy?: { id: string; name: string; configVersion: number };
   /** Presentation preference selected by a chat command; answer data remains server-owned. */
   layout?: AnswerLayout;
   sessionId?: string;

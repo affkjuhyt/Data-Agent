@@ -18,9 +18,15 @@ export type Conversation = components['schemas']['ConversationView'];
 
 /** How a question is asked: its depth and how it reads the data (agent.md §8.3). */
 export type AskOptions = Required<Pick<QuestionCreate, 'answer_depth' | 'knowledge_mode'>> &
-  Pick<QuestionCreate, 'knowledge_at'>;
+  Pick<QuestionCreate, 'knowledge_at' | 'agent_id'>;
 
 const DEFAULT_ASK: AskOptions = { answer_depth: 'fast', knowledge_mode: 'latest' };
+
+/** `agent_id` goes only when an agent was chosen: without it the system picks. */
+const askedBody = ({ agent_id, ...rest }: AskOptions) => ({
+  ...rest,
+  ...(agent_id ? { agent_id } : {}),
+});
 
 export const askQuestion = (
   text: string,
@@ -32,7 +38,7 @@ export const askQuestion = (
       body: {
         text,
         conversation_id: conversationId,
-        ...(opts?.asked ?? DEFAULT_ASK),
+        ...askedBody(opts?.asked ?? DEFAULT_ASK),
         stream: true,
         // The session the new conversation belongs to: an investigation runs its prepared plan.
         ...(opts?.sessionId ? { workspace_id: opts.sessionId } : {}),

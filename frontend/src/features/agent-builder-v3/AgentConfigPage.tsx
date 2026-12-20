@@ -41,6 +41,7 @@ import { CopyAgentDialog } from '../agents/CopyAgentDialog';
 import { SaveTemplateDialog } from '../agents/SaveTemplateDialog';
 import { MemoryTab } from './MemoryTab';
 import { VersionsTab } from './VersionsTab';
+import { isAskable } from '../../lib/sampleQuestion';
 import { SuggestedQuestions } from './SuggestedQuestions';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
@@ -287,7 +288,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
             <Button kind="ghost" onClick={() => navigate('agents', 'STUDIO', agent.id)}>
               Thử mục tiêu
             </Button>
-            {agent.status === 'running' && agent.current_config_version != null && (
+            {isAskable(agent) && (
               <Button
                 kind="ghost"
                 onClick={() =>

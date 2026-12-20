@@ -26,6 +26,8 @@ describe('composerState', () => {
     expect(run({ type: 'pin', pin: metric }, { type: 'unpin', label: metric.label }).pins).toEqual(
       [],
     );
+    expect(askOptions(run({ type: 'agent', agentId: 'agent-1' }), 'x').agent_id).toBe('agent-1');
+    expect(askOptions(run({ type: 'agent', agentId: null }), 'x')).not.toHaveProperty('agent_id');
     expect(run({ type: 'reading', reading: { mode: 'at', at: AT } }).reading).toEqual({
       mode: 'at',
       at: AT,

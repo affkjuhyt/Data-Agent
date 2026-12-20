@@ -5,7 +5,10 @@ import { ToastProvider } from '../../design-system/Toast';
 import AskDataPage from './AskDataPage';
 import type { AskMessage } from './types';
 
-const { send, retry, navigate, saveAnswerToSession } = vi.hoisted(() => ({
+const { send, retry, navigate, saveAnswerToSession, listAgents, queries } = vi.hoisted(() => ({
+  listAgents: vi.fn(async (_query?: { askable?: boolean }) => ({ items: [], next_page_token: '' })),
+  /** What the page asked useV1 for, by key: a test runs the fetcher to see what it calls. */
+  queries: new Map<string, () => unknown>(),
   send: vi.fn(),
   retry: vi.fn(),
   navigate: vi.fn(),
@@ -16,9 +19,17 @@ const { send, retry, navigate, saveAnswerToSession } = vi.hoisted(() => ({
   ),
 }));
 let messages: AskMessage[] = [];
+let searchStr = '';
+let askableAgents: { id: string; name: string }[] = [];
+let agentDetail: unknown = null;
 
 vi.mock('../../AppStateContext', () => ({
-  useAppState: () => ({ user: { id: 'u1', name: 'Đỗ Hải Yến' }, navigate, routeId: undefined }),
+  useAppState: () => ({
+    user: { id: 'u1', name: 'Đỗ Hải Yến' },
+    navigate,
+    routeId: undefined,
+    searchStr,
+  }),
 }));
 vi.mock('../../lib/v1/questions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/v1/questions')>();
@@ -62,6 +73,7 @@ vi.mock('../../lib/v1/questions', async (importOriginal) => {
   };
 });
 vi.mock('../../lib/v1/api', () => ({
+  listAgents,
   listWorkspaces: vi.fn(async () => ({
     items: [{ id: 'ws-npl-sept', title: 'Điều tra nợ xấu bán lẻ T9' }],
     next_page_token: '',
@@ -70,21 +82,12 @@ vi.mock('../../lib/v1/api', () => ({
 vi.mock('../../lib/v1/useV1', async (importOriginal) => ({
   // The conversation actions write through the real useV1Mutation.
   ...(await importOriginal<typeof import('../../lib/v1/useV1')>()),
-  useV1: () => ({
-    data: {
-      metrics: [
-        {
-          id: 'm1',
-          label: 'Doanh thu Internet',
-          code: 'DTI',
-          certified: true,
-          version: 1,
-          allowed_dimension_ids: [],
-        },
-      ],
-      dimensions: [],
-    },
-  }),
+  useV1: (key: string[], fetcher: (() => unknown) | null) => {
+    if (fetcher) queries.set(key[0], fetcher);
+    if (key[0] === 'listAgents') return { data: { items: askableAgents } };
+    if (key[0] === 'getAgent') return { data: agentDetail };
+    return { data: model };
+  },
 }));
 // The receipt's "Hỏi lại", without the receipt's own reads.
 vi.mock('../answer-receipt/AnswerReceiptPage', () => ({
@@ -101,6 +104,19 @@ vi.mock('../answer-receipt/AnswerReceiptPage', () => ({
       </button>
     ) : null,
 }));
+const model = {
+  metrics: [
+    {
+      id: 'm1',
+      label: 'Doanh thu Internet',
+      code: 'DTI',
+      certified: true,
+      version: 1,
+      allowed_dimension_ids: [],
+    },
+  ],
+  dimensions: [],
+};
 vi.mock('./hooks/useQuestionStream', () => ({
   useQuestionStream: () => ({
     messages,
@@ -170,6 +186,11 @@ describe('AskDataPage', () => {
     retry.mockReset();
     navigate.mockReset();
     messages = [];
+    searchStr = '';
+    askableAgents = [];
+    agentDetail = null;
+    queries.clear();
+    listAgents.mockClear();
     localStorage.clear();
   });
 
@@ -366,5 +387,79 @@ describe('AskDataPage', () => {
     const panel = screen.getByRole('navigation', { name: 'Cuộc trò chuyện' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Cuộc trò chuyện mới' }));
     expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
+  });
+
+  describe('asking an agent', () => {
+    const agentA = { id: 'ag-1', name: 'Agent Phân tích' };
+    const detail = (suggested: string[]) => ({
+      ...agentA,
+      suggested_questions: suggested,
+      config: { data_scope: {}, tools: [] },
+    });
+
+    it("?agent= preselects the agent and shows its owner's questions under Gợi ý cho agent này", () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = detail(['Nợ xấu theo vùng?']);
+      wrap(<AskDataPage />);
+      expect(screen.getByRole('button', { name: /Agent trả lời/ })).toHaveTextContent(
+        'Agent Phân tích',
+      );
+      expect(screen.getByText('Gợi ý cho agent này')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Nợ xấu theo vùng?' })).toBeInTheDocument();
+    });
+
+    it('an agent without questions shows Gợi ý tự động từ phạm vi của agent', () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = detail([]);
+      wrap(<AskDataPage />);
+      expect(screen.getByText('Gợi ý tự động từ phạm vi của agent')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Doanh thu Internet/ })).toBeInTheDocument();
+    });
+
+    it('clicking a suggestion asks it, to that agent', () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = detail(['Nợ xấu theo vùng?']);
+      wrap(<AskDataPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Nợ xấu theo vùng?' }));
+      expect(send).toHaveBeenCalledWith('Nợ xấu theo vùng?', undefined, undefined, {
+        ...LATEST,
+        agent_id: 'ag-1',
+      });
+    });
+
+    it('the picker lists only askable agents, and Hệ thống chọn clears the choice', async () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = detail([]);
+      wrap(<AskDataPage />);
+      await queries.get('listAgents')!();
+      expect(listAgents).toHaveBeenCalledWith({ askable: true });
+      await userEvent.click(screen.getByRole('button', { name: /Agent trả lời/ }));
+      expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+        'Hệ thống chọn',
+        'Agent Phân tích',
+      ]);
+      await userEvent.click(screen.getByRole('option', { name: 'Hệ thống chọn' }));
+      expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+        replace: true,
+        query: { agent: '' },
+      });
+    });
+
+    it('the answer badge names the agent and version', () => {
+      messages = [
+        conversation[0],
+        {
+          ...conversation[1],
+          answeredBy: { id: 'ag-1', name: 'Agent Phân tích', configVersion: 3 },
+        },
+      ];
+      wrap(<AskDataPage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Trả lời bởi Agent Phân tích · v3' }));
+      expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'ag-1');
+    });
   });
 });
