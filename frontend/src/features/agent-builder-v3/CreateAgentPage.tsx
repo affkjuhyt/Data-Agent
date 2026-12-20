@@ -22,6 +22,8 @@ import {
   type DraftField,
   type DraftLine,
 } from '../../lib/v1/agentBuilder';
+import { patchAgent } from '../../lib/v1/agentControl';
+import { V1Error } from '../../lib/v1/client';
 import { useV1 } from '../../lib/v1/useV1';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -36,6 +38,16 @@ import { LinkButton } from '../../components/shell/AppLink';
  * "Chạy thử một lần" needs an agent to run, so it creates the agent as a draft first, then opens
  * the test-run drawer (2072:4944). A new agent stays at "đề xuất" until it passes its test suite.
  */
+/** The If-Match tag is read again after a 412 (client.ts), so one retry is enough. */
+async function renameAgent(id: string, name: string) {
+  try {
+    await patchAgent(id, { name });
+  } catch (e) {
+    if (!(e instanceof V1Error && e.status === 412)) throw e;
+    await patchAgent(id, { name });
+  }
+}
+
 const DRAFT_DELAY_MS = 800;
 const MIN_DESCRIPTION = 20;
 const NEED_DESCRIPTION = 'Mô tả việc bạn muốn giao trước.';
@@ -103,7 +115,12 @@ export default function CreateAgentPage() {
         tools,
         change_note: 'Sửa trước khi tạo',
       });
-      created.current = { agent: { ...known.agent, config }, from: proposal };
+      const renamed = proposal.name !== known.agent.name;
+      if (renamed) await renameAgent(known.agent.id, proposal.name);
+      created.current = {
+        agent: { ...known.agent, config, name: proposal.name },
+        from: proposal,
+      };
     } else {
       created.current = { agent: await createAgent(proposal, templateRef), from: proposal };
     }

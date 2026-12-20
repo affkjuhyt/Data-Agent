@@ -90,20 +90,25 @@ describe('useQuestionStream', () => {
 
     // The api refuses a period it cannot read, and the turn stays as it was.
     await expect(result.current.editReading(turn.id, period!, 'quý ba')).rejects.toThrow(
-      'Kỳ viết 2026',
+      'Chip period không đọc được',
     );
     expect(result.current.messages[1].status).toBe('done');
 
     await act(async () => {
       await result.current.editReading(turn.id, period!, '2026-Q3');
     });
-    await waitFor(() => expect(result.current.messages[1].plan?.version).toBe(2), {
-      timeout: 4000,
-    });
-    expect(result.current.messages[1].reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe(
-      '2026-Q3',
+    // The stream also holds the first run's answer and done: they must not end this run.
+    await waitFor(
+      () => {
+        const edited = result.current.messages[1];
+        expect(edited.status).toBe('done');
+        expect(edited.answerId).toBeTruthy();
+        expect(edited.answerId).not.toBe(turn.answerId);
+        expect(edited.reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe('2026-Q3');
+      },
+      { timeout: 4000 },
     );
-    expect(result.current.messages[1].answerId).toBeTruthy();
+    expect(result.current.messages[1].plan?.version).toBe(2);
   });
 
   it('queues a follow-up while the current answer is streaming', async () => {
@@ -155,6 +160,9 @@ describe('useQuestionStream', () => {
     expect(reopened.result.current.conversationId).toBe(conversationId);
     expect(reopened.result.current.messages[0].content).toContain('nợ xấu');
     expect(reopened.result.current.messages[1].answerId).toBe(answerId);
+    // Who asked is known only on a reopened conversation: the page edits plans only for them.
+    expect(result.current.askerId).toBeNull();
+    expect(reopened.result.current.askerId).toBe('u');
   });
 
   it('once a turn ends, its steps are read back, with the model calls the stream does not send', async () => {

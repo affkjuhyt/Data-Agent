@@ -398,7 +398,9 @@ export function createAgentBuilderHandlers() {
       const body = (await request.json()) as DraftRequest;
       if (!body.description?.trim())
         return problem(422, 'validation_failed', 'Hãy mô tả việc bạn muốn giao.');
-      return HttpResponse.json(draftFixture());
+      // The wire is ConfigDraft: the config fields at the top, next to the proposal's own.
+      const { config, ...proposal } = draftFixture();
+      return HttpResponse.json({ ...config, ...proposal, out_of_scope: [] });
     }),
 
     http.post('*/v1/agents', async ({ request }) => {

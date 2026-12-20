@@ -419,7 +419,7 @@ function readDraft(raw: DraftWire, description: string): AgentDraft {
   };
 }
 
-/** The lines POST /v1/agents takes: AgentCreate.name, config.goal and config.checkpoints. */
+/** The free-text lines: name, goal and checkpoints; the others are structured and edited after creation. */
 export const EDITABLE_FIELDS: readonly DraftField[] = ['name', 'goal', 'checkpoints'];
 
 /** The draft as the person corrected it: what createAgent sends, and what the rows show. */

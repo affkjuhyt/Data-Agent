@@ -182,6 +182,8 @@ export function useQuestionStream() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
   const [deletedId, setDeletedId] = useState<string | null>(null);
+  /** Who asked a reopened conversation; null for one started on this screen. */
+  const [askerId, setAskerId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // The running turns of a reopened conversation, each followed on its own: all stop together.
   const followersRef = useRef<Set<AbortController>>(new Set());
@@ -189,6 +191,8 @@ export function useQuestionStream() {
     for (const controller of followersRef.current) controller.abort();
     followersRef.current.clear();
   }, []);
+  /** The last stream event each turn saw: an edited turn resumes after it. */
+  const lastEventIds = useRef(new Map<string, string>());
   const runningRef = useRef(false);
   const queueRef = useRef<PendingTurn[]>([]);
   // Bumped when the screen leaves its conversation (hydrate, reset). A turn or a queue drain
@@ -237,15 +241,29 @@ export function useQuestionStream() {
   );
 
   const follow = useCallback(
-    async (assistantId: string, questionId: string, signal: AbortSignal, after?: string) => {
+    async (
+      assistantId: string,
+      questionId: string,
+      signal: AbortSignal,
+      resume?: { after?: string; staleAnswerId?: string },
+    ) => {
       const started = Date.now();
       let cancelled = false;
-      let lastId = after;
+      let lastId = resume?.after;
       for (;;) {
         const events = await questionEvents(questionId, lastId, signal);
         for (const e of events) {
           lastId = e.id ?? lastId;
+          if (e.id) lastEventIds.current.set(assistantId, e.id);
           const data = e.data ? (JSON.parse(e.data) as Record<string, unknown>) : {};
+          // The stream is read again from its start when no cursor is known: the first run's
+          // end is not this one's.
+          if (
+            (e.event === 'answer' || e.event === 'done') &&
+            resume?.staleAnswerId &&
+            data.answer_id === resume.staleAnswerId
+          )
+            continue;
           if (e.event === 'activity') {
             patch(assistantId, (m) => ({ ...m, steps: applyStepEvent(m.steps ?? [], data) }));
           } else if (e.event === 'progress' && typeof data.message === 'string') {
@@ -542,6 +560,7 @@ export function useQuestionStream() {
         if (!live()) return;
         conversationRef.current = detail.id;
         setConversationId(detail.id);
+        setAskerId(detail.user_id);
         setMessages(next);
         for (const turn of running) {
           const controller = new AbortController();
@@ -560,6 +579,7 @@ export function useQuestionStream() {
         if (!live()) return;
         conversationRef.current = null;
         setConversationId(null);
+        setAskerId(null);
         if (err instanceof V1Error && err.status === 410) {
           setDeletedId(id);
           setMessages([]);
@@ -599,14 +619,26 @@ export function useQuestionStream() {
       patch(assistantId, (m) => ({
         ...m,
         status: 'streaming',
+        content: '',
         answerId: undefined,
         blocks: undefined,
         steps: [],
+        evidence: undefined,
+        trust: undefined,
+        verification: undefined,
+        chartSpecs: undefined,
+        citations: undefined,
+        suggestions: undefined,
+        drill: undefined,
+        proposal: undefined,
+        plan: { version: accepted.version, chips },
       }));
       const controller = new AbortController();
       followersRef.current.add(controller);
-      // Stream ids are plan_version * 10 + step: only the new version's events are read.
-      follow(assistantId, questionId, controller.signal, String(accepted.version * 10))
+      follow(assistantId, questionId, controller.signal, {
+        after: lastEventIds.current.get(assistantId),
+        staleAnswerId: message.answerId,
+      })
         .catch((err: unknown) => failTurn(assistantId, err, controller.signal.aborted))
         .finally(() => followersRef.current.delete(controller));
     },
@@ -619,6 +651,7 @@ export function useQuestionStream() {
     setDeletedId(null);
     conversationRef.current = null;
     setConversationId(null);
+    setAskerId(null);
     setMessages([]);
   }, [leaveConversation]);
 
@@ -636,6 +669,7 @@ export function useQuestionStream() {
     deletedId,
     queued,
     conversationId,
+    askerId,
     send,
     answerClarification,
     retry,

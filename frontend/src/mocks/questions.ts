@@ -15,6 +15,8 @@ interface Asked {
   seq: number;
   /** The plan version: an edit of the chips makes the next one. */
   version: number;
+  /** The plan versions run before this one, with the answer each gave. */
+  earlier: { version: number; answerId: string }[];
   edited?: Record<string, unknown>[];
 }
 
@@ -244,6 +246,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         answerId: crypto.randomUUID(),
         seq,
         version: 1,
+        earlier: [],
       });
       return HttpResponse.json(
         {
@@ -257,25 +260,47 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         { status: 202, headers: { Location: `/v1/questions/${id}` } },
       );
     }),
+    // The worker's Redis stream (progress.py): every event of every plan version, Redis-style
+    // ids. A Last-Event-ID that is not `ms-seq` has no cursor, so the whole stream is read again.
     http.get('*/v1/questions/:id/stream', ({ params, request }) => {
       const q = questions.get(String(params.id));
       if (!q) return undefined;
-      const after = Number(request.headers.get('Last-Event-ID') ?? -1);
+      const header = request.headers.get('Last-Event-ID');
+      const cursor = header && /^\d+-\d+$/.test(header) ? header : null;
       q.reads += 1;
-      const events = [
-        {
-          id: `${q.version * 10 + 1}`,
-          event: 'understood',
-          data: { plan: { version: 1, chips: [] } },
-        },
-        { id: `${q.version * 10 + 2}`, event: 'progress', data: { status: 'planning' } },
-        {
-          id: `${q.version * 10 + 3}`,
-          event: 'activity',
-          data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
-        },
-      ];
-      if (q.reads > 1) {
+      const run = (version: number, answerId: string, finished: boolean) => {
+        const at = (n: number) => `${version}-${n}`;
+        const log: { id: string; event: string; data: unknown }[] = [
+          { id: at(1), event: 'understood', data: { plan: { version, chips: [] } } },
+          { id: at(2), event: 'progress', data: { status: 'planning' } },
+          {
+            id: at(3),
+            event: 'activity',
+            data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
+          },
+        ];
+        if (finished)
+          log.push(
+            {
+              id: at(4),
+              event: 'activity',
+              data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
+            },
+            {
+              id: at(5),
+              event: 'activity',
+              data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
+                row_count: 3,
+                query_run_id: QUERY_RUN_ID,
+              }),
+            },
+            { id: at(6), event: 'answer', data: { answer_id: answerId, kind: 'data' } },
+            { id: at(7), event: 'done', data: { status: 'answered', answer_id: answerId } },
+          );
+        return log;
+      };
+      const finished = q.reads > 1;
+      if (finished)
         answers.set(
           q.answerId,
           dataAnswer(
@@ -284,33 +309,17 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
             `Trả lời cho “${q.text}”: tỷ lệ nợ xấu bán lẻ tháng 9/2026 là 1,84%.`,
           ),
         );
-        events.push(
-          {
-            id: `${q.version * 10 + 4}`,
-            event: 'activity',
-            data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
-          } as never,
-          {
-            id: `${q.version * 10 + 5}`,
-            event: 'activity',
-            data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
-              row_count: 3,
-              query_run_id: QUERY_RUN_ID,
-            }),
-          } as never,
-          {
-            id: `${q.version * 10 + 6}`,
-            event: 'answer',
-            data: { answer_id: q.answerId, kind: 'data' },
-          } as never,
-          {
-            id: `${q.version * 10 + 7}`,
-            event: 'done',
-            data: { status: 'answered', answer_id: q.answerId },
-          } as never,
-        );
-      }
-      return sse(events.filter((e) => Number(e.id) > after));
+      const log = [
+        ...q.earlier.flatMap((past) => run(past.version, past.answerId, true)),
+        ...run(q.version, q.answerId, finished),
+      ];
+      const tuple = (id: string) => id.split('-').map(Number);
+      const later = (id: string) => {
+        const [ms, seq] = tuple(id);
+        const [cursorMs, cursorSeq] = tuple(cursor!);
+        return ms > cursorMs || (ms === cursorMs && seq > cursorSeq);
+      };
+      return sse(cursor ? log.filter((e) => later(e.id)) : log);
     }),
     // PATCH /v1/questions/{id}/plan as the api does: a stale version is a 409, a chip it cannot
     // apply a 422, and an accepted edit is a new plan version the question runs again on.
@@ -329,10 +338,22 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
       if (!body.chips?.length) return problem(422, 'validation_failed', 'Cần ít nhất một chip.');
       if (body.base_version !== q.version)
         return problem(409, 'conflict', `Kế hoạch đang ở phiên bản ${q.version}.`);
-      const period = body.chips.find((chip) => chip.kind === 'period');
-      if (period && !/^\d{4}(-Q[1-4]|-\d{2})?$|\//.test(String(period.value)))
-        return problem(422, 'validation_failed', 'Kỳ viết 2026, 2026-Q3 hoặc 2026-09.');
+      const unreadable = body.chips.find((chip) => {
+        const value = String(chip.value ?? '');
+        if (chip.kind === 'period')
+          return !/^(\d{4}(-[Qq][1-4]|-\d{2}(-\d{2})?)?|\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2})$/.test(
+            value,
+          );
+        if (chip.kind === 'compare')
+          return !['previous_period', 'same_period_last_year'].includes(value);
+        if (chip.kind === 'analysis') return !['share_of_total', 'running_total'].includes(value);
+        return false;
+      });
+      if (unreadable)
+        return problem(422, 'validation_failed', `Chip ${String(unreadable.kind)} không đọc được.`);
+      q.earlier.push({ version: q.version, answerId: q.answerId });
       q.version += 1;
+      q.answerId = crypto.randomUUID();
       q.edited = body.chips;
       q.reads = 0;
       return HttpResponse.json(

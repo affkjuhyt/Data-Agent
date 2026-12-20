@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
+import { Select } from '../../../design-system/Select';
+import { chipDraft, chipEditor, chipValue } from '../chipEdit';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage } from '../types';
 import type { MetricBlock } from './blocks/MetricCards';
 import { RunSql } from './RunSql';
-
-/** The chip kinds whose value is plain text the api accepts back (qa/routes.py _CHIP_KINDS). */
-const EDITABLE_KINDS = new Set(['filter', 'dimension', 'period', 'compare', 'analysis']);
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -36,7 +35,7 @@ export function HowCalculated({
   const submit = async (chip: ReadingChip) => {
     setError(undefined);
     try {
-      await onEditReading?.(chip, draft.trim());
+      await onEditReading?.(chip, chipValue(chip.raw ?? {}, draft));
       setEditing(null);
     } catch (e) {
       setError((e as Error).message);
@@ -80,12 +79,7 @@ export function HowCalculated({
             <p className="m-0 text-muted-foreground da-body-small">{proven.definition}</p>
           )}
           {scope.map((chip) => {
-            const current = typeof chip.raw?.value === 'string' ? chip.raw.value : '';
-            const editable =
-              onEditReading &&
-              message.plan &&
-              EDITABLE_KINDS.has(String(chip.raw?.kind)) &&
-              current;
+            const editor = onEditReading && message.plan ? chipEditor(chip.raw) : null;
             return editing === chip.key ? (
               <form
                 key={chip.key}
@@ -95,13 +89,24 @@ export function HowCalculated({
                   void submit(chip);
                 }}
               >
-                <input
-                  autoFocus
-                  aria-label={chip.label}
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  className="min-w-0 flex-1 rounded-sm border border-ring bg-card px-da-sm py-[3px] text-foreground outline-none da-body-small"
-                />
+                {editor?.type === 'choice' ? (
+                  <Select
+                    label={chip.label}
+                    options={editor.options}
+                    value={draft}
+                    onChange={setDraft}
+                    size="sm"
+                  />
+                ) : (
+                  <input
+                    autoFocus
+                    aria-label={chip.label}
+                    placeholder={editor?.type === 'text' ? editor.hint : undefined}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    className="min-w-0 flex-1 rounded-sm border border-ring bg-card px-da-sm py-[3px] text-foreground outline-none da-body-small"
+                  />
+                )}
                 <Button kind="primary" size="sm" type="submit" disabled={!draft.trim()}>
                   Chạy lại
                 </Button>
@@ -112,13 +117,13 @@ export function HowCalculated({
             ) : (
               <p key={chip.key} className="m-0 text-muted-foreground da-body-small">
                 {chip.label}: {chip.value}
-                {editable && (
+                {editor && (
                   <Button
                     kind="ghost"
                     size="sm"
                     aria-label={`Sửa ${chip.label}: ${chip.value}`}
                     onClick={() => {
-                      setDraft(current);
+                      setDraft(chipDraft(chip.raw ?? {}));
                       setError(undefined);
                       setEditing(chip.key);
                     }}

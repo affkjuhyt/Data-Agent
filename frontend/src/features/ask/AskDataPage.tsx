@@ -88,6 +88,7 @@ export default function AskDataPage() {
     hydrating,
     deletedId,
     conversationId,
+    askerId,
     send,
     answerClarification,
     retry,
@@ -270,7 +271,8 @@ export default function AskDataPage() {
               reported={reported}
               handlers={{
                 onRetry: (id) => void retry(id),
-                onEditReading: editReading,
+                // Only the asker edits the plan (PATCH /v1/questions/{id}/plan answers 404 to others).
+                onEditReading: !askerId || askerId === user.id ? editReading : undefined,
                 onReport: (m) => setReportFor(m),
                 onReceipt: (answerId) => setReceiptFor(answerId),
                 // UC-07-12: the answer as a page version for review (SaveToKnowledgeDialog).

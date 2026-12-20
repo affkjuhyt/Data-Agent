@@ -109,6 +109,36 @@ describe('CreateAgentPage', () => {
     ]);
   });
 
+  it('a name corrected after a test run renames the agent that exists', async () => {
+    let renamed: { name?: string } | undefined;
+    server.use(
+      http.patch('*/v1/agents/:id', async ({ request }) => {
+        renamed = (await request.clone().json()) as typeof renamed;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy thử một lần' }));
+    const drawer = await screen.findByRole('dialog', {}, SLOW);
+    await within(drawer).findByText('11/12 đạt', {}, SLOW);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Sửa cấu hình' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sửa Tên:/ }));
+    const input = screen.getByRole('textbox', { name: 'Tên' });
+    fireEvent.change(input, { target: { value: 'Agent mới tên' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(renamed?.name).toBe('Agent mới tên');
+    expect(await screen.findByText('Đã tạo Agent mới tên')).toBeInTheDocument();
+  });
+
   it('unsupported line is read-only', async () => {
     wrap(<CreateAgentPage />);
     fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
