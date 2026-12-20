@@ -22,6 +22,8 @@ import { useV1 } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
 import { agentStatus, nowOf, sevenDaysText } from './agentStatus';
+import { CopyAgentDialog } from './CopyAgentDialog';
+import { SaveTemplateDialog } from './SaveTemplateDialog';
 
 /*
  * "P13 · Đội agent" (2309:19811, UC-13-01) on ManagePage: status facet with counts, owner,
@@ -73,6 +75,8 @@ export default function AgentTeamPage() {
     ],
   });
   const [openId, setOpenId] = useState<string | null>(null);
+  const [copying, setCopying] = useState<AgentDef | null>(null);
+  const [saving, setSaving] = useState<AgentDef | null>(null);
   const open = items.find((a) => a.id === openId);
   const bulk = (
     verb: string,
@@ -210,6 +214,16 @@ export default function AgentTeamPage() {
           },
           ...(canManage
             ? [
+                { label: 'Sao chép', icon: 'layers' as const, onSelect: () => setCopying(agent) },
+                ...(agent.can_manage
+                  ? [
+                      {
+                        label: 'Lưu thành mẫu',
+                        icon: 'bookmark' as const,
+                        onSelect: () => setSaving(agent),
+                      },
+                    ]
+                  : []),
                 isLocked(agent)
                   ? {
                       label: 'Mở khoá',
@@ -302,6 +316,8 @@ export default function AgentTeamPage() {
           )
         }
       />
+      <CopyAgentDialog agent={copying} onClose={() => setCopying(null)} />
+      <SaveTemplateDialog agent={saving} onClose={() => setSaving(null)} />
       {lock.dialog}
       {retire.dialog}
     </div>

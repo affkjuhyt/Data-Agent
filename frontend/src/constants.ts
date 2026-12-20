@@ -14,6 +14,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       items: [
         { id: 'TEAM', label: 'Agents', icon: 'agent' },
         { id: 'BUILDER', label: 'Prompt → Agent', icon: 'sparkles' },
+        { id: 'HUB', label: 'Agent Hub', icon: 'layers' },
         { id: 'TOOLS', label: 'Tools', icon: 'plug' },
         { id: 'SKILLS', label: 'Skills', icon: 'layers' },
         { id: 'SKILL_SUGGESTIONS', label: 'Đề xuất kỹ năng', icon: 'bookmark' },

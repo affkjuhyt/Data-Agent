@@ -37,6 +37,8 @@ import {
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { agentStatus } from '../agents/agentStatus';
 import { runStatus } from '../agents/runStatus';
+import { CopyAgentDialog } from '../agents/CopyAgentDialog';
+import { SaveTemplateDialog } from '../agents/SaveTemplateDialog';
 import { MemoryTab } from './MemoryTab';
 import { VersionsTab } from './VersionsTab';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
@@ -116,6 +118,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>(agent.config.checkpoints);
   const [addingMemory, setAddingMemory] = useState(false);
   const test = useTestRun();
+  const [dialog, setDialog] = useState<'copy' | 'template' | null>(null);
   const canManage = useCapabilities().has('create_agent');
   const [goal, setGoal] = useState(agent.config.goal);
   const [name, setName] = useState(agent.name);
@@ -275,7 +278,21 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
             <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
-        actions={actions}
+        actions={
+          <>
+            {canManage && (
+              <Button kind="ghost" onClick={() => setDialog('copy')}>
+                Sao chép
+              </Button>
+            )}
+            {canManage && agent.can_manage && (
+              <Button kind="ghost" onClick={() => setDialog('template')}>
+                Lưu thành mẫu
+              </Button>
+            )}
+            {actions}
+          </>
+        }
       />
       <Tabs<Tab>
         label="Phần của agent"
@@ -456,6 +473,11 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
       >
         Các thay đổi trong bản nháp sẽ mất.
       </ConfirmDialog>
+      <CopyAgentDialog agent={dialog === 'copy' ? agent : null} onClose={() => setDialog(null)} />
+      <SaveTemplateDialog
+        agent={dialog === 'template' ? agent : null}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 }
