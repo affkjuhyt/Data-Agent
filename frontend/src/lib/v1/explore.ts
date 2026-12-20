@@ -43,9 +43,7 @@ export async function awaitQueryRun(
     if (Date.now() > deadline)
       throw new V1Error(504, 'timeout', 'Truy vấn chạy quá lâu, thử lại sau.');
     await sleep(intervalMs);
-    current = await ok<QueryRunWire>(
-      api.GET('/v1/query-runs/{id}', { params: { path: { id: current.id } } }),
-    );
+    current = await getQueryRun(current.id);
   }
   if (current.status !== 'succeeded')
     throw new V1Error(
@@ -118,6 +116,9 @@ export const getAllQueryRows = async (queryRunId: string) => {
   }
   return { ...page, rows };
 };
+
+export const getQueryRun = async (queryRunId: string) =>
+  ok<QueryRunWire>(api.GET('/v1/query-runs/{id}', { params: { path: { id: queryRunId } } }));
 
 /** The SQL as written and as run after the policy rewrite (audited by the api). */
 export const getQuerySql = async (queryRunId: string) =>

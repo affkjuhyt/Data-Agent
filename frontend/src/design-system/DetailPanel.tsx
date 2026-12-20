@@ -7,6 +7,7 @@ export function DetailPanel({
   label,
   title,
   actions,
+  toolbar,
   onClose,
   width = 'md',
   children,
@@ -14,6 +15,8 @@ export function DetailPanel({
   label: string;
   title: ReactNode;
   actions?: ReactNode;
+  /** Kept above the scrolling body: a status line, tabs. */
+  toolbar?: ReactNode;
   onClose: () => void;
   width?: 'md' | 'lg';
   children: ReactNode;
@@ -54,6 +57,7 @@ export function DetailPanel({
           <X className="size-4" strokeWidth={1.5} aria-hidden />
         </button>
       </header>
+      {toolbar}
       <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
     </aside>
   );

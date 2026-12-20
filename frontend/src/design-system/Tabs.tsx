@@ -8,6 +8,7 @@ interface TabItem<V extends string> {
   value: V;
   label: string;
   count?: number;
+  disabled?: boolean;
 }
 
 export function Tabs<V extends string>({
@@ -37,12 +38,14 @@ export function Tabs<V extends string>({
           <Tab
             key={item.value}
             id={item.value}
+            isDisabled={item.disabled}
             className={({ isSelected }) =>
               cn(
                 '-mb-px flex cursor-pointer items-center gap-da-xs whitespace-nowrap border-b-2 px-da-lg py-da-md transition-colors duration-[120ms] ease-out',
                 isSelected
                   ? 'border-primary text-foreground da-body-strong'
                   : 'border-transparent text-muted-foreground da-body-small hover:text-foreground',
+                item.disabled && 'cursor-default opacity-50 hover:text-muted-foreground',
               )
             }
           >
