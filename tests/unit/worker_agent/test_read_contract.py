@@ -95,4 +95,4 @@ def test_nothing_named_or_nothing_read_holds_nothing_to() -> None:
     assert check(contract("Doanh thu là gì"), [reading(None)]) == []
     assert check(contract("Doanh thu năm 2013"), [{"period": None}]) == []
     whole = check(contract("Doanh thu năm 2013"), [reading(None)])
-    assert whole == [Departure("period", whole[0].asked, "không theo kỳ")]
+    assert whole == [Departure("period", whole[0].asked, "")]

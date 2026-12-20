@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from services.worker_agent.understand.grain import GRAIN_LABELS
 from services.worker_agent.understand.packs.base import FoundPeriod, iso_answer
 from services.worker_agent.understand.slots import ConversationSlots
 
@@ -36,6 +37,8 @@ class Departure:
     term: Term
     asked: str
     read: str
+    # A reading of no period: the filters it was read through instead.
+    instead: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 def derive(
@@ -87,8 +90,12 @@ def check(contract: ReadContract, readings: Sequence[Mapping[str, Any]]) -> list
 
 def _departures(contract: ReadContract, reading: Mapping[str, Any]) -> list[Departure]:
     out = []
-    if contract.period is not None and (read := _period_departure(contract, reading)):
-        out.append(Departure("period", contract.period.label, read))
+    if contract.period is not None and (read := _period_departure(contract, reading)) is not None:
+        filters = reading.get("filters") or {}
+        instead = (
+            tuple((str(d), tuple(map(str, v))) for d, v in filters.items()) if not read else ()
+        )
+        out.append(Departure("period", contract.period.label, read, instead))
     group_by = [str(g) for g in reading.get("group_by") or []]
     if contract.grain is not None and not (
         reading.get("grain") == contract.grain
@@ -107,17 +114,15 @@ def _departures(contract: ReadContract, reading: Mapping[str, Any]) -> list[Depa
 
 
 def _period_departure(contract: ReadContract, reading: Mapping[str, Any]) -> str | None:
-    """What the reading read instead of the contract's period; None when it read that period."""
+    """What the reading read instead of the contract's period: its label, "" for no period; None
+    when it read that period."""
     asked = contract.period
     assert asked is not None
     written = str(reading.get("period") or "")
     if not written:
-        if contract.fiscal:
-            # Read through a fiscal cut ("nam_tai_chinh": ["2013"]), as the model holds it.
-            return None
-        filters = reading.get("filters") or {}
-        said = "; ".join(f"{d} = {', '.join(map(str, v))}" for d, v in filters.items())
-        return f"không theo kỳ{f' ({said})' if said else ''}"
+        # A fiscal question may be read through a fiscal cut ("nam_tai_chinh": ["2013"]), as the
+        # model holds it; any other is read with no period ("").
+        return None if contract.fiscal else ""
     # A comparison reads "this và base": the period asked is the first.
     read = iso_answer(written.split(" và ")[0])
     if read is None:
@@ -132,3 +137,42 @@ def _period_departure(contract: ReadContract, reading: Mapping[str, Any]) -> str
         # A balance at the end of the period asked ("tồn kho cuối tháng 12").
         return None
     return read.label
+
+
+def said(departures: Sequence[Departure], names: Mapping[str, str]) -> list[str]:
+    """The departures as the answer's caveats: what was read, beside what the question named."""
+
+    def name(code: str) -> str:
+        return names.get(code, code)
+
+    out = []
+    for d in departures:
+        if d.term == "period" and d.read:
+            out.append(f"Số liệu là của {d.read}, không phải {d.asked} như câu hỏi nêu.")
+        elif d.term == "period":
+            through = "; ".join(f"{name(dim)} = {', '.join(v)}" for dim, v in d.instead)
+            out.append(
+                f"Số liệu không đọc theo kỳ {d.asked} như câu hỏi nêu"
+                + (f" mà theo {through}." if through else ".")
+            )
+        elif d.term == "grain":
+            out.append(
+                f"Số liệu chưa chia theo {GRAIN_LABELS.get(d.asked, d.asked)} như câu hỏi nêu."
+            )
+        elif d.term == "member":
+            dim, _, codes = d.asked.partition(" = ")
+            out.append(f"Số liệu chưa lọc theo {name(dim)} = {codes} như câu hỏi nêu.")
+        else:
+            out.append(f"Số liệu chưa chia theo {name(d.asked)} như câu hỏi nêu.")
+    return out
+
+
+def feedback(departures: Sequence[Departure], names: Mapping[str, str]) -> str:
+    """What the replanner is told: the answer must read what the question named."""
+    return (
+        "câu trả lời chưa đọc đúng phạm vi câu hỏi nêu: "
+        + " ".join(said(departures, names))
+        + " Đọc lại chỉ số với period đúng kỳ câu hỏi (năm, quý dương lịch không thay bằng bộ lọc"
+        " năm, quý tài chính khi câu hỏi không nói tài chính), grain hoặc group_by đúng cách chia,"
+        " giữ các bộ lọc đã khai; giá trị đã nêu không có dữ liệu thì nói không có, không bỏ lọc"
+    )

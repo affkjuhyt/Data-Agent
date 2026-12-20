@@ -33,6 +33,7 @@ from services.worker_agent.agentic.tools import Clarify, ToolContext, ToolResult
 from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway
 from services.worker_agent.progress import publish
+from services.worker_agent.understand.slots import ConversationSlots
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,13 @@ class State:
     conversation_id: uuid.UUID | None = None
     history: str = ""
     slots: str = ""
+    # The turn before's slots, which a follow-up's read contract inherits from (read_contract).
+    previous: ConversationSlots | None = None
+    # The filters the plan's first metric read set, before any check rewrote them: the members
+    # the read contract holds the answer to.
+    declared: dict[str, list[str]] | None = None
+    # The read contract sent the turn back once; after that the answer says what it read.
+    contract_rechecked: bool = False
     plan: p.Plan | None = None
     replans: int = 0
     reviews: int = 0

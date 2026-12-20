@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from services.worker_agent.agentic import blocks as b
+from services.worker_agent.agentic import read_contract
 from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.turn.figures import FETCHING, _figures
 from services.worker_agent.agentic.turn.planner import (
@@ -20,6 +21,7 @@ from services.worker_agent.agentic.workspace import (
     compared,
     number,
 )
+from services.worker_agent.understand.grain import find_grain
 from services.worker_agent.understand.resolver import metric_words, names_metric, quantity_words
 from services.worker_agent.understand.text import norm
 
@@ -106,6 +108,33 @@ def _dropped_members(s: State) -> list[str]:
         )
     }
     return list(dict.fromkeys(label for _, _, label in named if label not in used))
+
+
+def _departures(s: State) -> list[read_contract.Departure]:
+    """Where the turn's metric readings depart from what the question names (read_contract)."""
+    assert s.ctx is not None and s.plan is not None
+    if s.plan.mode != "analyze":
+        return []
+    vocab = s.ctx.layer.vocabulary
+    readings = [d.reading for d in s.ctx.ws.datasets.values() if d.reading]
+    before = s.previous
+    by_code = {m.code: m for m in vocab.metrics}
+    # A turn that reads the metric the turn before read, without naming it, follows that turn.
+    follows = bool(
+        before is not None
+        and before.metric in by_code
+        and any(r.get("metric") == before.metric for r in readings)
+        and not names_metric(s.ctx.question, by_code[before.metric], vocab)
+    )
+    grain = find_grain(s.ctx.question)
+    contract = read_contract.derive(
+        s.ctx.period,
+        grain.grain if grain else None,
+        declared=s.declared or {},
+        previous=before,
+        follows=follows,
+    )
+    return read_contract.check(contract, readings)
 
 
 _DATA_BLOCKS = frozenset({"kpi", "table", "chart"})
