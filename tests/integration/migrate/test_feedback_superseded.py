@@ -58,13 +58,31 @@ def _status(db: str, feedback_id: str) -> str:
     return _sql(db, "SELECT status FROM qa.feedback WHERE id = %s", (feedback_id,))[0][0]
 
 
-def _request(db: str, subject_kind: str | None, subject_id: str | None):
+def _request(
+    db: str,
+    subject_kind: str | None,
+    subject_id: str | None,
+    kind="checkpoint",
+    service="inbox",
+    source_ref=None,
+):
     request_id = str(uuid.uuid4())
     _sql(
         db,
         "INSERT INTO inbox.hitl_request (id, org_id, data_space_id, kind, title, source_service,"
-        " assignee_id, subject_kind, subject_id) VALUES (%s, %s, %s, 'checkpoint', 't', 'inbox', %s, %s, %s)",
-        (request_id, *(str(uuid.uuid4()) for _ in range(3)), subject_kind, subject_id),
+        " source_ref, assignee_id, subject_kind, subject_id)"
+        " VALUES (%s, %s, %s, %s, 't', %s, %s, %s, %s, %s)",
+        (
+            request_id,
+            str(uuid.uuid4()),
+            str(uuid.uuid4()),
+            kind,
+            service,
+            source_ref,
+            str(uuid.uuid4()),
+            subject_kind,
+            subject_id,
+        ),
     )
     return request_id
 
@@ -131,6 +149,26 @@ def test_upgrade_supersedes_older_duplicate_votes(admin):  # noqa: F811
         "in_review",
         "confirmed",
     ]
+
+
+def test_an_open_review_keeps_its_vote_in_review(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_review")
+    _alembic(db, "downgrade", "v3_0093")
+    oldest = _vote(db, "down", created="2026-01-01")
+    middle = _vote(db, "down", created="2026-01-02")
+    opened = _vote(db, "down", created="2026-01-03")
+    _request(db, None, None, kind="data_review", service="qa", source_ref=opened)
+    wrong = _vote(db, "wrong", error_kind="other", user=str(uuid.uuid4()))
+    _request(db, None, None, kind="data_review", service="qa", source_ref=wrong)
+    _alembic(db, "upgrade", "head")
+    assert [_status(db, v) for v in (oldest, middle, opened, wrong)] == [
+        "superseded",
+        "open",
+        "in_review",
+        "in_review",
+    ]
+    _alembic(db, "downgrade", "v3_0093")
+    assert _status(db, opened) == "in_review"
 
 
 def test_downgrade_returns_superseded_to_open(admin):  # noqa: F811

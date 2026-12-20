@@ -2,8 +2,9 @@
 
 A reader changing a vote supersedes the old one (spec 2026-12-20 quick feedback): status gains
 `superseded`, and a partial unique index allows one open up/down row per (answer, person). A vote
-in review or decided is never superseded. Open votes already duplicated keep the newest and are
-marked superseded before the index is built.
+in review or decided is never superseded: a feedback that opened a review still pending in the
+inbox is put in review first, then open votes already duplicated keep the newest and are marked
+superseded before the index is built. Downgrade leaves those in review (a status it knows).
 `feedback` joins the kinds of inbox.hitl_request.subject_kind.
 
 Idempotent: a fresh install's baseline already has the status, the index and the subject kind.
@@ -50,6 +51,12 @@ ALTER TABLE qa.feedback DROP CONSTRAINT IF EXISTS feedback_status_check;
 ALTER TABLE qa.feedback ADD CONSTRAINT feedback_status_check
   CHECK (status IN ('open','in_review','confirmed','rejected','superseded'));
 COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)';
+UPDATE qa.feedback f SET status = 'in_review'
+ WHERE f.rating IN ('down','wrong') AND f.status = 'open'
+   AND EXISTS (
+     SELECT 1 FROM inbox.hitl_request r
+      WHERE r.source_ref = f.id AND r.source_service = 'qa' AND r.kind = 'data_review'
+        AND r.status IN ('open','reassigned'));
 UPDATE qa.feedback f SET status = 'superseded'
  WHERE f.rating IN ('up','down') AND f.status = 'open'
    AND EXISTS (

@@ -367,6 +367,11 @@ async def test_a_decided_vote_is_never_superseded(world: World, seed: Seed) -> N
     async with api_for(world) as api:
         answer, _ = await answered(api, seed, world)
         down = await _vote(api, world, answer, "asker", rating="down")
+        # No review step by hand: a feedback is in review only when it opened one.
+        started = await api.patch(
+            f"/v1/feedback/{down}", headers=as_(world, "reviewer"), json={"status": "in_review"}
+        )
+        assert started.status_code == 409 and started.json()["code"] == "invalid_state"
         confirmed = await api.patch(
             f"/v1/feedback/{down}", headers=as_(world, "reviewer"), json={"status": "confirmed"}
         )
@@ -470,6 +475,23 @@ async def test_a_second_round_of_down_votes_does_not_open_a_second_review(
     assert _reports(seed, ids) == [ids[2]]
     requests = [i for i in ids for e, _, _ in events(seed, "qa", i) if e == "hitl.requested"]
     assert requests == [ids[2]]
+
+
+async def test_decided_downs_do_not_count_toward_a_new_round(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        ids = [await _vote(api, world, answer, who, rating="down") for who in ("asker", "voter1")]
+        third = await _vote(api, world, answer, "voter2", rating="down")
+        rejected = await api.patch(
+            f"/v1/feedback/{third}",
+            headers=as_(world, "reviewer"),
+            json={"status": "rejected", "reason": "số đúng"},
+        )
+        assert rejected.status_code == 200, rejected.text
+        # The rejected down and the one left open belong to the settled round.
+        ids.append(await _vote(api, world, answer, "asker", rating="up"))
+        fourth = await _vote(api, world, answer, "auditor", rating="down")
+    assert _reports(seed, [*ids, third, fourth]) == [third]
 
 
 async def test_review_request_names_its_subject(world: World, seed: Seed) -> None:

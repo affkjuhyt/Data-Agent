@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, update
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, governance, qa
@@ -86,13 +86,12 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 
 # UC-01-03: a plan is edited once the question was understood and nothing runs on it.
 PLAN_EDITABLE = frozenset({"clarifying", "answered", "refused", "failed"})
-# UC-01-05: open → in_review → confirmed | rejected; a decision is final.
+# UC-01-05: a feedback that opened a review is in review from the start; a decision is final.
 FEEDBACK_NEXT: dict[str, frozenset[str]] = {
-    "open": frozenset({"in_review", "confirmed", "rejected"}),
+    "open": frozenset({"confirmed", "rejected"}),
     "in_review": frozenset({"confirmed", "rejected"}),
 }
 FEEDBACK_EVENTS = {
-    "in_review": "feedback.review_started",
     "confirmed": "feedback.confirmed",
     "rejected": "feedback.rejected",
 }
@@ -824,11 +823,19 @@ async def create_feedback(
     async with transaction(ROLE, principal) as session:
         # Locked so concurrent thumbs-down are counted one after the other (UC-01-05 1a).
         answer = await _answer(session, answer_id, principal, data_space, lock=True)
+        last_decision = (
+            select(func.max(qa.Feedback.decided_at))
+            .where(qa.Feedback.answer_id == answer.id, qa.Feedback.rating == "down")
+            .scalar_subquery()
+        )
+        # A round counts the undecided downs since the last one was decided: those before it were
+        # the round its reviewer settled.
         downs = select(func.count()).where(
             qa.Feedback.answer_id == answer.id,
             qa.Feedback.rating == "down",
-            qa.Feedback.status != "superseded",
+            qa.Feedback.status.in_(("open", "in_review")),
             qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
+            or_(last_decision.is_(None), qa.Feedback.created_at > last_decision),
         )
         already: int | None = 0
         reviewing: int | None = 0
@@ -1077,9 +1084,8 @@ async def review_feedback(
         feedback.status = body.status
         if body.reason is not None:
             feedback.reason = body.reason
-        if body.status in ("confirmed", "rejected"):
-            feedback.reviewer_id = principal.user_id
-            feedback.decided_at = func.now()
+        feedback.reviewer_id = principal.user_id
+        feedback.decided_at = func.now()
         feedback.updated_by = principal.user_id
         feedback.updated_at = func.now()
         await session.flush()
