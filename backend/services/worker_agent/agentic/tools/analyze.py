@@ -208,11 +208,14 @@ class Analyze(Tool):
         renamed = merged_names(list(done.columns), args.code, ctx.ws.datasets) or {}
         sources = [ctx.ws.datasets[i] for i in inputs]
         units = {s.unit for s in sources if s.unit}
+        # Computed from its inputs, as trusted as the weakest: a governed figure becomes derived,
+        # an exploratory or document one keeps its label (as insights, rollup_hierarchy).
+        weakest = ctx.ws.weakest(inputs)
         ds = ctx.ws.add(
             title=args.title,
             columns=[renamed.get(c, c) for c in done.columns],
             rows=done.rows,
-            trust="derived",
+            trust="derived" if weakest in ("certified", "verified") else weakest,
             query_run_ids=[r for s in sources for r in s.query_run_ids],
             metric_version_ids=[m for s in sources for m in s.metric_version_ids],
             step_id=ctx.step_id,

@@ -248,3 +248,27 @@ async def test_a_test_runs_in_the_sandbox_and_its_result_is_an_inference(
         assert "tương quan không phải nhân quả" in block["note"]
     with pytest.raises(b.BlockError):
         b.materialize(b.BlockDraft(type="inference", dataset="d2"), ctx.ws, "b1")
+
+
+@pytest.mark.req("AL-17")
+@pytest.mark.parametrize(
+    ("revenue", "orders", "result"),
+    [
+        ("certified", "verified", "derived"),
+        ("certified", "exploratory", "exploratory"),
+        ("document", "certified", "document"),
+    ],
+)
+async def test_what_the_code_computes_is_as_trusted_as_its_weakest_input(
+    monkeypatch: pytest.MonkeyPatch, revenue: str, orders: str, result: str
+) -> None:
+    from services.worker_agent.agentic.tools.analyze import Analyze, AnalyzeArgs
+
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
+    ctx = _ctx()
+    ctx.ws.datasets["d2"].trust = revenue
+    ctx.ws.datasets["d3"].trust = orders
+    code = "result = d2.merge(d3, on='Vùng')"
+    done = await Analyze().run(ctx, AnalyzeArgs(code=code, inputs=["d2", "d3"]))
+    assert done.ok, done.observation
+    assert ctx.ws.datasets[done.datasets[0]].trust == result
