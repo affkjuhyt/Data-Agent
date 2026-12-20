@@ -701,3 +701,11 @@ trong prompt, kiểm và sửa một lần); `dataagent_think_tags` (bỏ `<thin
 trong cửa sổ, ước lượng từ tỷ lệ token trên ký tự của lần gọi trước cùng vai. `model_profile.grown` cho các trần của prompt
 lớn theo cửa sổ của vai `planner`, có chặn trên. Đổi model cho một lần deploy: `LLM_ROLE_MODELS` (`CLAUDE.md`,
 [RUNBOOK](../RUNBOOK.md)).
+
+## 17. Agent gọi agent và nghỉ hưu
+
+Agent gọi agent khai bằng trigger `agent_call`; đích là `condition.agent_id`. `PUT /v1/agents/{id}/triggers` từ
+chối đích đã nghỉ hưu hoặc ngoài Data Space (422). `:retire` từ chối khi agent còn lượt đang chạy hoặc còn là đích của
+một trigger `agent_call` đang bật (409, kèm lý do); caller không thể gọi (đã nghỉ hưu hoặc trigger tắt) không chặn.
+Chưa có runtime tạo lượt con hay kích trigger này (AE-31): trang Agent → Agent đọc `has_children` và cây nhiệm vụ.
+

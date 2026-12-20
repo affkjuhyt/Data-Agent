@@ -56,7 +56,7 @@ describe('EvaluatePage', () => {
   it('counts the deployments in the three cards', async () => {
     renderWith(<EvaluatePage />);
     await screen.findByText('Agent Thu nợ', {}, SLOW);
-    expect(['Đang triển khai', 'Chờ duyệt', 'Rollback 30 ngày'].map(cardValue)).toEqual([
+    expect(['Đang triển khai', 'Chờ duyệt', 'Quay lui 30 ngày'].map(cardValue)).toEqual([
       '1',
       '1',
       '1',
@@ -84,7 +84,7 @@ describe('EvaluatePage', () => {
     expect(
       await screen.findByText('Không có phiên bản nào đang được thử hoặc chờ duyệt.', {}, SLOW),
     ).toBeInTheDocument();
-    expect(['Đang triển khai', 'Chờ duyệt', 'Rollback 30 ngày'].map(cardValue)).toEqual([
+    expect(['Đang triển khai', 'Chờ duyệt', 'Quay lui 30 ngày'].map(cardValue)).toEqual([
       '0',
       '0',
       '0',
@@ -167,11 +167,16 @@ describe('EvaluatePage', () => {
     expect(await screen.findByText('Bộ này chưa chạy lần nào.', {}, SLOW)).toBeInTheDocument();
   });
 
-  it('shows the empty state on Dòng thời gian when the agent has no deployment', async () => {
+  it('opens on Dòng thời gian when the agent has no deployment in progress', async () => {
     routeId = 'agent-reconcile';
     renderWith(<EvaluatePage />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
-    expect(await screen.findByText('Chưa có phiên bản nào đang thử', {}, SLOW)).toBeInTheDocument();
+    const timeline = screen.getByRole('tab', { name: 'Dòng thời gian' });
+    await waitFor(() => expect(timeline).toHaveAttribute('aria-selected', 'true'), SLOW);
+    expect(
+      await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Hiện tại' }));
+    expect(await screen.findByText('Chưa có phiên bản nào đang thử')).toBeInTheDocument();
   });
 
   it('goes back to Hiện tại when a deployment is opened from the list', async () => {
@@ -256,7 +261,7 @@ describe('EvaluatePage', () => {
     renderWith(<EvaluatePage />);
     await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
     expect(screen.queryByRole('button', { name: 'Tăng lên 100%' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Quay lại v5' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quay lui về v5' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Thêm tình huống' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
     await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
@@ -337,7 +342,7 @@ describe('EvaluatePage', () => {
   it('rolls back through the danger dialog only with a reason', async () => {
     routeId = DEPLOYMENT_ID;
     renderWith(<EvaluatePage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Quay lại v5' }, SLOW));
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay lui về v5' }, SLOW));
     const dialog = screen.getByRole('alertdialog');
     expect(within(dialog).getByText('Lùi về v5?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lùi về v5' }));
@@ -409,12 +414,6 @@ describe('EvaluatePage', () => {
     expect(
       screen.getByRole('heading', { name: 'Bộ đánh giá · 41 tình huống' }),
     ).toBeInTheDocument();
-  });
-
-  it('says so when the agent has no deployment in progress', async () => {
-    routeId = 'agent-reconcile';
-    renderWith(<EvaluatePage />);
-    expect(await screen.findByText('Chưa có phiên bản nào đang thử', {}, SLOW)).toBeInTheDocument();
   });
 
   it('refuses a crafted agent id from the URL without calling the API', async () => {

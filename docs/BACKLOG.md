@@ -35,6 +35,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
 | AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
+| AE-31 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | agent | | todo | Trang, `has_children` và kiểm đích đã có (UI-13); thiếu runtime ghi và kích trigger |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
@@ -141,8 +142,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-30 | Tạo và sửa thực thể (`POST`, `PATCH /v1/entities`) | api | | todo | Màn Semantic models chỉ tạo quan hệ và quyết định entity link |
 | UI-31 | Trường `domain` của chỉ số | api | | todo | Mọi dòng đang rỗng nên bộ lọc domain đã bỏ |
 | UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
-| UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật |
-| UI-34 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | ui | | todo | Trang, `has_children` và kiểm đích đã có; thiếu runtime ghi và kích trigger |
+| UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
 | UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
 
 ## 8. Đánh giá

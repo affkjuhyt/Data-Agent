@@ -18,6 +18,15 @@ const STATUS: Record<RunStatus, { label: string; tone: Tone; chip: AgentStatus }
   cancelled: { label: 'Đã huỷ', tone: 'neutral', chip: 'idle' },
 };
 
+/** A run being worked on (the backend's PAUSABLE), and one a person can still cancel (ACTIVE_RUN). */
+export const LIVE_RUN: ReadonlySet<string> = new Set([
+  'queued',
+  'planning',
+  'running',
+  'waiting_human',
+]);
+export const OPEN_RUN: ReadonlySet<string> = new Set([...LIVE_RUN, 'paused']);
+
 export function runStatus(run: AgentRun) {
   const s = STATUS[run.status];
   // A failure names its cause when the run gives one ("Lỗi kết nối").

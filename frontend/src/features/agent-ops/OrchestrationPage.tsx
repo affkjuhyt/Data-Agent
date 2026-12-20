@@ -25,6 +25,7 @@ import { controlRun, getRun, retryRun } from '../../lib/v1/api';
 import type { AgentRun } from '../../lib/v1/types';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { forbiddenOf, AccessDenied } from '../access/AccessDenied';
+import { LIVE_RUN, OPEN_RUN } from '../agents/runStatus';
 import { PlanEditDrawer } from '../agents/PlanEditDrawer';
 import { SpanDetail, TraceWaterfall, useSpanPick } from '../agents/RunTrace';
 import { describeRunEvent, eventsPollMs, taskStatus } from './format';
@@ -38,8 +39,6 @@ import { describeRunEvent, eventsPollMs, taskStatus } from './format';
  *
  * /agents/orchestration/{run_id} opens one beside the list.
  */
-const ACTIVE = new Set(['queued', 'planning', 'running', 'waiting_human']);
-const CANCELLABLE = new Set([...ACTIVE, 'paused']);
 
 interface Action {
   verb: 'pause' | 'resume' | 'cancel' | 'retry';
@@ -221,7 +220,7 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
                     Tiếp tục tất cả
                   </Button>
                 )}
-                {ACTIVE.has(o.status) && (
+                {LIVE_RUN.has(o.status) && (
                   <Button
                     kind="ghost"
                     loading={busy('pause', o.id)}
@@ -250,7 +249,7 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
                     cancelling={busy('cancel', t.run_id)}
                     retrying={busy('retry', t.run_id)}
                     onCancel={
-                      canRun && branch && CANCELLABLE.has(t.status)
+                      canRun && branch && OPEN_RUN.has(t.status)
                         ? () => setCancelling(t.run_id)
                         : undefined
                     }
@@ -266,7 +265,7 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
             {traced && <BranchTrace key={traced} id={traced} />}
             <Events
               leadId={o.id}
-              live={ACTIVE.has(o.status)}
+              live={LIVE_RUN.has(o.status)}
               steward={capabilities.has('steward')}
             />
           </div>

@@ -64,6 +64,26 @@ describe('useBulkAction', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
+  it('calls the rows one after another', async () => {
+    const order: string[] = [];
+    const act = vi.fn(async (file: string) => {
+      order.push(`start ${file}`);
+      await Promise.resolve();
+      order.push(`end ${file}`);
+    });
+    renderFiles({ act, clear: vi.fn() });
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá cả ba' }));
+    await screen.findByText(/Đã xoá 3 tệp/);
+    expect(order).toEqual([
+      'start a.csv',
+      'end a.csv',
+      'start b.csv',
+      'end b.csv',
+      'start c.csv',
+      'end c.csv',
+    ]);
+  });
+
   it('runs at once without a confirm, and says what to do next', async () => {
     const act = vi.fn(async () => {});
     renderFiles({ act, clear: vi.fn() });

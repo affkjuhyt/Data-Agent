@@ -528,6 +528,40 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(reason).toBe('Số liệu lệch');
   });
 
+  it('Phiên bản tab offers the rollback only on the deployment serving now', async () => {
+    const deployment = (id: string, version: number, status: string, created: string) => ({
+      id,
+      agent_id: 'agent-reconcile',
+      agent_name: 'Agent Đối soát',
+      config_version: version,
+      previous_version: version - 1,
+      traffic_pct: 100,
+      status,
+      rollback_reason: null,
+      started_at: created,
+      created_at: created,
+    });
+    server.use(
+      http.get('*/v1/agents/agent-reconcile/configs', () =>
+        HttpResponse.json({ items: [], next_page_token: '' }),
+      ),
+      http.get('*/v1/deployments', () =>
+        HttpResponse.json({
+          items: [
+            deployment('dep-old', 5, 'completed', '2026-12-01T02:00:00Z'),
+            deployment('dep-new', 6, 'completed', '2026-12-02T02:00:00Z'),
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }));
+    await screen.findByText('v6');
+    expect(screen.getByRole('button', { name: 'Quay lui về v5' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quay lui về v4' })).toBeNull();
+  });
+
   it('Đánh giá starts an eval run', async () => {
     let started: unknown;
     server.use(

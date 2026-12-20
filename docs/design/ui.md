@@ -219,8 +219,7 @@ Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối
   xử lý hoặc không còn" và bỏ tham số.
 - **Chuông** (`NotificationDrawer`) có ba thẻ: Thông báo, Chờ bạn (mọi yêu cầu đang chờ người xem; bấm một dòng mở
   trang đối tượng với `?request=`), Đã xử lý (tuần này). `?inbox=open` mở thẳng thẻ Chờ bạn.
-- Trang chủ giữ thẻ `NeedsYouCard`, bản tin tóm tắt (`BriefingCard`, cả desktop lẫn di động) và tiến độ làm quen
-  (`OnboardingProgress`, từ `GET /v1/me/onboarding`, chỉ hiện khi trạng thái còn `pending`). "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
+- Trang chủ giữ thẻ `NeedsYouCard` và bản tin tóm tắt (`BriefingCard`, cả desktop lẫn di động); thẻ tiến độ làm quen chờ UI-33 (các bước thật). "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
 
 ## 4. Mẫu màn
 
@@ -285,19 +284,19 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   ghép tên agent với lý do). Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy, ở trang lượt.
   `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
   mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
-  triển khai, bản đang phục vụ đứng đầu, rollback ở đó. Cả hai trang có `SubjectRequests` kind `agent`.
-- **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments` liệt kê mọi đợt triển khai; ba thẻ Đang triển
-  khai, Chờ duyệt, Rollback 30 ngày (đếm theo `finished_at`, tối đa 500 dòng mỗi trạng thái). Chọn một dòng
-  (`/evaluate/<deployment_id>`) mở tiêu chí, lưu lượng, rollback và thêm case; tab Dòng thời gian (`EvalTimeline`)
+  triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
+- **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments`; tab Hiện tại liệt kê các đợt `rolling` và `pending_approval`; ba thẻ Đang triển
+  khai, Chờ duyệt, Quay lui 30 ngày (đếm theo `finished_at`, tối đa 500 dòng mỗi trạng thái). Chọn một dòng
+  (`/agents/evaluate/<deployment_id>`) mở tiêu chí, lưu lượng, quay lui và thêm case; tab Dòng thời gian (`EvalTimeline`)
   chạy lại bộ, sửa case (`PATCH /v1/eval-items/{id}`, đổi đáp án phải có lý do). `EvalReport` là bảng lượt và câu
-  sai chung của timeline và `ContextEvalPage`.
+  sai chung của timeline và `ContextEvalPage`. Mở bằng id agent không có đợt nào đang chạy hay chờ duyệt (nút "Đánh giá" của
+  `AgentConfigPage`) thì rơi vào tab Dòng thời gian của agent đó; ở danh sách, timeline có chọn agent.
 - **Tools và Skills** (`ManagePage`): panel công cụ hiện checkpoint mặc định và agent đang dùng, đọc chi tiết từng
   agent khi panel mở (chưa có route tổng hợp). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang
   thử, bản thay thế; trang phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
 - **Agent → Agent** (`OrchestrationPage`): danh sách lượt có con (`GET /v1/runs?has_children`), cây nhiệm vụ,
   huỷ, chạy lại (ẩn khi đã có nhánh chạy lại sau), sửa kế hoạch lượt dẫn. Sự kiện của lượt dẫn đọc bằng polling
-  5 giây cho `steward`, dừng khi `done`. Agent gọi agent khai bằng trigger `agent_call` với `condition.agent_id`;
-  `PUT triggers` từ chối đích đã nghỉ hưu hoặc ngoài Data Space (422), `:retire` từ chối khi agent còn là đích.
+  5 giây cho `steward`, dừng khi `done`. Quy ước `agent_call` và nghỉ hưu: [agent](agent.md) §17.
 - **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
 - **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
   chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo".

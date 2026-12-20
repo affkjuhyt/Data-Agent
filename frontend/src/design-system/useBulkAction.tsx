@@ -12,25 +12,29 @@ interface Settled<T> {
   reason: string;
 }
 
-/** One call per row, each on its own: one refusal does not hide which rows went through. */
+/** One call per row, in order and each on its own: one refusal does not hide which rows went through. */
 async function settleEach<T>(
   rows: T[],
   call: (row: T) => Promise<unknown>,
   name: (row: T) => string,
 ): Promise<Settled<T>> {
-  const results = await Promise.allSettled(rows.map(call));
-  const reasons = results.flatMap((r, index) =>
-    r.status === 'rejected' ? [`${name(rows[index])}: ${(r.reason as Error).message}`] : [],
-  );
-  return {
-    done: rows.filter((_, index) => results[index].status === 'fulfilled'),
-    failed: rows.filter((_, index) => results[index].status === 'rejected'),
-    reason: [...new Set(reasons)].join('; '),
-  };
+  const done: T[] = [];
+  const failed: T[] = [];
+  const reasons = new Set<string>();
+  for (const row of rows) {
+    try {
+      await call(row);
+      done.push(row);
+    } catch (error) {
+      failed.push(row);
+      reasons.add(`${name(row)}: ${(error as Error).message}`);
+    }
+  }
+  return { done, failed, reason: [...reasons].join('; ') };
 }
 
 /**
- * An action on chosen rows (delete, archive, restore): one api call per row, a toast that says
+ * An action on chosen rows (delete, archive, restore): one api call per row in turn, a toast that says
  * which went through. With `confirm` it asks first, and the refused rows stay in the dialog with
  * the reason.
  */

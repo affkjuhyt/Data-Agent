@@ -108,6 +108,10 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D98 | 19/12/2026 | Backlog chỉ giữ việc mở; dòng xoá khi xong | Việc xong tra `git log` | hiệu lực |
 | D99 | 18/12/2026 | Không có trang việc chờ riêng: yêu cầu HITL ghi đối tượng của nó (`subject_kind`, `subject_id`, do bên mở yêu cầu tính) và hiện trên trang đối tượng cho mọi người đọc được Data Space, nút quyết định theo `can_decide`; danh sách đầy đủ ở chuông và Trang chủ | Việc cần quyết nằm cạnh thứ nó đổi; bên tạo yêu cầu biết rõ đối tượng, lọc và kiểm quyền ở server | hiệu lực |
 | D100 | 19/12/2026 | Lịch sử hội thoại (UI-16): không có thư mục (Phiên làm việc đã gom theo chủ đề); xoá là ẩn (`deleted_at`) và khôi phục được, biên nhận giữ nguyên; kênh `api` ẩn mặc định, trang tất cả hội thoại lọc để xem; `PATCH /v1/conversations/{id}` không bắt `If-Match` vì ETag của chi tiết băm cả trạng thái lượt hỏi, nên ghim hay đổi tên lúc đang chạy sẽ luôn lệch | Eval và client API ghi hàng trăm hội thoại không tiêu đề; biên nhận là bằng chứng nên không mất theo hội thoại; ETag lệch làm ghim hỏng khi lượt đang chạy | hiệu lực |
+| D101 | 20/12/2026 | Thao tác hàng loạt trên agent không có route riêng: client gọi `:lock`, `:unlock`, `:retire` từng agent, lần lượt, và ghép tên agent với lý do bị từ chối | Mỗi agent có chủ, quyền và lý do từ chối riêng; một route gộp phải trả kết quả từng dòng, đúng thứ client đã có | hiệu lực |
+| D102 | 20/12/2026 | Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy | Khoá đã dừng mọi lượt và trigger; hai trạng thái dừng cho agent làm người dùng lẫn lộn | hiệu lực |
+| D103 | 20/12/2026 | Đích của trigger `agent_call` là `condition.agent_id`, không thêm cột | Điều kiện đã là chỗ trigger khai tham số; `PUT triggers` và `:retire` kiểm đích ở đó | hiệu lực |
+| D104 | 20/12/2026 | `PATCH /v1/agents/{id}` bắt buộc `If-Match` (thiếu thì 428, lệch thì 412) | ETag băm cả agent kèm lượt chạy, nên ghi mù có thể đè thay đổi của người khác | hiệu lực |
 
 ## 2. Họ ID cũ
 

@@ -18,14 +18,47 @@ type Item = components['schemas']['EvalItemView'];
 /*
  * "Dòng thời gian": the runs of an agent's eval set and the cases its latest run missed (the
  * report the context layer's evaluation shares), "Chạy lại" for the set and a case's text edited
- * in place. Running and editing need `steward`, as the routes do; without it the page only reads.
+ * in place. Several agents (the list view) are picked from a select. Running and editing need
+ * `steward`, as the routes do; without it the page only reads.
  */
-export function EvalTimeline({ agentId, canEdit }: { agentId: string; canEdit: boolean }) {
-  const sets = useV1(['listEvalSets', 'agent', agentId], () => listAgentEvalSets(agentId));
+export function EvalTimeline({
+  agents,
+  canEdit,
+}: {
+  agents: [id: string, name: string][];
+  canEdit: boolean;
+}) {
+  const [chosenAgent, setChosenAgent] = useState<string>();
+  const agentId = chosenAgent ?? agents[0]?.[0];
+  const sets = useV1(
+    ['listEvalSets', 'agent', agentId],
+    agentId ? () => listAgentEvalSets(agentId) : null,
+  );
   const [chosen, setChosen] = useState<string>();
   const setId = chosen ?? sets.data?.items[0]?.id;
+  if (!agentId)
+    return (
+      <div className="px-da-3xl pt-da-xl">
+        <EmptyState
+          icon="layers"
+          title="Chưa có agent nào để xem"
+          description="Các lượt đánh giá hiện ở đây khi có agent đang được thử hoặc chờ duyệt."
+        />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-da-lg px-da-3xl py-da-xl">
+      {agents.length > 1 && (
+        <Select<string>
+          label="Agent"
+          options={agents.map(([value, label]) => ({ value, label }))}
+          value={agentId}
+          onChange={(next) => {
+            setChosenAgent(next);
+            setChosen(undefined);
+          }}
+        />
+      )}
       <AsyncRegion
         state={sets}
         what="bộ đánh giá của agent"

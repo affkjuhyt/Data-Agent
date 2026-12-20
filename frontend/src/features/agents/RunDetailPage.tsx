@@ -20,7 +20,7 @@ import { PlanEditDrawer } from './PlanEditDrawer';
 import { SpanDetail, TraceWaterfall, useSpanPick } from './RunTrace';
 import { createQualityRule } from '../../lib/v1/dataProducts';
 import { resultParts, ruleSuggestions, type RuleSuggestion } from './runResults';
-import { PLAN_STEP, runStatus } from './runStatus';
+import { LIVE_RUN, OPEN_RUN, PLAN_STEP, runStatus } from './runStatus';
 import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
@@ -37,7 +37,6 @@ import { SubjectRequests } from '../inbox/SubjectRequests';
  * read whichever way the run is viewed.
  */
 type View = 'simple' | 'technical';
-const LIVE: AgentRun['status'][] = ['queued', 'planning', 'running', 'waiting_human'];
 const POLL_MS = 5000;
 
 const hhmm = (iso: string) =>
@@ -50,7 +49,7 @@ export default function RunDetailPage() {
   const run = useV1(
     ['getRun', 'technical', routeId],
     routeId ? () => getRun(routeId, 'technical') : null,
-    { refetchInterval: (data) => (data && LIVE.includes(data.status) ? POLL_MS : false) },
+    { refetchInterval: (data) => (data && LIVE_RUN.has(data.status) ? POLL_MS : false) },
   );
 
   return (
@@ -79,7 +78,7 @@ function RunBody({ run, view, onView }: { run: AgentRun; view: View; onView: (v:
   const steps = run.steps ?? [];
   const { seq: spanSeq, step: span, pick } = useSpanPick(steps);
   const status = runStatus(run);
-  const open = LIVE.includes(run.status) || run.status === 'paused';
+  const open = OPEN_RUN.has(run.status);
   const minutes = run.started_at
     ? Math.max(
         1,
