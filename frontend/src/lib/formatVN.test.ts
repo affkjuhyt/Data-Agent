@@ -195,6 +195,22 @@ describe('formatCell', () => {
     expect(formatCell({ a: 1 })).toBe('{"a":1}');
   });
 
+  it('keeps a year or a key as written, a figure grouped', () => {
+    expect(formatCell(2013, 'year')).toBe('2013');
+    expect(formatCell('2013', 'CalendarYear')).toBe('2013');
+    expect(formatCell(2013, 'nam')).toBe('2013');
+    expect(formatCell(2013, 'fiscal_year')).toBe('2013');
+    expect(formatCell(11000, 'CustomerKey')).toBe('11000');
+    expect(formatCell(12345, 'order_id')).toBe('12345');
+    expect(formatCell(2013, 'revenue')).toBe('2.013');
+    expect(formatCell(2013)).toBe('2.013');
+    expect(formatCell(2013.5, 'year')).toBe('2.013,5');
+    expect(formatCell(2013, 'name')).toBe('2.013');
+    expect(formatCell(2013, 'paid')).toBe('2.013');
+    expect(formatCell(2013, 'Vietnam')).toBe('2.013');
+    expect(formatCell(11000, 'ProductID')).toBe('11000');
+  });
+
   it('does not treat order codes as numbers', () => {
     expect(formatCell('SO-001')).toBe('SO-001');
     expect(toNumber('12abc')).toBeNull();

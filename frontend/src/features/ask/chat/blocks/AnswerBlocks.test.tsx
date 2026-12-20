@@ -84,7 +84,8 @@ describe('AnswerBlocks', () => {
     render(<AnswerBlocks message={message()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Bảng' }));
     expect(screen.getByRole('tab', { name: 'Bảng' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('2013')).toBeInTheDocument();
+    // A year column keeps its year as written.
+    expect(screen.getByRole('cell', { name: '2013' })).toBeInTheDocument();
   });
 
   it('shows the filters the answer applied, read-only', () => {

@@ -286,14 +286,26 @@ export function formatRelative(value: DateInput, now: Date = new Date()): string
 const ISO_DATE_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
+/** A column that names a year or an identifier: its whole numbers are labels, not figures. */
+const LABEL_WORD_RE = /(?:^|_)(?:year|nam|năm|id|key|code)(?:_|$)/i;
+const LABEL_CAMEL_RE = /[a-z](?:Year|Id|ID|Key|Code)$/;
+const isLabelColumn = (column: string) => LABEL_WORD_RE.test(column) || LABEL_CAMEL_RE.test(column);
+
 /**
  * Format one table cell of unknown type the way a Vietnamese reader expects.
  * Numeric strings (Postgres NUMERIC arrives as "1284560000.00") are treated as
  * numbers; ISO dates become dd/MM/yyyy (with HH:mm when a time is present).
+ * Given its column, a whole number in a year or key column is kept as written (2013, not 2.013).
  */
-export function formatCell(value: unknown): string {
+export function formatCell(value: unknown, column?: string): string {
   if (value === null || value === undefined) return DASH;
   if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  if (column && isLabelColumn(column)) {
+    const whole = typeof value === 'string' ? value.trim() : value;
+    if ((typeof whole === 'number' && Number.isInteger(whole)) || typeof whole === 'bigint')
+      return String(whole);
+    if (typeof whole === 'string' && /^[-+]?\d+$/.test(whole)) return whole;
+  }
   if (typeof value === 'number' || typeof value === 'bigint') return formatNumber(value);
   if (value instanceof Date) return formatDateTime(value);
   if (typeof value === 'string') {

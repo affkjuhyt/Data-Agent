@@ -200,7 +200,7 @@ function QueryBody({ query, onExport, onOpenExplore }: { query: TurnQuery } & Ca
                   <tr key={i} className="border-t border-border">
                     {r.map((v, j) => (
                       <td key={j} className="whitespace-nowrap px-da-sm py-[3px]">
-                        {formatCell(v)}
+                        {formatCell(v, rows.columns[j])}
                       </td>
                     ))}
                   </tr>
