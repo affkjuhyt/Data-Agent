@@ -12,6 +12,8 @@ DF-18 (AUD-09): a PATCH of a context asset (REQUIRED below: what answers are bui
 they are shown) or of an agent must send If-Match; without it the write is refused with 428
 precondition_required, so two editors of one metric, data product or agent budget cannot
 overwrite each other blind. The frontend sends the ETag of its last GET of the resource (lib/v1/client.ts).
+The 428 needs the resource's GET to carry a top-level `updated_at`: one without it (a built-in
+agent template) was never written, so nothing is refused.
 
 The comparison is not a lock: two writers that both read the same ETag can still both pass the
 check within milliseconds of each other. Tables where that matters keep their own OCC (D5.3,
