@@ -202,7 +202,7 @@ vllm-main:  ## serve deploy/docker/vllm/<VLLM_MAIN>.args as agent-main on VLLM_P
 	      for dev in nvidia0 nvidiactl nvidia-uvm nvidia-uvm-tools nvidia-modeset; do gpu+=(--device "/dev/$$dev"); done; \
 	    else gpu=(--gpus all); fi; \
 	    echo "creating $$name ($$model)"; \
-	    docker run -d --name "$$name" --network host --restart unless-stopped "$${gpu[@]}" "$${envs[@]}" \
+	    docker run -d --name "$$name" --network host --restart unless-stopped --entrypoint vllm "$${gpu[@]}" "$${envs[@]}" \
 	      -v "$(VLLM_HF_CACHE):/root/.cache/huggingface" "$$image" serve "$${flags[@]}" --port $(VLLM_PORT) >/dev/null; \
 	  fi; \
 	  echo "waiting for agent-main on :$(VLLM_PORT) (first start downloads the model)"; \
