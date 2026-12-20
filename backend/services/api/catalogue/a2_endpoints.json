@@ -5015,6 +5015,67 @@
    ]
   },
   {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/agent-templates",
+   "summary": "Mẫu agent: ba mẫu dựng sẵn và mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Một mẫu: cấu hình và các kỹ năng Data Space này thấy được (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/agents/{id}:save-as-template",
+   "summary": "Lưu cấu hình đang chạy của agent thành mẫu của tổ chức, không kèm phạm vi dữ liệu (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "PATCH",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Đổi tên, mô tả mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "DELETE",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Xoá mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent",
+    "admin"
+   ]
+  },
+  {
    "group": "Thu thập",
    "method": "GET",
    "path": "/v1/crawl-sources",

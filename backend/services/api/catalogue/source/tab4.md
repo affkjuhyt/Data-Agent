@@ -569,7 +569,7 @@ Dịch vụ: Gateway, MCP server (integration). 9 endpoint.
 
 ### Agent
 
-Dịch vụ: Agent runtime (agent). 31 endpoint.
+Dịch vụ: Agent runtime (agent). 36 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -604,6 +604,11 @@ Dịch vụ: Agent runtime (agent). 31 endpoint.
 | POST | /v1/agents/{id}:unlock | Mở khoá agent (thêm 12/10/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/agents/{id}:retire | Cho agent nghỉ hưu: không trigger nào kích hoạt nữa, dữ liệu, lượt chạy và tài khoản giữ nguyên (thêm 19/12/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/runs/{id}:retry | Chạy lại lượt lỗi thành lượt mới cùng đầu vào và phiên bản cấu hình (thêm 12/10/2026) | 13-06 | run\_agent |
+| GET | /v1/agent-templates | Mẫu agent: ba mẫu dựng sẵn và mẫu của tổ chức (thêm 20/12/2026) | 13-01 | ask |
+| GET | /v1/agent-templates/{id} | Một mẫu: cấu hình và các kỹ năng Data Space này thấy được (thêm 20/12/2026) | 13-01 | ask |
+| POST | /v1/agents/{id}:save-as-template | Lưu cấu hình đang chạy của agent thành mẫu của tổ chức, không kèm phạm vi dữ liệu (thêm 20/12/2026) | 13-01 | create\_agent |
+| PATCH | /v1/agent-templates/{id} | Đổi tên, mô tả mẫu của tổ chức (thêm 20/12/2026) | 13-01 | create\_agent |
+| DELETE | /v1/agent-templates/{id} | Xoá mẫu của tổ chức (thêm 20/12/2026) | 13-01 | create\_agent, admin |
 
 ### Thu thập
 
@@ -1174,6 +1179,11 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/agents/{id}:unlock | — | Agent (status như trước khi khoá; trigger không tự bật lại) | 409 invalid\_state (chưa khoá) |
 | POST /v1/agents/{id}:retire | reason | Agent (status = retired; trigger tắt, lượt chạy và tài khoản giữ nguyên; ghi audit agent.retired) | 409 invalid\_state (đã nghỉ hưu; còn lượt chưa kết thúc; còn triển khai pending\_approval hoặc rolling; là đích trigger agent\_call của agent khác, kèm tên các agent đó) |
 | POST /v1/runs/{id}:retry | — | 202, Location tới run mới (retry\_of = lượt cũ, BR-75) | 409 invalid\_state (lượt chưa failed) |
+| GET /v1/agent-templates | ?q, ?source | Danh sách mẫu: ba mẫu dựng sẵn ở trang đầu, rồi mẫu của tổ chức theo created\_at giảm dần; counts theo nguồn, không tính ?source | — |
+| GET /v1/agent-templates/{id} | — | Mẫu, kèm cấu hình và từng kỹ năng có thấy được trong Data Space này hay không | 404 not\_found (không có mẫu, hoặc của tổ chức khác) |
+| POST /v1/agents/{id}:save-as-template | name, description, config\_version | 201, mẫu của tổ chức: ảnh chụp cấu hình đang chạy (hoặc config\_version), không có data\_scope; ghi audit agent\_template.saved | 403 forbidden (không phải chủ sở hữu agent hay steward); 404 not\_found; 409 invalid\_state (agent nghỉ hưu hoặc chưa có cấu hình) |
+| PATCH /v1/agent-templates/{id} | name, description | Mẫu. If-Match (ETag của GET) bắt buộc; chỉ người tạo sửa | 409 invalid\_state (mẫu dựng sẵn); 403 forbidden (không phải người tạo); 404 not\_found; 412 precondition\_failed; 428 precondition\_required |
+| DELETE /v1/agent-templates/{id} | — | 204. Xoá mềm; người tạo hoặc admin | 409 invalid\_state (mẫu dựng sẵn); 403 forbidden (không phải người tạo hay admin); 404 not\_found |
 
 ### A3 · Thu thập
 

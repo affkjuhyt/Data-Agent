@@ -6966,6 +6966,123 @@
    ],
    "request_text": "—"
   },
+  "GET /v1/agent-templates": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [
+    "q",
+    "source"
+   ],
+   "returns": "Danh sách mẫu: ba mẫu dựng sẵn ở trang đầu, rồi mẫu của tổ chức theo created_at giảm dần; counts theo nguồn, không tính ?source",
+   "errors": [],
+   "request_text": "?q, ?source"
+  },
+  "GET /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Mẫu, kèm cấu hình và từng kỹ năng có thấy được trong Data Space này hay không",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/agents/{id}:save-as-template": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "name": false,
+    "description": false,
+    "config_version": false
+   },
+   "query": [],
+   "returns": "201, mẫu của tổ chức: ảnh chụp cấu hình đang chạy (hoặc config_version), không có data_scope; ghi audit agent_template.saved",
+   "errors": [
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "name, description, config_version"
+  },
+  "PATCH /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "name": false,
+    "description": false
+   },
+   "query": [],
+   "returns": "Mẫu. If-Match (ETag của GET) bắt buộc; chỉ người tạo sửa",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     428,
+     "precondition_required"
+    ]
+   ],
+   "request_text": "name, description"
+  },
+  "DELETE /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Xoá mềm; người tạo hoặc admin",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
   "GET /v1/crawl-sources": {
    "group": "Thu thập",
    "groups": [
