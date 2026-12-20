@@ -9,6 +9,7 @@ import type {
   ResolveHitl,
 } from '../lib/v1/types';
 import type { PlanEdit } from '../lib/v1/runPlan';
+import { isAskable } from '../lib/sampleQuestion';
 import {
   agentsFixture,
   dataSpacesFixture,
@@ -222,7 +223,13 @@ export function createHandlers() {
       return HttpResponse.json(resolved);
     }),
 
-    http.get('*/v1/agents', () => page(agents)),
+    http.get('*/v1/agents', ({ request }) =>
+      page(
+        new URL(request.url).searchParams.get('askable') === 'true'
+          ? agents.filter(isAskable)
+          : agents,
+      ),
+    ),
     // :lock / :unlock (lib/v1/agentControl.ts): a locked agent runs nothing and its open HITL
     // requests go to the owner.
     http.post('*/v1/agents/:action', ({ params }) => {

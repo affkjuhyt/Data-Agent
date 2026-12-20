@@ -5,6 +5,7 @@ import { Icon } from '../../../design-system/Icon';
 import { Tooltip } from '../../../design-system/Tooltip';
 import type { ExploreModel } from '../../../lib/v1/explore';
 import { CHAT_COMMANDS } from '../chatCommands';
+import { AgentPicker } from './AgentPicker';
 import { ComposerMenu } from './ComposerMenu';
 import {
   composerChips,
@@ -30,6 +31,8 @@ export function ChatComposer({
   onSend,
   onStop,
   model,
+  agents = [],
+  onAgentChange,
   autoFocus,
 }: {
   state: ComposerState;
@@ -38,6 +41,9 @@ export function ChatComposer({
   onSend: (text: string) => void;
   onStop: () => void;
   model: ExploreModel | null | undefined;
+  /** The agents that can be asked of; the picker shows when there are any. */
+  agents?: { id: string; name: string }[];
+  onAgentChange?: (id: string | null) => void;
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState('');
@@ -146,6 +152,9 @@ export function ChatComposer({
           // Later than the menu's own focus restore, so the caret ends in the field.
           onClose={() => setTimeout(focus, 0)}
         />
+        {agents.length > 0 && onAgentChange && (
+          <AgentPicker agents={agents} value={state.agentId} onChange={onAgentChange} />
+        )}
         <AutocompleteTextArea
           textAreaRef={ref}
           value={text}

@@ -16,12 +16,14 @@ import { Button } from '../../design-system/Button';
 import { Drawer } from '../../design-system/Drawer';
 import { Notice } from '../../design-system/Notice';
 import { useToast } from '../../design-system/Toast';
+import { getAgent } from '../../lib/v1/agentBuilder';
+import { listAgents } from '../../lib/v1/api';
 import { getExploreModel } from '../../lib/v1/explore';
 import { inUse, listBusinessNotes } from '../../lib/v1/businessNotes';
 import { saveAnswerAsBoard, saveAnswerToSession } from '../../lib/v1/questions';
 import { listCollections, listDocuments } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
-import { documentStarterQuestions, starterQuestions } from '../../lib/sampleQuestion';
+import { agentSuggestions } from '../../lib/sampleQuestion';
 import { ReceiptDrawer } from '../answer-receipt/AnswerReceiptPage';
 import { requestPage } from '../documents/focusPage';
 import { handOffToExplore, type ExploreHandoff } from '../explore/handoff';
@@ -44,7 +46,7 @@ import { useTurnPanel } from './hooks/useTurnPanel';
 import type { AskMessage, Citation } from './types';
 
 export default function AskDataPage() {
-  const { user, navigate, routeId } = useAppState();
+  const { user, navigate, routeId, searchStr } = useAppState();
   const toast = useToast();
   // Starters from the Data Space's own certified metrics, plus one named document of each of the
   // first two collections (E5: a starter names what it asks about).
@@ -60,13 +62,22 @@ export default function AskDataPage() {
           )
       : null,
   );
-  const starters = useMemo(() => {
-    const metric = starterQuestions(model.data, 3);
-    const docs = documentStarterQuestions(
-      Array.isArray(firstDocuments.data) ? firstDocuments.data : [],
-    );
-    return [...metric, ...docs];
-  }, [model.data, firstDocuments.data]);
+  // ?agent= puts the question to one agent (the link of "Hỏi agent này"); empty is the system's pick.
+  const urlAgentId = new URLSearchParams(searchStr).get('agent') || null;
+  const askable = useV1(['listAgents', 'askable'], () => listAgents({ askable: true }));
+  const agentDetail = useV1(
+    ['getAgent', urlAgentId],
+    urlAgentId ? () => getAgent(urlAgentId) : null,
+  );
+  const suggestions = useMemo(
+    () =>
+      agentSuggestions({
+        agent: urlAgentId ? agentDetail.data : null,
+        model: model.data,
+        documentTitles: Array.isArray(firstDocuments.data) ? firstDocuments.data : [],
+      }),
+    [urlAgentId, agentDetail.data, model.data, firstDocuments.data],
+  );
 
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const [sessionFor, setSessionFor] = useState<AskMessage | null>(null);
@@ -77,7 +88,6 @@ export default function AskDataPage() {
   const noteList = Array.isArray(notes.data) ? notes.data : [];
   const notesInUse = inUse(noteList).length;
 
-  // The agent that answers is chosen by the system: POST /v1/questions has no agent field (A3).
   const {
     messages,
     sending,
@@ -94,9 +104,26 @@ export default function AskDataPage() {
     addNotice,
     hydrate,
     resetConversation,
-  } = useQuestionStream();
+  } = useQuestionStream({
+    onAgentRefused: () => {
+      toast({
+        tone: 'info',
+        message: 'Agent này không còn hỏi được; đã chuyển về Hệ thống chọn.',
+      });
+      pickAgent(null);
+    },
+  });
   // The question box's options; every way of asking reads them, so a chip is what is sent.
-  const [options, dispatch] = useReducer(composerReducer, EMPTY_COMPOSER);
+  const [options, dispatch] = useReducer(composerReducer, {
+    ...EMPTY_COMPOSER,
+    agentId: urlAgentId,
+  });
+  // The address holds the agent (a link, a reload); the options follow it.
+  useEffect(() => dispatch({ type: 'agent', agentId: urlAgentId }), [urlAgentId]);
+  function pickAgent(id: string | null) {
+    dispatch({ type: 'agent', agentId: id });
+    navigate('analyst', 'ASK', routeId, { replace: true, query: { agent: id ?? '' } });
+  }
   const [panelOpen, setPanelOpen] = useState(false);
   const lastTurn = messages.filter((m) => m.role === 'assistant').at(-1);
   const turnPanel = useTurnPanel(lastTurn?.id);
@@ -205,6 +232,8 @@ export default function AskDataPage() {
       onSend={ask}
       onStop={stop}
       model={model.data}
+      agents={askable.data?.items}
+      onAgentChange={pickAgent}
       autoFocus
     />
   );
@@ -280,7 +309,8 @@ export default function AskDataPage() {
           ) : messages.length === 0 && !hydrating ? (
             <EmptyChat
               name={user.name}
-              starters={starters}
+              starters={suggestions.questions}
+              startersLabel={suggestions.label}
               composer={composer}
               onAsk={ask}
               onOpen={openConversation}
@@ -302,6 +332,8 @@ export default function AskDataPage() {
                   void answerClarification(id, reply, askOptions(options, reply.text)),
                 onExportCsv: exportCsv,
                 onOpenExplore: openExplore,
+                // Another app: a page load.
+                onOpenAgent: (id) => navigate('agents', 'AGENT', id),
               }}
               onShowPanel={turnPanel.show}
             />

@@ -49,6 +49,8 @@ export function TurnFooter({
   onSaveKnowledge,
   onSaveSession,
   onExport,
+  answeredBy,
+  onOpenAgent,
 }: {
   timestamp: string;
   text: string;
@@ -62,6 +64,8 @@ export function TurnFooter({
   onSaveKnowledge?: () => void;
   onSaveSession?: () => void;
   onExport?: () => void;
+  answeredBy?: { id: string; name: string; configVersion: number };
+  onOpenAgent?: (id: string) => void;
 }) {
   const more = [
     ...(onExport ? [{ label: 'Xuất…', icon: 'download' as const, onSelect: onExport }] : []),
@@ -74,7 +78,18 @@ export function TurnFooter({
   ];
   return (
     <div className="flex items-center gap-da-xs">
-      <span className="mr-auto text-muted-foreground da-caption">{when(timestamp)}</span>
+      <span className="text-muted-foreground da-caption">{when(timestamp)}</span>
+      {answeredBy && onOpenAgent && (
+        <Button
+          kind="ghost"
+          size="sm"
+          onClick={() => onOpenAgent(answeredBy.id)}
+          className="h-6 px-da-xs text-muted-foreground da-caption"
+        >
+          Trả lời bởi {answeredBy.name} · v{answeredBy.configVersion}
+        </Button>
+      )}
+      <span className="mr-auto" />
       <Action icon="refresh" label="Hỏi lại" onClick={onRetry} />
       {/* A vote read from the server starts it again (a reload, another tab). */}
       <TurnFeedback

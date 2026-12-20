@@ -123,6 +123,7 @@ async function messagesFromConversation(
         let proposal: AskMessage['proposal'];
         let operatorWhy: string | undefined;
         let newQuestion: boolean | undefined;
+        let answeredBy: AskMessage['answeredBy'];
         try {
           const q = await getQuestion(turn.question_id);
           const plan = readPlan(q.plan);
@@ -131,6 +132,7 @@ async function messagesFromConversation(
           proposal = plan.proposal ?? undefined;
           operatorWhy = plan.operator?.why;
           newQuestion = q.seq > 1 && !!reading?.length && !reading.some((c) => c.inherited);
+          answeredBy = answeredByOf(q).answeredBy;
         } catch {
           /* plan optional on reopen */
         }
@@ -154,6 +156,7 @@ async function messagesFromConversation(
           ...(proposal && { proposal }),
           ...(operatorWhy && { operatorWhy }),
           ...(newQuestion !== undefined && { newQuestion }),
+          ...(answeredBy && { answeredBy }),
         });
       } catch {
         out.push({
@@ -198,7 +201,23 @@ async function messagesFromConversation(
   return { messages: out, running };
 }
 
-export function useQuestionStream() {
+/** The agent version a question names as its answerer, as the badge under the answer says it. */
+const answeredByOf = (q: {
+  agent?: { id: string; name: string | null; config_version: number } | null;
+}) =>
+  q.agent
+    ? {
+        answeredBy: {
+          id: q.agent.id,
+          name: q.agent.name ?? '',
+          configVersion: q.agent.config_version,
+        },
+      }
+    : {};
+
+export function useQuestionStream({ onAgentRefused }: { onAgentRefused?: () => void } = {}) {
+  const refusedRef = useRef(onAgentRefused);
+  refusedRef.current = onAgentRefused;
   const [messages, setMessages] = useState<AskMessage[]>([]);
   const [queued, setQueued] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -351,6 +370,7 @@ export function useQuestionStream() {
                   ...(proposal && { proposal }),
                   ...(operator?.why && { operatorWhy: operator.why }),
                   newQuestion: q.seq > 1 && reading.length > 0 && !inherited,
+                  ...answeredByOf(q),
                 }));
               })
               .catch(() => undefined);
@@ -464,8 +484,11 @@ export function useQuestionStream() {
         patch(assistantId, (m) => ({ ...m, questionId: accepted.question_id }));
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
-        if (generation === generationRef.current)
+        if (generation === generationRef.current) {
+          if (asked?.agent_id && err instanceof V1Error && err.status === 409)
+            refusedRef.current?.();
           failTurn(assistantId, err, controller.signal.aborted);
+        }
       } finally {
         invalidateV1(HISTORY);
         // A stale turn ends after the next one started: the refs are that one's now.

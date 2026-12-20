@@ -289,8 +289,11 @@ function named(run: AgentRun, agents: AgentDef[]): AgentRun {
   return { ...run, agent_name: name, title: run.title || `Lượt chạy của ${name}` };
 }
 
-export const listAgents = async (): Promise<Page<AgentDef>> => {
-  const page = await okAs<Page<AgentWire>>(api.GET('/v1/agents', { params: { query: ALL } }));
+/** `askable`: only the agents a person can put a question to (running, with a config version). */
+export const listAgents = async (query?: { askable?: boolean }): Promise<Page<AgentDef>> => {
+  const page = await okAs<Page<AgentWire>>(
+    api.GET('/v1/agents', { params: { query: { ...ALL, ...query } } }),
+  );
   return { ...page, items: page.items.map(readAgent) };
 };
 
