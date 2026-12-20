@@ -175,7 +175,7 @@ async def test_masked_reader_sees_no_number_in_reporter_text(world: World, seed:
             text="Doanh thu 12345 tỷ.",
             figures="[]",
         )
-        await _vote(
+        feedback = await _vote(
             api,
             world,
             answer,
@@ -185,8 +185,14 @@ async def test_masked_reader_sees_no_number_in_reporter_text(world: World, seed:
             expected_value="12345",
             comment="Phải là 12345 mới đúng",
         )
+        rejected = await api.patch(
+            f"/v1/feedback/{feedback}",
+            headers=as_(world, "reviewer"),
+            json={"status": "rejected", "reason": "Số 12345 đã đúng"},
+        )
+        assert rejected.status_code == 200, rejected.text
         [row] = (await _list(api, world))["items"]
-    for field in ("question", "answer_summary", "expected_value", "comment"):
+    for field in ("question", "answer_summary", "expected_value", "comment", "reason"):
         assert "12345" not in row[field], field
     assert row["comment"].startswith("Phải là")
 

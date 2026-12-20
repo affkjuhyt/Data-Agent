@@ -102,8 +102,8 @@ async def list_feedback(
     items = []
     for item, (_, question, answer_text, deleted, name) in zip(feedback, rows, strict=False):
         view = FeedbackView.model_validate(item).model_dump()
-        # The reporter may have typed the hidden figure in their own words too.
-        for field in ("expected_value", "comment"):
+        # The reporter or a reviewer may have typed the hidden figure in their own words too.
+        for field in ("expected_value", "comment", "reason"):
             view[field] = _shown(view[field], hide_numbers)
         summary = _shown(answer_text, hide_numbers)
         items.append(
