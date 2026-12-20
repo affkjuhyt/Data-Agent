@@ -325,7 +325,7 @@ kiện `clarification`, câu trả lời có `kind = clarification`. Chi tiết 
   `wrong` không bao giờ bị thay.
 - Người gọi còn một `wrong` chưa quyết (`open`/`in_review`) trên câu trả lời thì `wrong` mới bị từ chối (409
   `invalid_state`); `my_report_pending` của `AnswerView` cho màn biết trước. Partial unique
-  index `feedback_answer_id_user_id_idx` `(answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open'`.
+  index `feedback_answer_id_user_id_key` `(answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open'`.
 - Dòng mở một yêu cầu duyệt là dòng người duyệt quyết, nên ghi `in_review` ngay trong giao dịch tạo nó: một báo sai
   (`wrong`, trigger `reported_wrong`), hoặc lượt `down` làm số người 👎 chạm đúng `DOWN_VOTES_FOR_REVIEW` (3) trong
   `DOWN_VOTE_WINDOW` (7 ngày; trigger `down_votes`). Không client nào PATCH một dòng sang `in_review`.

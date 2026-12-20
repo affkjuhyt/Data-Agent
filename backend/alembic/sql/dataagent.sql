@@ -2833,7 +2833,7 @@ CREATE INDEX conversation_user_id_data_space_id_last_question_at_i_idx ON qa.con
 CREATE INDEX answer_question_id_idx ON qa.answer (question_id);
 CREATE INDEX answer_data_product_id_created_at_idx ON qa.answer (data_product_id, created_at) WHERE data_product_id IS NOT NULL;
 CREATE INDEX feedback_status_idx ON qa.feedback (status) WHERE status IN ('open','in_review');
-CREATE UNIQUE INDEX feedback_answer_id_user_id_idx ON qa.feedback (answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open';
+CREATE UNIQUE INDEX feedback_answer_id_user_id_key ON qa.feedback (answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open';
 CREATE UNIQUE INDEX memory_fact_data_space_id_user_id_content_hash_key ON qa.memory_fact (data_space_id, user_id, content_hash);
 CREATE INDEX memory_fact_user_id_data_space_id_last_seen_at_idx ON qa.memory_fact (user_id, data_space_id, last_seen_at DESC) WHERE status = 'active';
 CREATE INDEX answer_receipt_data_product_id_answered_at_idx ON qa.answer_receipt (data_product_id, answered_at DESC);
