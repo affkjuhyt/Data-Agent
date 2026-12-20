@@ -316,6 +316,10 @@
    "returns": "Feedback",
    "errors": [
     [
+     409,
+     "invalid_state"
+    ],
+    [
      422,
      "validation_failed"
     ]
@@ -329,15 +333,16 @@
    ],
    "body": {},
    "query": [
+    "id",
     "rating",
     "status",
     "error_kind",
     "from",
     "to"
    ],
-   "returns": "200, FeedbackPage: items (Feedback kèm question, answer_summary che số theo quyền người đọc, conversation_deleted, reporter_name), mới nhất trước; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded",
+   "returns": "200, FeedbackPage: items (Feedback kèm question, answer_summary che số theo quyền người đọc, conversation_deleted, reporter_name, numbers_hidden, has_receipt), mới nhất trước; ?id chỉ dòng đó, cùng phạm vi; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded",
    "errors": [],
-   "request_text": "?rating, ?status, ?error_kind, ?from, ?to"
+   "request_text": "?id, ?rating, ?status, ?error_kind, ?from, ?to"
   },
   "PATCH /v1/feedback/{id}": {
    "group": "Hỏi đáp",

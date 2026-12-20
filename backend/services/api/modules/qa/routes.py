@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import Select, func, or_, select, text, update
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, qa
@@ -88,11 +88,9 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 
 # UC-01-03: a plan is edited once the question was understood and nothing runs on it.
 PLAN_EDITABLE = frozenset({"clarifying", "answered", "refused", "failed"})
-# UC-01-05: a feedback that opened a review is in review from the start; a decision is final.
-FEEDBACK_NEXT: dict[str, frozenset[str]] = {
-    "open": frozenset({"confirmed", "rejected"}),
-    "in_review": frozenset({"confirmed", "rejected"}),
-}
+# UC-01-05: an open down or report is decided here; one in review opened an inbox request, which
+# decides it (worker_agent/feedback_reviews.py); a decision is final.
+FEEDBACK_DECISIONS = frozenset({"confirmed", "rejected"})
 FEEDBACK_EVENTS = {
     "confirmed": "feedback.confirmed",
     "rejected": "feedback.rejected",
@@ -618,6 +616,16 @@ async def edit_question_plan(
 # ─── answers and lineage ───
 
 
+def _reports_pending(answer_id: uuid.UUID, user_id: uuid.UUID) -> Select[tuple[int]]:
+    """How many of this person's reports on the answer no one has decided yet."""
+    return select(func.count()).where(
+        qa.Feedback.answer_id == answer_id,
+        qa.Feedback.user_id == user_id,
+        qa.Feedback.rating == "wrong",
+        qa.Feedback.status.in_(("open", "in_review")),
+    )
+
+
 async def _answer(
     session: Any,
     answer_id: uuid.UUID,
@@ -657,8 +665,13 @@ async def get_answer(
             .limit(1)
         )
         my_feedback = MyFeedback.model_validate(mine) if mine is not None else None
+        report_pending = await session.scalar(_reports_pending(answer.id, principal.user_id))
     return answer_view(answer, with_blocks=True).model_copy(
-        update={"under_review": reviewed, "my_feedback": my_feedback}
+        update={
+            "under_review": reviewed,
+            "my_feedback": my_feedback,
+            "my_report_pending": bool(report_pending),
+        }
     )
 
 
@@ -842,6 +855,14 @@ async def create_feedback(
         )
         already: int | None = 0
         reviewing: int | None = 0
+        if body.rating == "wrong" and await session.scalar(
+            _reports_pending(answer.id, principal.user_id)
+        ):
+            raise Problem(
+                409,
+                "invalid_state",
+                "You already reported this answer; the report waits for its reviewer.",
+            )
         if body.rating == "down":
             # Read before this vote replaces the voter's own: a repeat down is no new voter, and
             # while the vote that reached the threshold is in review no second review opens.
@@ -853,19 +874,18 @@ async def create_feedback(
                     qa.Feedback.status == "in_review",
                 )
             )
-        if body.rating in ("up", "down"):
-            # One open vote per person (feedback_answer_id_user_id_idx); a vote in review or
-            # decided stays for its reviewer, as does a report.
-            await session.execute(
-                update(qa.Feedback)
-                .where(
-                    qa.Feedback.answer_id == answer.id,
-                    qa.Feedback.user_id == principal.user_id,
-                    qa.Feedback.rating.in_(("up", "down")),
-                    qa.Feedback.status == "open",
-                )
-                .values(status="superseded", updated_by=principal.user_id, updated_at=func.now())
+        # One open vote per person (feedback_answer_id_user_id_idx), and a report replaces it too:
+        # a person counts once. A vote in review or decided stays for its reviewer, as does a report.
+        await session.execute(
+            update(qa.Feedback)
+            .where(
+                qa.Feedback.answer_id == answer.id,
+                qa.Feedback.user_id == principal.user_id,
+                qa.Feedback.rating.in_(("up", "down")),
+                qa.Feedback.status == "open",
             )
+            .values(status="superseded", updated_by=principal.user_id, updated_at=func.now())
+        )
         feedback = qa.Feedback(
             id=uuid7(),
             org_id=principal.org_id,
@@ -1030,7 +1050,15 @@ async def review_feedback(
 ) -> FeedbackView:
     async with transaction(ROLE, principal) as session:
         feedback = await _feedback(session, feedback_id, principal, data_space)
-        if body.status not in FEEDBACK_NEXT.get(feedback.status, frozenset()):
+        if feedback.status == "in_review":
+            raise Problem(
+                409,
+                "invalid_state",
+                "This feedback opened a review request: decide it there, in the inbox.",
+            )
+        if feedback.rating == "up":
+            raise Problem(409, "invalid_state", "A thumbs-up is not reviewed.")
+        if feedback.status != "open" or body.status not in FEEDBACK_DECISIONS:
             raise Problem(
                 409,
                 "invalid_state",

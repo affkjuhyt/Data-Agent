@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import datetime
 import re
+import uuid
 from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, func
+from sqlalchemy import Select, exists, func
 
 from libs.dataagent_db.models import org, qa
 from services.api.catalogue import endpoint
@@ -41,6 +42,7 @@ def _shown(text: str | None, hide_numbers: bool) -> str | None:
 
 def _filtered(
     stmt: Select[tuple[qa.Feedback]],
+    feedback_id: uuid.UUID | None,
     status: Sequence[str],
     error_kind: str | None,
     from_: datetime.datetime | None,
@@ -49,6 +51,8 @@ def _filtered(
     stmt = stmt.where(
         qa.Feedback.status.in_(status) if status else qa.Feedback.status != "superseded"
     )
+    if feedback_id is not None:
+        stmt = stmt.where(qa.Feedback.id == feedback_id)
     if error_kind is not None:
         stmt = stmt.where(qa.Feedback.error_kind == error_kind)
     if from_ is not None:
@@ -67,6 +71,8 @@ async def list_feedback(
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
     page: Annotated[PageRequest, Depends(page_request)],
+    # One feedback, whatever its age: the inbox's link to it opens its panel.
+    feedback_id: Annotated[uuid.UUID | None, Query(alias="id")] = None,
     rating: Annotated[Literal["up", "down", "wrong"] | None, Query()] = None,
     status: Annotated[
         list[Literal["open", "in_review", "confirmed", "rejected"]] | None, Query()
@@ -76,7 +82,7 @@ async def list_feedback(
     to: Annotated[datetime.datetime | None, Query()] = None,
 ) -> FeedbackPage:
     filtered = _filtered(
-        scope.feedback_in(principal, data_space), status or [], error_kind, from_, to
+        scope.feedback_in(principal, data_space), feedback_id, status or [], error_kind, from_, to
     )
     listed = filtered.where(qa.Feedback.rating == rating) if rating else filtered
     rows_stmt = keyset(
@@ -85,6 +91,11 @@ async def list_feedback(
             qa.Answer.text,
             qa.Conversation.deleted_at.is_not(None),
             org.AppUser.display_name,
+            # BR-176: GET /v1/answers/{id}/receipt shows only a sealed one.
+            exists().where(
+                qa.AnswerReceipt.answer_id == qa.Feedback.answer_id,
+                qa.AnswerReceipt.sealed_at.is_not(None),
+            ),
         ).outerjoin(org.AppUser, org.AppUser.id == qa.Feedback.user_id),
         columns={"created_at": qa.Feedback.created_at},
         tiebreak=qa.Feedback.id,
@@ -100,7 +111,9 @@ async def list_feedback(
         hide_numbers = await review.restricted(session, data_space, principal.user_id)
     feedback, token = next_page([row[0] for row in rows], order=NEWEST_FIRST, page=page)
     items = []
-    for item, (_, question, answer_text, deleted, name) in zip(feedback, rows, strict=False):
+    for item, (_, question, answer_text, deleted, name, receipt) in zip(
+        feedback, rows, strict=False
+    ):
         view = FeedbackView.model_validate(item).model_dump()
         # The reporter or a reviewer may have typed the hidden figure in their own words too.
         for field in ("expected_value", "comment", "reason"):
@@ -113,6 +126,8 @@ async def list_feedback(
                 answer_summary=summary[:SUMMARY_CHARS] if summary else None,
                 conversation_deleted=deleted,
                 reporter_name=name,
+                numbers_hidden=hide_numbers,
+                has_receipt=receipt,
             )
         )
     return FeedbackPage(items=items, next_page_token=token, counts=FeedbackCounts(**counts))

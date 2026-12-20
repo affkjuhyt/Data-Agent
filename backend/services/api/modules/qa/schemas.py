@@ -248,6 +248,8 @@ class AnswerView(_Row):
     under_review: bool = False
     # The reader's newest feedback on it, a report included, a superseded vote not.
     my_feedback: MyFeedback | None = None
+    # The reader reported it and no one has decided yet: a second report is refused (409).
+    my_report_pending: bool = False
 
 
 class MetricVersionRef(BaseModel):
@@ -332,6 +334,9 @@ class FeedbackRow(FeedbackView):
     answer_summary: str | None
     conversation_deleted: bool
     reporter_name: str | None
+    # Every figure of the texts above is "…" for this reader (review.restricted).
+    numbers_hidden: bool
+    has_receipt: bool
 
 
 class FeedbackCounts(BaseModel):
