@@ -73,8 +73,9 @@ class EvalRun:
             )
         except ActivityError as exc:
             # Out of attempts (an error, or a worker that died under it each time): the item fails
-            # with why, and the run still closes.
-            cause = exc.cause or exc
+            # and the run still closes. Only the kind of failure is kept: anyone who may ask reads
+            # the cause, and an error's text may carry SQL or values; Temporal keeps the rest.
+            kind = getattr(exc.cause, "type", None) or type(exc.cause or exc).__name__
             await workflow.execute_activity(
-                FAIL, args=[job, item, f"could not be asked: {cause}"], **STEADY
+                FAIL, args=[job, item, f"could not be asked ({kind})"], **STEADY
             )

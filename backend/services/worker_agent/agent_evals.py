@@ -2,12 +2,12 @@
 
 POST /v1/agents/{id}/eval-runs reserves an eval run id on the config and emits
 agent_config.eval_requested. Here the eval set is chosen, the run made under that id and scored
-through the production QA path as a job on Temporal (eval_jobs/), and the closed run at the bar (BR-175, as for a data
-product: at least the set's `min_items` items, a pass rate of at least its `pass_threshold`) moves
-the config to `passed`, the one status POST /v1/agents/{id}/deployments accepts. The items are
-answered as the agent's own account and within the version's data_scope, so the version passes on
-what it would itself be shown, not on what the person who asked for the run may read. Below the bar the
-config stays `testing` and the run says which items missed.
+through the production QA path as a job on Temporal (eval_jobs/), and the closed run at the bar
+(BR-175, as for a data product: at least the set's `min_items` items, a pass rate of at least its
+`pass_threshold`) moves the config to `passed`, the one status POST /v1/agents/{id}/deployments
+accepts. The items are answered as the agent's own account and within the version's data_scope,
+so the version passes on what it would itself be shown, not on what the person who asked for the
+run may read. Below the bar the config stays `testing` and the run says which items missed.
 
 The set is the agent's own (subject_type agent) when it has one, else its Data Space's (subject
 type context); a set of another Data Space, or of none, is never used (R1-11). The baseline is

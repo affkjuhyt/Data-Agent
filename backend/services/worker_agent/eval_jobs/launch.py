@@ -1,9 +1,7 @@
 """Starting an eval run: the run made, then its job started on Temporal (task queue `evals`), so the
-handler that asked for it returns in seconds and the outbox loop goes on while the items are asked.
-
-Without TEMPORAL_ADDRESS (tests, a laptop) the job runs here, step by step, as the workflow would.
-With it set and Temporal not answering, launching raises and the event is retried like any other:
-never run inline there, or one run would hold the loop for hours again.
+outbox loop goes on while the items are asked. Without TEMPORAL_ADDRESS the job runs here; with it
+set and Temporal away, launching raises and the event is retried: inline, one run would hold the
+loop for hours.
 """
 
 from __future__ import annotations
@@ -148,5 +146,7 @@ async def run_here(eval_job: EvalJob) -> None:
             await scoring.score_item(eval_job, item)
         except Exception as exc:
             logger.exception("worker-agent | eval item %s not asked", item)
-            await scoring.record_failure(eval_job, item, f"could not be asked: {exc}")
+            await scoring.record_failure(
+                eval_job, item, f"could not be asked ({type(exc).__name__})"
+            )
     await scoring.finish(eval_job)

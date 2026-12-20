@@ -121,6 +121,6 @@ async def test_the_workflow_asks_every_item_then_closes_the_run() -> None:
 async def test_an_item_out_of_attempts_is_recorded_failed_and_the_run_still_closes() -> None:
     _, steps = await _workflow({"b"})
     assert [s for s in steps if s.startswith("b")] == [
-        "b failed: could not be asked: RuntimeError: model away"
+        "b failed: could not be asked (RuntimeError)"
     ]
     assert steps[-1] == "finish"

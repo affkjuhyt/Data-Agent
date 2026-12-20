@@ -40,7 +40,7 @@ import decimal
 import logging
 import re
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 from dateutil.relativedelta import relativedelta
@@ -732,7 +732,7 @@ async def preview_requested(event: Event) -> None:
 async def evaluated(event: Event, run: Done) -> None:
     """The closed run of a version's preview: its proposal opens with the run as `diff.eval`."""
     await _propose(
-        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
+        run.proposing(event),
         run.context,
         run.ref("data_space_id"),
         run.actor,

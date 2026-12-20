@@ -22,7 +22,6 @@ import datetime
 import decimal
 import logging
 import uuid
-from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import select, update
@@ -177,7 +176,7 @@ async def evaluated(event: Event, run: Done) -> None:
     if status != "pending_review":
         return
     await _open(
-        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
+        run.proposing(event),
         space_id=run.ref("data_space_id"),
         kind=kind,
         target_ref=target_ref,

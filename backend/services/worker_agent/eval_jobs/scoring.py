@@ -1,11 +1,7 @@
-"""The steps of an eval run, each one transaction: the items left, one item asked and scored, the
-run closed. Every step may run again (a retried activity, a worker restarted): an item already
-scored in the run is not asked again, a closed run is not closed again.
-
-An item is asked as the job's asker, or, in a nightly run that nobody asked for, as the one who
-last wrote it, so a steward of narrower scope cannot have the Data Space steward's rights answer a
-question they wrote. An agent turn is not deterministic: an item that passed in the baseline and
-fails here is asked once more, and fails only if it fails again.
+"""The steps of an eval run: the items left, one item asked and scored, the run closed. Each may
+run again (a retried activity, a restarted worker): a scored item is not asked again, a closed run
+not closed again. An agent turn is not deterministic: an item that passed in the baseline and fails
+here is asked once more.
 """
 
 from __future__ import annotations
@@ -68,7 +64,8 @@ async def items_left(job: EvalJob) -> list[str]:
 
 
 async def _asker(session: Any, run: ev.EvalRun, item: ev.EvalItem, job: EvalJob) -> Any:
-    """Whom the item is asked as, or why it cannot be asked."""
+    """Whom the item is asked as, or why not. A nightly run nobody asked for asks as the item's
+    last writer, so a narrower steward cannot borrow the Data Space steward's rights."""
     if not eval_runs.question_text(item).strip():
         return None, "the item has no question"
     if run.trigger != "nightly":
@@ -93,25 +90,18 @@ async def score_item(job: EvalJob, item_id: str) -> None:
         asker, why = await _asker(session, run, item, job)
         space_id = await _space(session, run)
     if asker is None:
-        await _record(job, item, (False, False, False, False, {}, why), before)
+        await record_failure(job, item_id, why)
         return
     payload = {"eval_run_id": job.run_id, "remember": False, **job.payload}
     scored = await eval_runs.ask_and_score(org_id, space_id, asker, item, payload)
     if before and not scored[3]:
         scored = await eval_runs.ask_and_score(org_id, space_id, asker, item, payload)
-    await _record(job, item, scored, before)
+    await _record(job, item.id, scored)
 
 
 async def record_failure(job: EvalJob, item_id: str, cause: str) -> None:
-    """An item that could not be asked at all (its last attempt raised): failed, with why."""
-    org_id, run_id = _ids(job)
-    async with scoped_session(ROLE, org_id, principal(job)) as session:
-        run = await session.get(ev.EvalRun, run_id)
-        item = await session.get(ev.EvalItem, uuid.UUID(item_id))
-        if run is None or item is None:
-            return
-        before = await _baseline(session, run, item.id)
-    await _record(job, item, (False, False, False, False, {}, cause), before)
+    """An item that could not be asked: failed, with why."""
+    await _record(job, uuid.UUID(item_id), (False, False, False, False, {}, cause))
 
 
 async def _space(session: Any, run: ev.EvalRun) -> uuid.UUID:
@@ -132,24 +122,23 @@ async def _baseline(session: Any, run: ev.EvalRun, item_id: uuid.UUID) -> bool |
     return passed
 
 
-async def _record(
-    job: EvalJob, item: ev.EvalItem, scored: eval_runs.Scored, before: bool | None
-) -> None:
+async def _record(job: EvalJob, item_id: uuid.UUID, scored: eval_runs.Scored) -> None:
     org_id, run_id = _ids(job)
     understanding_ok, value_ok, behavior_ok, passed, actual, cause = scored
     async with scoped_session(ROLE, org_id, principal(job)) as session:
         # The run's row is the lock: an item retried while its first attempt still runs is written once.
-        run = await session.scalar(
-            select(ev.EvalRun).where(ev.EvalRun.id == run_id).with_for_update()
-        )
-        if run is None or run.status != "running" or await _scored(session, run_id, item.id):
+        run = await session.get(ev.EvalRun, run_id, with_for_update=True)
+        if run is None or run.status != "running" or await _scored(session, run_id, item_id):
             return
+        if await session.get(ev.EvalItem, item_id) is None:
+            return
+        before = await _baseline(session, run, item_id)
         session.add(
             ev.EvalResult(
                 id=uuid7(),
                 org_id=org_id,
                 eval_run_id=run_id,
-                eval_item_id=item.id,
+                eval_item_id=item_id,
                 understanding_ok=understanding_ok,
                 value_ok=value_ok,
                 behavior_ok=behavior_ok,
@@ -172,9 +161,7 @@ async def finish(job: EvalJob) -> None:
     takes it up, in the same transaction."""
     org_id, run_id = _ids(job)
     async with scoped_session(ROLE, org_id, principal(job)) as session:
-        run = await session.scalar(
-            select(ev.EvalRun).where(ev.EvalRun.id == run_id).with_for_update()
-        )
+        run = await session.get(ev.EvalRun, run_id, with_for_update=True)
         if run is None or run.status != "running":
             return
         rows = (

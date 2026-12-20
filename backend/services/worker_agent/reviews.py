@@ -3,10 +3,11 @@
 opens one inbox proposal, proposal.decided applies it with the owning role.
 
 - data_product.submitted: the product's sample questions become the items of its eval set (made
-  on first submit), the set is run as a job on Temporal (eval_jobs/), and only a closed run at the bar (BR-175: at least `min_items` items,
-  pass rate at least `min_pass_rate`) opens a data_product proposal for the owner; the product is
-  pending_review meanwhile. Below the bar it stays a draft and the run says why. Accepted, the
-  product is active, activated by the reviewer (who may not be its author, a CHECK).
+  on first submit), the set is run as a job on Temporal (eval_jobs/), and only a closed run at the
+  bar (BR-175: at least `min_items` items, pass rate at least `min_pass_rate`) opens a data_product
+  proposal for the owner; the product is pending_review meanwhile. Below the bar it stays a draft
+  and the run says why. Accepted, the product is active, activated by the reviewer (who may not be
+  its author, a CHECK).
 - source_authority.drafted: a source_authority proposal; accepted, the draft is approved and the
   database supersedes the ranking it replaces (routines/conflict.sql).
 - document.validity_proposed: a document_validity proposal with the change and, when the worker
@@ -24,7 +25,6 @@ import datetime
 import decimal
 import logging
 import uuid
-from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -178,7 +178,7 @@ async def product_evaluated(event: Event, run: Done) -> None:
         )
         return
     pid = await _open(
-        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
+        run.proposing(event),
         data_space_id=product.data_space_id,
         kind="data_product",
         target_service="context",

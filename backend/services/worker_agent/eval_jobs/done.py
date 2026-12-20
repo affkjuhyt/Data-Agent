@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import decimal
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import eval as ev
+from services.worker_agent.events import Event
 
 ROLE = "svc_eval"
 # What a proposal says when its Data Space has no standard set to run.
@@ -31,10 +32,14 @@ class Done:
 
     @property
     def actor(self) -> uuid.UUID:
-        return uuid.UUID(str(self.context["actor"]))
+        return self.ref("actor")
 
     def ref(self, key: str) -> uuid.UUID:
         return uuid.UUID(str(self.context[key]))
+
+    def proposing(self, event: Event) -> Event:
+        """`event` as the proposal's opener: under the id the job was started with."""
+        return replace(event, payload={"proposal_id": self.context["proposal_id"]})
 
     def impact(self) -> dict[str, Any]:
         """The run as a proposal's evidence (AC-07-03-06 holds a reviewer to its regressions)."""

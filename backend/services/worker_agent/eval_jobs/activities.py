@@ -22,8 +22,7 @@ BEAT_SECONDS = 30.0
 
 
 async def _beating(work: Awaitable[T]) -> T:
-    """`work` awaited while the activity tells Temporal it is alive: a worker that died is seen
-    by the missing beat in minutes, not when the item's timeout runs out."""
+    """`work` awaited while the activity tells Temporal it is alive (workflow.HEARTBEAT)."""
 
     async def beat() -> None:
         while True:
