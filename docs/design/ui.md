@@ -395,20 +395,24 @@ và mở lại được.
 
 `ChatComposer`. Mọi lựa chọn của ô hỏi là một reducer (`chat/composerState.ts`, mẫu Command), giữ ở
 `AskDataPage` để còn nguyên khi ô hỏi chuyển từ `EmptyChat` xuống dưới luồng. Menu "+", `@` và nút x của chip
-gửi cùng các action; chip vẽ từ state; mọi lối hỏi (gõ, "Hỏi tiếp", câu gợi ý, trả lời câu hỏi lại) đọc request
-từ state lúc gửi (`askOptions`), nên chip và request không lệch. Placeholder "Hỏi về dữ liệu".
+gửi cùng các action; chip vẽ từ state. Mọi lối hỏi (gõ, câu gợi ý đầu, "Hỏi tiếp", "Hỏi lại" của biên nhận, trả lời
+câu hỏi lại) đi qua `ask` của `AskDataPage`: ghép lệnh của dạng câu trả lời và tên các chip vào chữ (`composeText`),
+đọc request từ state (`askOptions`), rồi dùng hết chip dạng câu trả lời; nên chip và request không lệch. Ô hỏi chỉ
+trao chữ đã gõ. Placeholder "Hỏi về dữ liệu".
 
 - Nút "+" bên trái ô (`chat/ComposerMenu.tsx`, `Menu` của design-system có mục con), mở lên trên, đi được bằng
   bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn và mục con mở ngay dưới dòng của nó. Bốn mục:
   - **Trả lời kỹ** (bật/tắt): chip "Kỹ", gửi `answer_depth = careful`, chạy chế độ `DEEP` của agent
-    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` luôn gửi Kỹ.
+    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` (gõ hay chip "Báo cáo") luôn gửi Kỹ, không cần chip "Kỹ".
   - **Dạng câu trả lời**: Biểu đồ, SQL, Dữ liệu, Báo cáo, Dự báo (các lệnh có `form` trong `chatCommands.ts`).
     Chọn một, chip mang tên nó; khi gửi câu hỏi thành `"/<lệnh> <câu hỏi>"` như gõ tay.
   - **Thêm chỉ số hoặc chiều**: ô tìm và cùng danh sách, cùng cách lọc của `@` (`pinOptions`).
   - **Cách đọc dữ liệu**: Dữ liệu hiện tại (mặc định), Số đã chốt của kỳ (chip "Số đã chốt"), Như đã biết tại…
     (`DateField` ngày và giờ, không nhận mốc sau bây giờ; chip "Như tại 01/12/2026 17:00"). Gửi `knowledge_mode`
     và, khi là `at`, `knowledge_at` ([agent](agent.md) §8.3). Tooltip của chip nói chế độ nghĩa là gì.
-- Chip ở lại cho các câu sau tới khi người hỏi bỏ; riêng "Dạng câu trả lời" chỉ cho một câu.
+- Chip ở lại cho các câu sau tới khi người hỏi bỏ; riêng "Dạng câu trả lời" chỉ cho một câu. Chip một mình không
+  phải câu hỏi: ô trống không gửi được. `/new`, `/help`, `/status` gõ khi có chip vẫn chạy ở client, không bị bọc
+  trong lệnh của chip, và chip còn nguyên.
 - Bộ chọn agent (`AgentPicker`) cạnh ô hỏi: "Hệ thống chọn" (không gửi `agent_id`) hoặc một agent của Data Space từ
   `GET /v1/agents?askable=true`. Agent đang chọn nằm trong URL `?agent=<id>` (`/analyst/ask?agent=<id>` là đích của
   "Hỏi agent này"); mỗi câu gửi `agent_id` đang chọn. Gợi ý theo ba nguồn, theo thứ tự: câu của chủ agent (nhãn "Gợi ý

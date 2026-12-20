@@ -64,6 +64,8 @@ export interface ComposerOption {
   id: string;
   label: string;
   icon: IconName;
+  /** What kind of thing it is, in the "@" list. */
+  caption?: string;
   action: ComposerAction;
 }
 
@@ -93,6 +95,7 @@ export function pinOptions(
       id: `${pin.kind}:${pin.label}`,
       label: pin.label,
       icon: pinIcon(pin.kind),
+      caption: pin.kind === 'metric' ? 'chỉ số' : 'chiều',
       action: { type: 'pin', pin },
     }));
 }

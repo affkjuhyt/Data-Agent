@@ -31,7 +31,7 @@ import { layoutForCommand } from './answerLayout';
 import { commandHelp, commandPrompt, parseChatInput } from './chatCommands';
 import { BusinessNotesDrawer } from './chat/BusinessNotesDrawer';
 import { ChatComposer } from './chat/ChatComposer';
-import { askOptions, composerReducer, EMPTY_COMPOSER } from './chat/composerState';
+import { askOptions, composerReducer, composeText, EMPTY_COMPOSER } from './chat/composerState';
 import { ConversationPanel } from './chat/ConversationPanel';
 import { useConversationActions } from './chat/useConversations';
 import { EmptyChat } from './chat/EmptyChat';
@@ -77,7 +77,6 @@ export default function AskDataPage() {
   const noteList = Array.isArray(notes.data) ? notes.data : [];
   const notesInUse = inUse(noteList).length;
 
-  // The agent that answers is chosen by the system: POST /v1/questions has no agent field (A3).
   const {
     messages,
     sending,
@@ -87,7 +86,6 @@ export default function AskDataPage() {
     conversationId,
     askerId,
     send,
-    answerClarification,
     retry,
     editReading,
     stop,
@@ -95,7 +93,8 @@ export default function AskDataPage() {
     hydrate,
     resetConversation,
   } = useQuestionStream();
-  // The question box's options; every way of asking reads them, so a chip is what is sent.
+  // The question box's options. Every way of asking goes through `ask`, which composes the text and
+  // the request from them, so a chip is what is sent.
   const [options, dispatch] = useReducer(composerReducer, EMPTY_COMPOSER);
   const [panelOpen, setPanelOpen] = useState(false);
   const lastTurn = messages.filter((m) => m.role === 'assistant').at(-1);
@@ -116,22 +115,24 @@ export default function AskDataPage() {
 
   const ask = useCallback(
     (raw: string) => {
-      const text = raw.trim();
-      if (!text || hydrating) return;
-      const parsed = parseChatInput(text);
-      if (parsed.command?.name === 'new') {
+      const typed = raw.trim();
+      if (!typed || hydrating) return;
+      const client = parseChatInput(typed).command?.name;
+      if (client === 'new') {
         resetConversation();
         navigate('analyst', 'ASK');
         return;
       }
-      if (parsed.command?.name === 'help') {
+      if (client === 'help') {
         addNotice(commandHelp());
         return;
       }
-      if (parsed.command?.name === 'status') {
+      if (client === 'status') {
         addNotice(`Đang xử lý: ${sending ? 'có' : 'không'} · Đang chờ: ${queued.length}`);
         return;
       }
+      const text = composeText(options, typed);
+      const parsed = parseChatInput(text);
       if (parsed.command && !parsed.argument) {
         addNotice(`Dùng ${parsed.command.label} kèm nội dung cần phân tích.`);
         return;
@@ -141,6 +142,7 @@ export default function AskDataPage() {
         : parsed.argument;
       const layout = parsed.command ? layoutForCommand(parsed.command.name) : undefined;
       void send(q, layout, undefined, askOptions(options, text));
+      dispatch({ type: 'sent' });
     },
     [hydrating, resetConversation, navigate, addNotice, sending, queued.length, send, options],
   );
@@ -298,8 +300,9 @@ export default function AskDataPage() {
                 onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),
                 onSaveSession: (m) => setSessionFor(m),
                 onAsk: ask,
-                onAnswerClarification: (id, reply) =>
-                  void answerClarification(id, reply, askOptions(options, reply.text)),
+                // A question back is answered by asking again in the same conversation (UC-01-04); its
+                // card reads "Đã chọn: …" once the answer is in the thread (Thread's answeredWith).
+                onAnswerClarification: (_id, reply) => ask(reply.text),
                 onExportCsv: exportCsv,
                 onOpenExplore: openExplore,
               }}

@@ -8,7 +8,6 @@ import { CHAT_COMMANDS } from '../chatCommands';
 import { ComposerMenu } from './ComposerMenu';
 import {
   composerChips,
-  composeText,
   pinOptions,
   type ComposerAction,
   type ComposerState,
@@ -17,8 +16,9 @@ import {
 /*
  * The question box (design C3): "+" opens its options, "@" pins a metric or dimension and "/"
  * lists the chat commands; the options show as chips above the field (composerState). Enter
- * sends, Shift+Enter breaks the line; "Dừng" stops the answer coming in. The state lives with the
- * page, so the chips outlive the box moving from the empty chat to the thread.
+ * hands the typed text to the page, which applies the chips; Shift+Enter breaks the line; "Dừng"
+ * stops the answer coming in. The state lives with the page, so the chips outlive the box moving
+ * from the empty chat to the thread.
  */
 
 const MAX_HEIGHT = 200;
@@ -69,9 +69,7 @@ export function ChatComposer({
             <span className="flex items-center gap-da-sm">
               <Icon name={c.icon} size={14} className="text-muted-foreground" />
               <span className="text-foreground da-body-small">{c.label}</span>
-              <span className="text-muted-foreground da-caption">
-                {c.id.startsWith('metric:') ? 'chỉ số' : 'chiều'}
-              </span>
+              <span className="text-muted-foreground da-caption">{c.caption}</span>
             </span>
           ),
         }));
@@ -96,11 +94,11 @@ export function ChatComposer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
   };
 
-  const canSend = Boolean(text.trim()) || state.pins.length > 0;
+  // Chips alone are not a question: pins stay after a send, so an empty Enter would repeat them.
+  const canSend = Boolean(text.trim());
   const submit = () => {
     if (!canSend) return;
-    onSend(composeText(state, text));
-    dispatch({ type: 'sent' });
+    onSend(text);
     setText('');
     if (ref.current) ref.current.style.height = 'auto';
   };
@@ -110,8 +108,8 @@ export function ChatComposer({
     <div className="relative flex flex-col gap-da-xs rounded-xl border border-border-strong bg-card px-da-md py-da-sm shadow-sm focus-within:border-ring">
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-da-xs">
-          {chips.map((chip) => {
-            const body = (
+          {chips.map((chip) => (
+            <Tooltip key={chip.id} content={chip.hint}>
               <span className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[2px] text-primary da-caption">
                 <Icon name={chip.icon} size={12} />
                 {chip.label}
@@ -127,15 +125,8 @@ export function ChatComposer({
                   className="size-5 min-h-0 px-0"
                 />
               </span>
-            );
-            return chip.hint ? (
-              <Tooltip key={chip.id} content={chip.hint}>
-                {body}
-              </Tooltip>
-            ) : (
-              <span key={chip.id}>{body}</span>
-            );
-          })}
+            </Tooltip>
+          ))}
         </div>
       )}
       <div className="flex items-end gap-da-sm">

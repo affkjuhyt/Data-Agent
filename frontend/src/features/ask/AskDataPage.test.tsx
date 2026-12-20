@@ -86,6 +86,21 @@ vi.mock('../../lib/v1/useV1', async (importOriginal) => ({
     },
   }),
 }));
+// The receipt's "Hỏi lại", without the receipt's own reads.
+vi.mock('../answer-receipt/AnswerReceiptPage', () => ({
+  ReceiptDrawer: ({
+    answerId,
+    onAskAgain,
+  }: {
+    answerId: string | null;
+    onAskAgain: (question: string) => void;
+  }) =>
+    answerId ? (
+      <button type="button" onClick={() => onAskAgain('Tồn kho cuối năm')}>
+        Hỏi lại từ biên nhận
+      </button>
+    ) : null,
+}));
 vi.mock('./hooks/useQuestionStream', () => ({
   useQuestionStream: () => ({
     messages,
@@ -93,7 +108,6 @@ vi.mock('./hooks/useQuestionStream', () => ({
     hydrating: false,
     conversationId: null,
     send,
-    answerClarification: vi.fn(),
     retry,
     addNotice: vi.fn(),
     stop: vi.fn(),
@@ -200,19 +214,93 @@ describe('AskDataPage', () => {
     );
   });
 
-  it('a next question is asked under the chips of the box, as a typed one is', async () => {
-    const user = userEvent.setup();
-    messages = conversation;
-    wrap(<AskDataPage />);
-    await user.click(screen.getByRole('button', { name: 'Thêm vào câu hỏi' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Trả lời kỹ' }));
-    await user.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
-    expect(send).toHaveBeenLastCalledWith(
-      'Doanh thu Internet năm 2013 theo quý',
-      undefined,
-      undefined,
-      { ...LATEST, answer_depth: 'careful' },
-    );
+  describe('every way of asking follows the chips', () => {
+    const REPORT =
+      'Chuẩn bị nội dung báo cáo phân tích cho yêu cầu sau, gồm kết quả, biểu đồ và insight';
+    const chooseReportAndPin = async (user: ReturnType<typeof userEvent.setup>) => {
+      const plus = () => screen.getByRole('button', { name: 'Thêm vào câu hỏi' });
+      await user.click(plus());
+      await user.click(screen.getByRole('menuitem', { name: 'Dạng câu trả lời' }));
+      await user.click(await screen.findByRole('menuitemradio', { name: 'Báo cáo' }));
+      await user.click(plus());
+      await user.click(screen.getByRole('menuitem', { name: 'Thêm chỉ số hoặc chiều' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Doanh thu Internet' }));
+    };
+    const expectAskedUnderChips = (question: string) => {
+      expect(send).toHaveBeenLastCalledWith(
+        `${REPORT}: Doanh thu Internet ${question}`,
+        'report',
+        undefined,
+        { ...LATEST, answer_depth: 'careful' },
+      );
+      // The answer form is spent on that question; the pin stays.
+      expect(screen.queryByRole('button', { name: 'Bỏ Báo cáo' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();
+    };
+    const clarifying: AskMessage = {
+      id: 'a2',
+      role: 'assistant',
+      content: 'Bạn muốn xem năm nào?',
+      timestamp: '2026-11-02T10:00:05Z',
+      status: 'done',
+      clarification: { kind: 'followup', questions: [{ text: 'Năm nào?', options: ['2013'] }] },
+    };
+
+    it('a typed question', async () => {
+      const user = userEvent.setup();
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.type(screen.getByRole('textbox', { name: 'Câu hỏi' }), 'năm 2013{Enter}');
+      expectAskedUnderChips('năm 2013');
+    });
+
+    it('a starter', async () => {
+      const user = userEvent.setup();
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.click(screen.getByRole('button', { name: 'Doanh thu Internet theo tháng' }));
+      expectAskedUnderChips('Doanh thu Internet theo tháng');
+    });
+
+    it('a "Hỏi tiếp" question', async () => {
+      const user = userEvent.setup();
+      messages = conversation;
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.click(
+        screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }),
+      );
+      expectAskedUnderChips('Doanh thu Internet năm 2013 theo quý');
+    });
+
+    it("the receipt's Hỏi lại", async () => {
+      const user = userEvent.setup();
+      messages = conversation;
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.click(screen.getByRole('button', { name: 'Biên nhận' }));
+      await user.click(screen.getByRole('button', { name: 'Hỏi lại từ biên nhận' }));
+      expectAskedUnderChips('Tồn kho cuối năm');
+    });
+
+    it('the answer to a question back', async () => {
+      const user = userEvent.setup();
+      messages = [...conversation, clarifying];
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.click(screen.getByRole('button', { name: '2013' }));
+      await user.click(screen.getByRole('button', { name: 'Xác nhận' }));
+      expectAskedUnderChips('2013');
+    });
+
+    it('a client command typed under a chip runs as itself and keeps the chip', async () => {
+      const user = userEvent.setup();
+      wrap(<AskDataPage />);
+      await chooseReportAndPin(user);
+      await user.type(screen.getByRole('textbox', { name: 'Câu hỏi' }), '/help{Enter}');
+      expect(send).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Bỏ Báo cáo' })).toBeInTheDocument();
+    });
   });
 
   it('asks again, and rates the answer in place', () => {

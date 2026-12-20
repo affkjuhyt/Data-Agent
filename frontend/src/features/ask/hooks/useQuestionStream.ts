@@ -30,7 +30,7 @@ import type { AnswerLayout } from '../answerLayout';
 import { readPlan } from '../dataAnswer';
 import type { ReadingChip } from '../interpretation';
 import { applyStepEvent, stepsFromView, type TurnStep } from '../steps';
-import type { AskMessage, ClarificationReply } from '../types';
+import type { AskMessage } from '../types';
 
 const POLL_MS = 400;
 // Reading a turn's steps back after `done`: a few short tries while the worker writes them.
@@ -514,17 +514,6 @@ export function useQuestionStream() {
     [drain],
   );
 
-  /** A clarification is answered by asking again in the same conversation (UC-01-04). */
-  const answerClarification = useCallback(
-    async (_id: string, reply: ClarificationReply, asked?: AskOptions) => {
-      if (!reply.text.trim()) return;
-      // The card stays and reads "Đã chọn: …" once the answer is in the thread (Thread's
-      // answeredWith); cleared here, the turn's blocks drew its options again as live chips.
-      await send(reply.text, 'auto', undefined, asked);
-    },
-    [send],
-  );
-
   /** "Hỏi lại": the same question again, asked the same way, as a new turn (C6). */
   const retry = useCallback(
     async (id: string) => {
@@ -687,7 +676,6 @@ export function useQuestionStream() {
     conversationId,
     askerId,
     send,
-    answerClarification,
     retry,
     stop,
     addNotice,

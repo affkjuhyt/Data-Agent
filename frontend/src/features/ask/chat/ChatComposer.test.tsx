@@ -61,16 +61,27 @@ describe('ChatComposer', () => {
     expect(onSend).toHaveBeenCalledWith('Doanh thu 2013');
   });
 
-  it('@ pins a metric as a chip, and the question carries it', () => {
+  it('@ pins a metric as a chip; only typed text sends, and the pin stays', () => {
     const onSend = vi.fn();
     render(<Composer onSend={onSend} />);
     const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
     fireEvent.change(box, { target: { value: '@doanh' } });
     fireEvent.click(screen.getByRole('option', { name: /Doanh thu Internet/ }));
     expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();
+    // Chips alone are not a question.
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.change(box, { target: { value: 'năm 2013' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('Doanh thu Internet năm 2013');
+    // The page puts the pinned names in front (AskDataPage's ask).
+    expect(onSend).toHaveBeenCalledWith('năm 2013');
+    expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it('reaches the suggestions with the arrow keys, and Enter picks one instead of sending', async () => {
@@ -113,7 +124,7 @@ describe('ChatComposer', () => {
     expect(onStop).toHaveBeenCalled();
   });
 
-  it('"+" sets an answer form for one question; Kỹ stays until its chip is removed', async () => {
+  it('"+" sets Kỹ and an answer form as chips, each removed by its x', async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(<Composer onSend={onSend} />);
@@ -128,10 +139,8 @@ describe('ChatComposer', () => {
     expect(screen.getByRole('button', { name: 'Bỏ Kỹ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bỏ Báo cáo' })).toBeInTheDocument();
 
-    await user.type(box, 'doanh thu quý{Enter}');
-    expect(onSend).toHaveBeenLastCalledWith('/report doanh thu quý');
+    await user.click(screen.getByRole('button', { name: 'Bỏ Báo cáo' }));
     expect(screen.queryByRole('button', { name: 'Bỏ Báo cáo' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Bỏ Kỹ' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Bỏ Kỹ' }));
     expect(screen.queryByRole('button', { name: 'Bỏ Kỹ' })).toBeNull();
   });
@@ -145,7 +154,15 @@ describe('ChatComposer', () => {
     await user.type(await screen.findByRole('searchbox'), 'doanh');
     await user.click(screen.getByRole('menuitem', { name: 'Doanh thu Internet' }));
     expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Câu hỏi' }), 'năm 2013{Enter}');
-    expect(onSend).toHaveBeenCalledWith('Doanh thu Internet năm 2013');
+  });
+
+  it('Esc closes "+" and hands the caret back to the box', async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    await user.click(screen.getByRole('button', { name: 'Thêm vào câu hỏi' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Câu hỏi' })).toHaveFocus());
   });
 });
