@@ -24,7 +24,14 @@ export const renameTemplate = (id: string, body: Schemas['TemplatePatch']) =>
 export const deleteTemplate = (id: string) =>
   ok<void>(api.DELETE('/v1/agent-templates/{id}', { params: { path: { id } } }));
 
-/** The copy keeps the config; `skipped_skills` names those the Data Space does not let it use. */
+/**
+ * Skills the caller cannot see come back by id only (`skipped_skills`, a draft's `out_of_scope`,
+ * a template's invisible `skills`), so the screens count them and never name them.
+ */
+export const unusableSkillsText = (count: number) =>
+  `${count} kỹ năng không dùng được ở Data Space này`;
+
+/** The copy keeps the config; `skipped_skills` lists by id those the Data Space does not let it use. */
 export const copyAgent = (agentId: string, body: Schemas['AgentCopy']) =>
   ok<Schemas['AgentCreated']>(
     api.POST('/v1/agents/{id}:copy', { params: { path: { id: agentId } }, body }),

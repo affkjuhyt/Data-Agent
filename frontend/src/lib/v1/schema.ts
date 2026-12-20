@@ -7487,8 +7487,8 @@ export interface components {
         };
         /**
          * AgentCreated
-         * @description POST /v1/agents and :copy: the skills the template or source brought that the agent's
-         *     Data Space does not let it use.
+         * @description POST /v1/agents and :copy: the ids of the skills the template or source brought that the
+         *     agent's Data Space does not let it use; never their names, which the caller may not see.
          */
         AgentCreated: {
             /**

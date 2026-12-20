@@ -84,7 +84,7 @@ describe('Agent Hub, tab Mẫu', () => {
           ...saved,
           skills: [
             { id: 'skill-a', name: 'So sánh kỳ', visible: true },
-            { id: 'skill-private-fx', name: 'Tỷ giá nội bộ', visible: false },
+            { id: 'skill-private-fx', name: null, visible: false },
           ],
         }),
       ),
@@ -95,8 +95,10 @@ describe('Agent Hub, tab Mẫu', () => {
       name: 'Chi tiết mẫu Mẫu có kỹ năng riêng',
     });
     expect(await within(panel).findByText('So sánh kỳ', {}, SLOW)).toBeInTheDocument();
-    expect(within(panel).getByText('Tỷ giá nội bộ')).toBeInTheDocument();
-    expect(within(panel).getAllByText('Không thấy trong Data Space này')).toHaveLength(1);
+    expect(within(panel).queryByText(/skill-private-fx/)).toBeNull();
+    expect(
+      within(panel).getByText('1 kỹ năng không dùng được ở Data Space này'),
+    ).toBeInTheDocument();
   });
 
   it('Dùng mẫu này opens Create agent with the template', async () => {
@@ -227,7 +229,10 @@ describe('Agent Hub, tab Agent trong Data Space', () => {
       target: { value: 'RECONCILE_2' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sao chép' }));
-    expect(await screen.findByText(/Tỷ giá nội bộ/, {}, SLOW)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Đã bỏ 1 kỹ năng không dùng được ở Data Space này/, {}, SLOW),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/skill-private-fx/)).toBeNull();
   });
 
   it('saves an agent as a template', async () => {

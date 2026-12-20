@@ -51,7 +51,6 @@ from services.api.modules.agent.common import (
     owned_agent,
     require_owner,
     serving_config,
-    skill_names,
     space_agent,
     utc_now,
     visible_skills,
@@ -713,7 +712,6 @@ async def copy_agent(
         serving = await serving_config(session, source, None)
         kept = await visible_skills(session, serving.skill_ids, data_space, principal.user_id)
         dropped = [i for i in serving.skill_ids if i not in set(kept)]
-        names = await skill_names(session, dropped)
         row = agent.AgentDef(
             id=uuid7(),
             org_id=principal.org_id,
@@ -755,7 +753,7 @@ async def copy_agent(
         await session.flush()
         created = AgentCreated(
             **(await _agent_view(session, row, principal)).model_dump(),
-            skipped_skills=[names.get(i, str(i)) for i in dropped],
+            skipped_skills=[str(i) for i in dropped],
         )
         await append(
             principal.org_id,

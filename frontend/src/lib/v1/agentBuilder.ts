@@ -1,6 +1,7 @@
 import { nameCode } from '../nameCode';
 import { readAgent } from './api';
 import { type Page, V1Error, api, ok, okAs } from './client';
+import { unusableSkillsText } from './agentTemplates';
 import type { components } from './schema';
 import type { AgentDef, AgentRun, AgentWire } from './types';
 import { startEvalRun } from './agentControl';
@@ -380,6 +381,18 @@ type DraftWire = Schemas['ConfigDraft'] &
     data_scope_text?: string;
   };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What lies outside the owner's rights; a skill they cannot see is a uuid, counted, never named. */
+function outOfScopeText(outOfScope: string[]): string | null {
+  const skills = outOfScope.filter((item) => UUID.test(item)).length;
+  const parts = [
+    ...outOfScope.filter((item) => !UUID.test(item)),
+    ...(skills > 0 ? [unusableSkillsText(skills)] : []),
+  ];
+  return parts.length > 0 ? `Ngoài quyền của bạn: ${parts.join(', ')}.` : null;
+}
+
 /**
  * The api drafts the config only (ConfigDraft). The name, code and kind of the new agent and the
  * "Agent hiểu như sau" lines are PROPOSAL; without them they come from the description and the
@@ -413,9 +426,7 @@ function readDraft(raw: DraftWire, description: string): AgentDraft {
     config,
     triggers: raw.triggers ?? [],
     lines,
-    warning:
-      raw.warning ??
-      (raw.out_of_scope.length > 0 ? `Ngoài quyền của bạn: ${raw.out_of_scope.join(', ')}.` : null),
+    warning: raw.warning ?? outOfScopeText(raw.out_of_scope),
   };
 }
 

@@ -68,7 +68,7 @@ describe('agent templates', () => {
     });
     const created = await copyAgent('agent-reconcile', { code: 'RECONCILE_2', name: 'Bản sao' });
     expect(created.name).toBe('Bản sao');
-    expect(created.skipped_skills).toEqual(['Tỷ giá nội bộ']);
+    expect(created.skipped_skills).toEqual(['skill-private-fx']);
   });
 
   it('mock refuses builtin delete with 409', async () => {

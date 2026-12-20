@@ -211,8 +211,8 @@ class AgentView(AgentSummary):
 
 
 class AgentCreated(AgentView):
-    """POST /v1/agents and :copy: the skills the template or source brought that the agent's
-    Data Space does not let it use."""
+    """POST /v1/agents and :copy: the ids of the skills the template or source brought that the
+    agent's Data Space does not let it use; never their names, which the caller may not see."""
 
     skipped_skills: list[str] = Field(default_factory=list)
 

@@ -185,7 +185,8 @@ async def instantiate(
     kind: str | None,
 ) -> Instance:
     """The template as a config for an agent of `data_space`: no data scope, and only the skills
-    that Data Space lets the owner use; the others are named in `skipped_skills`."""
+    that Data Space lets the owner use; the others are listed by id in `skipped_skills`, never by
+    name: a skill the caller cannot see is not shown to them."""
     template = await resolve(session, principal, template_id)
     if template is None:
         raise _refuse("template_ref", "not_found", "No such agent template.")
@@ -194,11 +195,10 @@ async def instantiate(
     wanted = template.config.skill_ids
     kept = await visible_skills(session, wanted, data_space, owner_user_id)
     dropped = [i for i in wanted if i not in set(kept)]
-    names = await skill_names(session, dropped)
     config = ConfigCreate(
         **template.config.model_dump(exclude={"skill_ids"}), skill_ids=kept, data_scope={}
     )
-    return Instance(template.kind, config, [names.get(i, str(i)) for i in dropped], template)
+    return Instance(template.kind, config, [str(i) for i in dropped], template)
 
 
 async def count_use(session: AsyncSession, template: Template) -> None:
@@ -235,7 +235,7 @@ async def _view(
 ) -> TemplateView:
     ids = template.config.skill_ids
     visible = set(await visible_skills(session, ids, data_space, principal.user_id))
-    names = await skill_names(session, ids)
+    names = await skill_names(session, [i for i in ids if i in visible])
     return TemplateView(
         **_summary(template, principal).model_dump(),
         config=template.config,

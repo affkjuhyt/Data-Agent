@@ -236,8 +236,9 @@ async def test_template_detail_marks_invisible_skills(world: AgentWorld, seed: S
     assert read.json()["skill_count"] == 2
     assert read.json()["skills"] == [
         {"id": str(here), "name": "Skill here", "visible": True},
-        {"id": str(away), "name": "Skill away", "visible": False},
+        {"id": str(away), "name": None, "visible": False},
     ]
+    assert "Skill away" not in read.text
 
 
 async def test_list_filters_source_and_q(world: AgentWorld, seed: Seed) -> None:
@@ -455,7 +456,8 @@ async def test_use_template_in_other_space_skips_invisible_skills(
             json={"code": "tpl-skills", "name": "A", "kind": "analysis", "template_ref": template},
         )
     assert made.status_code == 201, made.text
-    assert made.json()["skipped_skills"] == ["Skill away"]
+    assert made.json()["skipped_skills"] == [str(away)]
+    assert "Skill away" not in made.text
     assert made.json()["current_config"]["skill_ids"] == [str(here)]
 
 
@@ -509,7 +511,8 @@ async def test_draft_from_template_does_not_count(world: AgentWorld, seed: Seed)
     assert draft.status_code == 200, draft.text
     body = draft.json()
     assert body["goal"] == "g" and body["data_scope"] == {} and body["template_ref"] == template
-    assert body["skill_ids"] == [] and body["out_of_scope"] == ["Skill away"]
+    assert body["skill_ids"] == [] and body["out_of_scope"] == [str(away)]
+    assert "Skill away" not in draft.text
     assert use_count(seed, template) == 0
 
 
@@ -660,5 +663,6 @@ async def test_copy_drops_others_personal_skills(world: AgentWorld, seed: Seed) 
         )
         copied = await copy_of(api, world, source["id"], "copy-3", other_headers(world))
     assert copied.status_code == 201, copied.text
-    assert copied.json()["skipped_skills"] == ["Skill theirs"]
+    assert copied.json()["skipped_skills"] == [str(theirs)]
+    assert "Skill theirs" not in copied.text
     assert copied.json()["current_config"]["skill_ids"] == [str(shared)]

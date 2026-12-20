@@ -293,14 +293,15 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
 - **Agent Hub** (`AgentHubPage`, mẫu A, `/agents/hub`): hai tab.
   - Tab Mẫu: `GET /v1/agent-templates`, bảng tên, nguồn (`builtin` "Có sẵn" hoặc `org` "Của tổ chức"), loại, số kỹ năng,
     số lần dùng, người tạo; bộ lọc nguồn có số đếm, ô tìm kiếm. Bấm một hàng mở panel (`GET /v1/agent-templates/{id}`):
-    mục tiêu, kỹ năng (kỹ năng Data Space này không thấy được đánh dấu), công cụ, giới hạn, checkpoint. "Dùng mẫu này"
+    mục tiêu, kỹ năng (tên kỹ năng thấy được; số kỹ năng không thấy), công cụ, giới hạn, checkpoint. "Dùng mẫu này"
     (cần `create_agent`) mở Prompt → Agent (`/agents/builder/<id mẫu>`), điền sẵn từ mẫu và soạn ngay, dù tên mẫu ngắn.
     "Đổi tên" (`PATCH`, `If-Match`) và "Xoá" có ở panel và menu dòng, chỉ cho mẫu `org` mà người xem được phép sửa; mẫu
     có sẵn không sửa, không xoá.
   - Tab Agent trong Data Space: agent chưa nghỉ hưu của Data Space đang đứng. "Sao chép" (hỏi mã và tên mới,
     `POST /v1/agents/{id}:copy`) cần `create_agent`; "Lưu thành mẫu" (`:save-as-template`, hỏi tên và mô tả) cần thêm `can_manage` của
     agent. Cả hai cũng có ở menu dòng của `AgentTeamPage` và đầu `AgentConfigPage`. Thiếu quyền thì nút ẩn, 403 hiện
-    "Thiếu quyền". Kỹ năng bị bỏ khi sao chép hoặc dùng mẫu được nêu trong thông báo (`skipped_skills`).
+    "Thiếu quyền". Kỹ năng bị bỏ khi sao chép hoặc dùng mẫu chỉ được đếm ("N kỹ năng không dùng được ở Data Space
+    này", `unusableSkillsText`), không nêu tên; panel mẫu cũng vậy với kỹ năng người xem không thấy.
 - **Prompt Studio** (`PromptStudioPage`, mẫu B, `/agents/studio/<id agent>`): bàn làm việc thử mục tiêu của một agent.
   - Cột trái liệt kê lượt chạy thử của agent (`GET /v1/runs?agent_id&is_test=true`), mới nhất trước: giờ, nhãn mục
     tiêu, trạng thái, chi phí. Nhãn là "v<N>" khi mục tiêu của lượt (`run.goal`, không có thì tiêu đề) bằng mục tiêu

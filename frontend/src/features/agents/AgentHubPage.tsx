@@ -22,6 +22,7 @@ import {
   getAgentTemplate,
   listAgentTemplates,
   renameTemplate,
+  unusableSkillsText,
 } from '../../lib/v1/agentTemplates';
 import { listAgents } from '../../lib/v1/api';
 import type { components } from '../../lib/v1/schema';
@@ -281,6 +282,7 @@ function TemplateDetail({ templateId }: { templateId: string }) {
         const { config } = template;
         const limits = Object.entries(config.limits ?? {});
         const checkpoints = (config.checkpoints ?? []).map(checkpointText).filter(Boolean);
+        const hidden = template.skills.filter((skill) => !skill.visible).length;
         return (
           <div className="flex flex-col gap-3">
             <Section label="Mục tiêu">{config.goal}</Section>
@@ -289,14 +291,16 @@ function TemplateDetail({ templateId }: { templateId: string }) {
                 '—'
               ) : (
                 <ul className="flex flex-col gap-1">
-                  {template.skills.map((skill) => (
-                    <li key={skill.id} className="flex items-center gap-2">
-                      <span>{skill.name ?? skill.id}</span>
-                      {!skill.visible && (
-                        <Badge tone="warning">Không thấy trong Data Space này</Badge>
-                      )}
+                  {template.skills
+                    .filter((skill) => skill.visible)
+                    .map((skill) => (
+                      <li key={skill.id}>{skill.name ?? skill.id}</li>
+                    ))}
+                  {hidden > 0 && (
+                    <li>
+                      <Badge tone="warning">{unusableSkillsText(hidden)}</Badge>
                     </li>
-                  ))}
+                  )}
                 </ul>
               )}
             </Section>

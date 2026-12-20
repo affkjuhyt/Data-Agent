@@ -3,7 +3,7 @@ import { Dialog } from '../../design-system/Dialog';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { useToast } from '../../design-system/Toast';
-import { copyAgent } from '../../lib/v1/agentTemplates';
+import { copyAgent, unusableSkillsText } from '../../lib/v1/agentTemplates';
 import { useV1Mutation } from '../../lib/v1/useV1';
 
 const CODE_MAX = 100;
@@ -33,7 +33,7 @@ function CopyForm({ agent, onClose }: { agent: CopySource; onClose: () => void }
       toast({
         tone: 'success',
         message: skipped.length
-          ? `Đã sao chép thành “${created.name}”. Bỏ qua kỹ năng không dùng được trong Data Space này: ${skipped.join(', ')}.`
+          ? `Đã sao chép thành “${created.name}”. Đã bỏ ${unusableSkillsText(skipped.length)}.`
           : `Đã sao chép thành “${created.name}”`,
       });
       onClose();
