@@ -49,6 +49,8 @@ export interface SourceRow extends Source {
   /** PROPOSAL: replication lag of a syncing source, and records held back for review. */
   lag_seconds: number | null;
   held_records: number | null;
+  /** Its load jobs that stop with it; undefined when the jobs could not be read. */
+  running_jobs?: number;
   /** PROPOSAL: the Data Spaces that use its tables. */
   data_spaces: DataSpaceRef[];
   /** UC-04-01: the last connection test check by check (catalog.source.last_test). */
@@ -133,11 +135,12 @@ interface SourceLive {
   last_refreshed_at: Timestamp | null;
   lag_seconds: number | null;
   held_records: number | null;
+  running_jobs: number;
 }
 
 type JobOfSource = Pick<
   components['schemas']['IngestionJobSummary'],
-  'source_id' | 'mode' | 'lag_seconds' | 'dlq_pending' | 'last_run' | 'target_dataset_id'
+  'source_id' | 'mode' | 'status' | 'lag_seconds' | 'dlq_pending' | 'last_run' | 'target_dataset_id'
 >;
 
 /** When a job last loaded successfully: its last run, if that one succeeded. */
@@ -173,6 +176,7 @@ function liveOf(
     last_refreshed_at: loaded ?? null,
     lag_seconds: lags.length > 0 ? Math.max(...lags) : null,
     held_records: held > 0 ? held : null,
+    running_jobs: own.filter((job) => job.status !== 'paused' && job.status !== 'draft').length,
   };
 }
 
@@ -228,6 +232,7 @@ function readSourceRow(
     drift_id: driftId,
     lag_seconds: raw.lag_seconds ?? live?.lag_seconds ?? null,
     held_records: raw.held_records ?? live?.held_records ?? null,
+    running_jobs: live?.running_jobs,
     data_spaces: raw.data_spaces ?? (space ? [space] : []),
     last_test: (raw as { last_test?: SourceLastTest | null }).last_test ?? null,
   };
@@ -815,7 +820,8 @@ export const activateSource = async (id: string, body: ActivateSource) =>
 
 /* ─── Job nạp ─────────────────────────────────────────────────────────── */
 
-export type JobStatus = 'running' | 'on_time' | 'late' | 'error' | 'paused' | 'draft';
+/** "stopped": the job's source is archived or deleted, so nothing runs it. */
+export type JobStatus = 'running' | 'on_time' | 'late' | 'error' | 'paused' | 'draft' | 'stopped';
 
 /** GET /v1/jobs ("P04 · Job nạp · Giám sát"). */
 export interface IngestionJob {
@@ -837,12 +843,16 @@ export interface IngestionJob {
   job_status?: string;
   /** "cấu trúc đổi", "đăng nhập" — the short reason after the status. */
   status_reason: string | null;
+  /** The failed last run's error as the worker wrote it. */
+  error?: string | null;
 }
 
 interface IngestionJobWire {
   id: Uuid;
   name: string;
   source_id?: Uuid | null;
+  source_name?: string;
+  source_state?: components['schemas']['IngestionJobSummary']['source_state'];
   mode: string;
   source_object: string;
   status: string;
@@ -858,6 +868,8 @@ interface IngestionJobWire {
     status?: string | null;
     rows_written?: number | null;
     started_at?: string | null;
+    error?: string | null;
+    failure_kind?: string | null;
   } | null;
 }
 
@@ -869,12 +881,33 @@ const jobMethod = (mode: string): IngestionJob['method'] =>
  *  failing or drifted job as "Đúng hạn" with a green cell. */
 const FAILED_RUN = new Set(['failed', 'schema_drift']);
 
+const SOURCE_GONE: Record<string, string> = {
+  deleted: 'nguồn đã xoá',
+  archived: 'nguồn đã lưu trữ',
+};
+
+/** job_run.failure_kind (worker-ingest failure_kind): who must act. */
+const FAILURE: Record<string, string> = {
+  config: 'cấu hình cần sửa',
+  transient: 'nguồn không phản hồi',
+  system: 'lỗi nền tảng',
+};
+
 function jobStatus(row: IngestionJobWire): JobStatus {
+  if (row.source_state && SOURCE_GONE[row.source_state]) return 'stopped';
   if (row.status === 'paused') return 'paused';
   if (row.status === 'draft') return 'draft';
   if (row.status === 'failing' || row.status === 'schema_drift') return 'error';
   if (row.last_run?.status === 'running') return 'running';
+  if (row.last_run?.status === 'failed') return 'error';
   return 'on_time';
+}
+
+function statusReason(row: IngestionJobWire, status: JobStatus): string | null {
+  if (status === 'stopped') return SOURCE_GONE[row.source_state!];
+  if (row.paused_reason) return row.paused_reason;
+  if (row.status === 'schema_drift') return 'cấu trúc nguồn thay đổi';
+  return status === 'error' ? (FAILURE[row.last_run?.failure_kind ?? ''] ?? null) : null;
 }
 
 /** Seconds of an ISO 8601 duration (P1DT2H30M, PT45S), or of a number of seconds. */
@@ -931,12 +964,12 @@ function readJob(
     id: row.id,
     table_name: row.source_object,
     // The source the job reads; the job's own name only when the source cannot be read.
-    source_name: (row.source_id && sourceNames.get(row.source_id)) || row.name,
+    source_name: row.source_name ?? ((row.source_id && sourceNames.get(row.source_id)) || row.name),
     method: jobMethod(row.mode),
     hours: own ? hoursOf(own, now) : null,
     lag_seconds: lag,
     // Late: behind its freshness SLA; the api has no "late" status.
-    late: status === 'error' || (sla !== null && lag !== null && lag > sla),
+    late: status === 'error' || (status !== 'stopped' && sla !== null && lag !== null && lag > sla),
     // Every run of today when the runs are known; else the last run, if it started today.
     rows_today: own
       ? own
@@ -947,8 +980,8 @@ function readJob(
         : 0,
     status,
     job_status: row.status,
-    status_reason:
-      row.paused_reason ?? (row.status === 'schema_drift' ? 'cấu trúc nguồn thay đổi' : null),
+    status_reason: statusReason(row, status),
+    error: status === 'error' ? run?.error : null,
   };
 }
 
@@ -973,6 +1006,10 @@ export const listJobs = async () => {
   const names = new Map((sources?.items ?? []).map((s) => [s.id, s.name]));
   return { ...page, items: page.items.map((row) => readJob(row, names, runs?.items ?? null, now)) };
 };
+
+/** Soft: the loaded table and the run history stay. */
+export const deleteJob = (id: string) =>
+  ok<void>(api.DELETE('/v1/jobs/{id}', { params: { path: { id } } }));
 
 const today = () => new Date().toISOString().slice(0, 10);
 

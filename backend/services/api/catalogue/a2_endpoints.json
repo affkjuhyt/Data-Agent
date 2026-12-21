@@ -1408,6 +1408,18 @@
   },
   {
    "group": "Nạp dữ liệu",
+   "method": "DELETE",
+   "path": "/v1/jobs/{id}",
+   "summary": "Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026)",
+   "use_cases": [
+    "04-09"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nạp dữ liệu",
    "method": "POST",
    "path": "/v1/jobs/{id}:pause",
    "summary": "Tạm dừng, bắt buộc lý do",

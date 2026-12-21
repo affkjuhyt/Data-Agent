@@ -44,6 +44,9 @@ const STATE_OF_TONE: Record<ReturnType<typeof sourceTone>, string> = {
 };
 
 /** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
+const KEPT =
+  'Agent không dùng bảng của nguồn này để trả lời nữa. Dữ liệu đã nạp, câu trả lời cũ và lịch sử giữ nguyên.';
+
 export default function SourcesPage() {
   const { navigate } = useAppState();
   const toast = useToast();
@@ -119,8 +122,12 @@ export default function SourcesPage() {
     verb: 'lưu trữ',
     noun: 'nguồn',
     name: (source) => source.name,
-    confirm:
-      'Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời.',
+    confirm: (rows) => {
+      const jobs = rows.reduce((total, source) => total + (source.running_jobs ?? 0), 0);
+      return `Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”.${
+        jobs > 0 ? ` ${jobs} job nạp của nguồn ngừng chạy.` : ''
+      } ${KEPT}`;
+    },
     onDone: closeDone,
   });
   const remove = useBulkAction({
@@ -129,8 +136,7 @@ export default function SourcesPage() {
     verb: 'xoá',
     noun: 'nguồn',
     name: (source) => source.name,
-    confirm:
-      'Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.',
+    confirm: `Nguồn bị xoá hẳn, không khôi phục được. Job nạp của nguồn vẫn ngừng và xoá được ở màn Job nạp. ${KEPT}`,
     onDone: closeDone,
   });
   const restore = useBulkAction({

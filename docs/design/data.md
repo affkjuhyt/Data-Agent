@@ -99,6 +99,13 @@ từ `ingest.outbox`: `ingestion_job.created` và `job_run.backfill_requested` c
 `ingestion_job.sample_requested` chạy thử 1 000 dòng; `dlq_record.replay_requested` nạp lại một bản ghi DLQ;
 `ingestion_job.mapping_accepted` áp bảng đổi tên cột (§3.3).
 
+**Nguồn lưu trữ hoặc đã xoá thì job ngừng:** không có lịch, API trả 409 cho chạy bù, chạy tiếp và nạp lại; worker-ingest
+từ chối lượt đã xếp hàng. `GET /v1/jobs` trả `source_name` và `source_state` (`in_use`, `archived`, `deleted`), màn Job nạp
+ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì job chạy lại.
+
+**Xoá job** (`DELETE /v1/jobs/{id}`): xoá mềm, sự kiện `ingestion_job.deleted`; chỉ job nháp, đã tạm dừng, hoặc có nguồn
+lưu trữ hay đã xoá. Bảng đã nạp và `job_run` giữ nguyên.
+
 ### 3.2 Chế độ và cửa sổ
 
 - `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: lượt full trên job incremental, kể
@@ -106,7 +113,8 @@ từ `ingest.outbox`: `ingestion_job.created` và `job_run.backfill_requested` c
 - `incremental`, `cdc` (poll, Temporal bắn dày): cửa sổ `(cursor_value, upto]`, `upto` là max của cột cursor lúc bắt
   đầu lượt; `cursor_value` cập nhật trong giao dịch ghi dòng; `skip_today` không đọc ngày UTC hiện tại. Có
   `merge_key_columns` thì upsert (`public.da_materialize_upsert`), không thì append.
-- Backfill có `cursor_from` / `cursor_to`: cửa sổ `[from, to]`, không đổi `cursor_value`.
+- Backfill có `cursor_from` / `cursor_to`: cửa sổ `[from, to]`, không đổi `cursor_value`. Job `full` bỏ qua khoảng ngày
+  và nạp lại cả bảng: mỗi lượt của nó thay bảng, nạp vài ngày là mất các dòng còn lại.
 
 Lô `INGEST_BATCH_ROWS` (5 000) dòng, quá `INGEST_MAX_ROWS` (2 000 000) thì lượt thất bại. PostgreSQL đọc bằng cursor
 phía server trong giao dịch read-only, driver khác bằng `source_drivers.stream`.

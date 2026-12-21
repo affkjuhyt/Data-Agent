@@ -924,6 +924,8 @@ async def handle(event: Event) -> None:
             )
             if job is None or source is None:
                 raise ValueError("ingestion job or source not found")
+            if job.deleted_at is not None:
+                raise ValueError("the job is deleted")
             if source.deleted_at is not None or source.status == "archived":
                 raise ValueError("the job's source is archived or deleted")
             if source.connection_id is not None and source.status == "draft":
@@ -944,7 +946,9 @@ async def handle(event: Event) -> None:
             window: Window | None = None
             cursor_type = "text"
             advance_cursor = False
-            if is_backfill and run_row and (run_row.cursor_from or run_row.cursor_to):
+            # A full job replaces its table: loading only the asked days would drop every other row.
+            dated = run_row is not None and bool(run_row.cursor_from or run_row.cursor_to)
+            if is_backfill and run_row and dated and job.mode != "full":
                 if not job.cursor_column:
                     raise ValueError("a dated backfill needs cursor_column on the job")
                 _, cursor_type = await _max_cursor(

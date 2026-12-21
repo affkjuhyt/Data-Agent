@@ -51,6 +51,9 @@ class Accepted(BaseModel):
 # --- jobs ---------------------------------------------------------------------------------------
 
 
+JobSourceState = Literal["in_use", "archived", "deleted"]
+
+
 class JobRunView(BaseModel):
     id: uuid.UUID
     job_id: uuid.UUID
@@ -117,6 +120,10 @@ class IngestionJobSummary(IngestionJobView):
     # Of those, the ones whose replay is on its way (an unhandled event): still pending until
     # worker-ingest loads them, but nothing left to decide.
     dlq_queued: int = 0
+    # GET /v1/sources leaves a deleted source out, so its job carries the name; a job whose source
+    # is not in_use no longer runs.
+    source_name: str
+    source_state: JobSourceState
 
 
 RetryPolicy = Literal["backoff_3", "once", "none"]

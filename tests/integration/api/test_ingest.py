@@ -542,6 +542,57 @@ async def test_pause_needs_a_reason_and_resume_carries_on(ds: Space) -> None:
         assert other.status_code == 404
 
 
+@pytest.mark.parametrize("gone", ["archived", "deleted"])
+async def test_a_job_of_a_gone_source_says_so_runs_nothing_and_can_be_deleted(
+    ds: Space, gone: str
+) -> None:
+    job, drifted = ds.job(), ds.job(status="schema_drift")
+    paused = ds.job(status="paused", paused_reason="bảo trì", paused_at="2026-10-10T01:00:00Z")
+    ds.one(
+        "UPDATE catalog.source SET status = 'archived',"
+        " deleted_at = CASE WHEN %s = 'deleted' THEN now() END WHERE id = %s RETURNING id",
+        gone,
+        ds.source,
+    )
+    days = {"from": "2026-09-01", "to": "2026-09-30"}
+    async with client(ds) as api:
+        headers = ds.headers("engineer")
+        listed = (await api.get("/v1/jobs", headers=headers)).json()["items"]
+        assert {(j["source_name"], j["source_state"]) for j in listed} == {("lai-suat-db", gone)}
+        for url, body in (
+            (f"/v1/jobs/{job}:backfill", days),
+            (f"/v1/jobs/{paused}:resume", None),
+            (f"/v1/jobs/{drifted}:resolve-drift", {"action": "rebuild_full"}),
+        ):
+            refused = await api.post(url, json=body, headers=headers)
+            assert (refused.status_code, refused.json()["code"]) == (409, "invalid_state"), url
+        assert ds.one("SELECT count(*) FROM ingest.job_run WHERE org_id = %s", ds.org) == 0
+        assert (await api.delete(f"/v1/jobs/{job}", headers=headers)).status_code == 204
+
+
+async def test_only_a_job_that_no_longer_runs_is_deleted_and_its_history_stays(ds: Space) -> None:
+    job = ds.job()
+    ds.run(job, status="succeeded")
+    url = f"/v1/jobs/{job}"
+    async with client(ds) as api:
+        headers = ds.headers("engineer")
+        running = await api.delete(url, headers=headers)
+        assert (running.status_code, running.json()["code"]) == (409, "invalid_state")
+        await api.post(f"{url}:pause", json={"reason": "thôi dùng"}, headers=headers)
+        backfill = await api.post(
+            f"{url}:backfill", json={"from": "2026-09-01", "to": "2026-09-30"}, headers=headers
+        )
+        assert backfill.status_code == 409
+        assert (await api.delete(url, headers=ds.headers("analyst"))).status_code == 403
+        elsewhere = await api.delete(url, headers=ds.headers("engineer", ds.other))
+        assert elsewhere.status_code == 404
+        assert (await api.delete(url, headers=headers)).status_code == 204
+        assert (await api.get("/v1/jobs", headers=headers)).json()["items"] == []
+        assert (await api.delete(url, headers=headers)).status_code == 404
+    assert ds.one("SELECT count(*) FROM ingest.job_run WHERE job_id = %s", job) == 1
+    assert [kind for kind, _ in ds.events(job)] == ["ingestion_job.paused", "ingestion_job.deleted"]
+
+
 async def test_a_drifted_job_resumes_only_once_the_drift_is_resolved(ds: Space) -> None:
     drifted = ds.job(status="schema_drift")
     draft = ds.job(status="draft")

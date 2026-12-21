@@ -1,28 +1,32 @@
 import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
-import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
-import { Menu } from '../../design-system/Menu';
+import { ManagePage } from '../../design-system/ManagePage';
+import type { MenuEntry } from '../../design-system/Menu';
+import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { useTableView } from '../../design-system/tableView';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { cn } from '../../lib/utils';
 import {
   backfillJob,
   controlJob,
+  deleteJob,
   listJobs,
   resolveJobDrift,
   type IngestionJob,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import {
+  canRun,
   formatLag,
   formatRows,
   jobStatus,
@@ -37,7 +41,8 @@ import { LinkButton } from '../../components/shell/AppLink';
  * "P04 · Job nạp · Giám sát" (2281:16917, UC-04-09): every ingestion job with a 24-hour strip
  * (one cell per hour: success, error, no run), lag, rows loaded today and status. "Tạo job" opens
  * Job nạp · Thiết lập; "Chạy bù" asks for a date range without moving the job cursor;
- * a row's "…" runs today's data again, pauses (BR-106) or resumes it.
+ * a row's "…" runs today's data again, pauses (BR-106) or resumes it, and deletes one that no
+ * longer runs.
  */
 const CELL: Record<NonNullable<IngestionJob['hours']>[number], string> = {
   ok: 'bg-success opacity-55',
@@ -45,10 +50,15 @@ const CELL: Record<NonNullable<IngestionJob['hours']>[number], string> = {
   none: 'bg-subtle',
 };
 
+/** A run takes seconds: its end shows without a reload. */
+const POLL_MS = 5_000;
+
 export default function JobsPage() {
   const { navigate } = useAppState();
   const toast = useToast();
-  const jobs = useV1(['listJobs'], listJobs);
+  const jobs = useV1(['listJobs'], listJobs, {
+    refetchInterval: (page) => (page?.items.some((j) => j.status === 'running') ? POLL_MS : false),
+  });
   const [filter, setFilter] = useState<JobFilter>('all');
   const items = jobs.data?.items ?? [];
   const count = (f: JobFilter) => items.filter((j) => matchesJobFilter(j, f)).length;
@@ -84,7 +94,9 @@ export default function JobsPage() {
     {
       invalidates: [['listJobs']],
       onSuccess: (_, { job, verb }) => {
-        const done = { run: 'Đã chạy lại', pause: 'Đã tạm dừng', resume: 'Đã tiếp tục' }[verb];
+        const done = { run: 'Đã xếp lượt chạy lại', pause: 'Đã tạm dừng', resume: 'Đã tiếp tục' }[
+          verb
+        ];
         toast({ tone: 'success', message: `${done} ${job.table_name}.` });
         if (verb === 'pause') setPausing(null);
       },
@@ -132,8 +144,60 @@ export default function JobsPage() {
     control.run({ job: pausing, verb: 'pause', why: reason.trim() });
   };
 
+  const reloadable = items.find(takesDates);
+  const remove = useBulkAction({
+    act: (job: IngestionJob) =>
+      canRun(job)
+        ? Promise.reject(new Error('job còn chạy theo lịch, tạm dừng trước rồi xoá'))
+        : deleteJob(job.id),
+    invalidates: [['listJobs']],
+    verb: 'xoá',
+    noun: 'job nạp',
+    name: (job) => job.table_name,
+    confirm:
+      'Job rời danh sách và không khôi phục được. Bảng đã nạp và lịch sử chạy giữ nguyên. Chỉ xoá được job đã tạm dừng, hoặc job có nguồn đã lưu trữ hay đã xoá.',
+  });
+
+  // What the api would refuse is not offered.
+  const rowActions = (job: IngestionJob): MenuEntry[] => [
+    ...(canRun(job)
+      ? [{ label: 'Chạy lại ngay', icon: 'play' as const, onSelect: () => act(job, 'run') }]
+      : []),
+    ...(takesDates(job)
+      ? [{ label: 'Chạy bù…', icon: 'refresh' as const, onSelect: () => setBackfilling(job) }]
+      : []),
+    ...(job.job_status === 'schema_drift' && canRun(job)
+      ? [
+          {
+            label: 'Chấp nhận cột mới',
+            icon: 'check' as const,
+            onSelect: () => resolveDrift.run({ job, action: 'accept_additive' }),
+          },
+          {
+            label: 'Nạp lại toàn bảng',
+            icon: 'refresh' as const,
+            onSelect: () => resolveDrift.run({ job, action: 'rebuild_full' }),
+          },
+        ]
+      : []),
+    ...(job.status === 'paused'
+      ? [{ label: 'Tiếp tục', icon: 'play' as const, onSelect: () => act(job, 'resume') }]
+      : []),
+    canRun(job)
+      ? {
+          label: 'Tạm dừng',
+          icon: 'clock',
+          onSelect: () => {
+            setReason('');
+            setPauseError(undefined);
+            setPausing(job);
+          },
+        }
+      : { label: 'Xoá', icon: 'trash', danger: true, onSelect: () => remove.run([job]) },
+  ];
+
   return (
-    <div className="flex flex-col">
+    <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
         breadcrumb={['Dữ liệu', 'Job nạp']}
@@ -147,8 +211,8 @@ export default function JobsPage() {
           <>
             <Tooltip content="Nạp lại một khoảng ngày; không đẩy con trỏ job.">
               <Button
-                disabled={items.length === 0 || backfill.pending}
-                onClick={() => setBackfilling(items.find((j) => j.status !== 'paused') ?? items[0])}
+                disabled={!reloadable || backfill.pending}
+                onClick={() => reloadable && setBackfilling(reloadable)}
               >
                 Chạy bù
               </Button>
@@ -159,10 +223,35 @@ export default function JobsPage() {
           </>
         }
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl max-[767px]:px-da-lg">
-        {/* On a phone the filter scrolls sideways instead of pushing the page wider. */}
-        <div className="flex flex-wrap items-center gap-da-md max-[639px]:overflow-x-auto">
-          <TableToolbar view={view} placeholder="Tìm job, nguồn…" searchLabel="Tìm job" />
+      <ManagePage
+        view={view}
+        noun="job"
+        searchPlaceholder="Tìm job, nguồn…"
+        rowKey={(job) => job.id}
+        rowLabel={(job) => job.table_name}
+        loading={jobs.loading && !jobs.data}
+        error={
+          jobs.error && !jobs.data ? (
+            <Notice
+              tone="error"
+              action={
+                <Button kind="secondary" size="sm" onClick={jobs.reload}>
+                  Thử lại
+                </Button>
+              }
+            >
+              Không tải được danh sách job nạp. {jobs.error.message}
+            </Notice>
+          ) : undefined
+        }
+        empty={
+          <EmptyState
+            icon="refresh"
+            title="Chưa có job nạp nào"
+            description="Job nạp được tạo khi bạn kết nối một nguồn ở chế độ nạp về hoặc tải tệp lên."
+          />
+        }
+        toolbar={
           <Segmented<JobFilter>
             label="Lọc job"
             value={filter}
@@ -174,268 +263,154 @@ export default function JobsPage() {
               { value: 'paused', label: `Tạm dừng ${count('paused')}` },
             ]}
           />
-          <span className="flex-1" />
-          <span className="whitespace-nowrap text-muted-foreground da-body-small max-[639px]:hidden">
-            24 giờ qua
-          </span>
-        </div>
-        <AsyncRegion
-          state={jobs}
-          what="job nạp"
-          skeletonRows={6}
-          isEmpty={(page) => page.items.length === 0}
-          empty={
-            <EmptyState
-              icon="refresh"
-              title="Chưa có job nạp nào"
-              description="Job nạp được tạo khi bạn kết nối một nguồn ở chế độ nạp về hoặc tải tệp lên."
+        }
+        rowActions={rowActions}
+        bulkActions={(rows, clear) => (
+          <Button size="sm" kind="ghost" onClick={() => remove.run(rows, clear)}>
+            Xoá
+          </Button>
+        )}
+        columns={[
+          {
+            id: 'name',
+            header: 'Job',
+            className: 'max-w-[280px]',
+            cell: (job) => (
+              <div className="flex min-w-0 flex-col" title={job.table_name}>
+                <span className="truncate font-mono">{job.table_name}</span>
+                <span className="truncate text-[12px] text-muted-foreground">
+                  {job.source_name}
+                </span>
+              </div>
+            ),
+          },
+          {
+            id: 'method',
+            header: 'Cách nạp',
+            className: 'whitespace-nowrap',
+            cell: (job) => methodLabel(job),
+          },
+          {
+            header: '24 giờ qua',
+            className: 'max-[1279px]:hidden',
+            headerClassName: 'max-[1279px]:hidden',
+            // The runs could not be read: said, rather than 24 hours of "no run".
+            cell: (job) =>
+              job.hours ? (
+                <span
+                  className="flex h-3.5 items-center gap-px"
+                  role="img"
+                  aria-label={hoursLabel(job.hours)}
+                >
+                  {job.hours.map((h, i) => (
+                    <span key={i} className={cn('h-3.5 w-1.5 rounded-[2px]', CELL[h])} />
+                  ))}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Không đọc được lịch sử chạy</span>
+              ),
+          },
+          {
+            id: 'lag',
+            header: 'Độ trễ',
+            className: 'whitespace-nowrap',
+            cell: (job) => (
+              <span className={job.late ? 'text-warning' : undefined}>
+                {job.lag_seconds === null ? '—' : formatLag(job.lag_seconds)}
+              </span>
+            ),
+          },
+          {
+            id: 'rows',
+            header: 'Dòng hôm nay',
+            className: 'whitespace-nowrap tabular-nums',
+            cell: (job) => formatRows(job.rows_today),
+          },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            className: 'min-w-[160px] max-w-[240px]',
+            cell: (job) => {
+              const status = jobStatus(job);
+              return (
+                <Tooltip content={job.error}>
+                  <StatusChip
+                    tone={status.tone}
+                    className="h-auto min-h-5 whitespace-normal break-words"
+                  >
+                    {status.label}
+                  </StatusChip>
+                </Tooltip>
+              );
+            },
+          },
+        ]}
+      />
+      <p className="px-6 pb-4 text-muted-foreground da-caption max-[767px]:px-3">
+        Mỗi ô là một giờ: xanh là chạy thành công, đỏ là lỗi, xám là không có lần chạy. Job trễ quá
+        hạn độ mới sẽ báo người phụ trách nguồn và đánh dấu số liệu liên quan là “có thể cũ”.
+      </p>
+      {remove.dialog}
+      <ConfirmDialog
+        open={pausing !== null}
+        size="md"
+        tone="primary"
+        title={`Tạm dừng ${pausing?.table_name ?? ''}?`}
+        confirmLabel="Tạm dừng"
+        error={pauseError}
+        onConfirm={pause}
+        onCancel={() => setPausing(null)}
+      >
+        <div className="flex flex-col gap-da-md">
+          <p>Job không chạy cho tới khi được tiếp tục. Lý do được ghi vào nhật ký kiểm toán.</p>
+          <Field label="Lý do">
+            <Input
+              className="w-full"
+              value={reason}
+              placeholder="Ví dụ: nguồn đang bảo trì"
+              onChange={(e) => setReason(e.target.value)}
             />
-          }
-        >
-          {() => (
-            <table className="w-full table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  {/* Narrower screens drop columns from the right; what a dropped column said
-                      moves under the job's name, so the name column never collapses. */}
-                  <SortableTh
-                    view={view}
-                    column="name"
-                    className="px-da-lg py-da-md font-normal max-[639px]:px-da-sm"
-                  >
-                    Job
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="method"
-                    className="w-[120px] px-da-md py-da-md font-normal max-[1023px]:hidden"
-                  >
-                    Cách nạp
-                  </SortableTh>
-                  <th className="w-[316px] px-da-md py-da-md font-normal max-[1279px]:hidden">
-                    24 giờ qua
-                  </th>
-                  <SortableTh
-                    view={view}
-                    column="lag"
-                    className="w-[110px] px-da-md py-da-md font-normal max-[639px]:hidden"
-                  >
-                    Độ trễ
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="rows"
-                    className="w-[110px] px-da-md py-da-md font-normal max-[767px]:hidden"
-                  >
-                    Dòng hôm nay
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="status"
-                    className="w-[200px] px-da-md py-da-md font-normal max-[639px]:w-[132px]"
-                  >
-                    Trạng thái
-                  </SortableTh>
-                  <SortableTh view={view} className="w-[44px] px-da-md py-da-md">
-                    <span className="sr-only">Thao tác</span>
-                  </SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((job) => {
-                  const status = jobStatus(job);
-                  return (
-                    <tr key={job.id} className="border-b border-border">
-                      <td className="px-da-lg py-[9px] max-[639px]:px-da-sm">
-                        <div className="flex min-w-0 flex-col gap-[2px]">
-                          <span className="truncate text-foreground da-mono">{job.table_name}</span>
-                          <span className="truncate text-muted-foreground da-caption">
-                            {job.source_name}
-                          </span>
-                          <span className="hidden truncate text-muted-foreground da-caption max-[1023px]:block">
-                            {methodLabel(job)}
-                            <span className="hidden max-[767px]:inline">
-                              {' · '}
-                              {formatRows(job.rows_today)} dòng
-                            </span>
-                            <span className="hidden max-[639px]:inline">
-                              {' · trễ '}
-                              {job.lag_seconds === null ? '—' : formatLag(job.lag_seconds)}
-                            </span>
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-da-md py-[9px] text-foreground da-body-small max-[1023px]:hidden">
-                        {methodLabel(job)}
-                      </td>
-                      <td className="px-da-md py-[9px] max-[1279px]:hidden">
-                        {job.hours ? (
-                          <span
-                            className="flex h-[14px] items-center gap-[2px]"
-                            role="img"
-                            aria-label={hoursLabel(job.hours)}
-                          >
-                            {job.hours.map((h, i) => (
-                              <span
-                                key={i}
-                                className={cn('h-[14px] w-[10px] rounded-[2px]', CELL[h])}
-                              />
-                            ))}
-                          </span>
-                        ) : (
-                          // The runs could not be read: no strip rather than 24 hours of "no run".
-                          <span className="text-muted-foreground da-caption">
-                            Không đọc được lịch sử chạy
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        className={cn(
-                          'px-da-md py-[9px] da-mono max-[639px]:hidden',
-                          job.late ? 'text-warning' : 'text-foreground',
-                        )}
-                      >
-                        {job.lag_seconds === null ? '—' : formatLag(job.lag_seconds)}
-                      </td>
-                      <td className="px-da-md py-[9px] text-foreground da-mono max-[767px]:hidden">
-                        {formatRows(job.rows_today)}
-                      </td>
-                      <td className="px-da-md py-[9px]">
-                        <StatusChip
-                          tone={status.tone}
-                          className="max-[639px]:items-start max-[639px]:whitespace-normal"
-                        >
-                          {status.label}
-                        </StatusChip>
-                      </td>
-                      <td className="px-da-md py-[9px]">
-                        <Menu
-                          label={`Thao tác với ${job.table_name}`}
-                          items={[
-                            {
-                              label: 'Chạy lại ngay',
-                              icon: 'play',
-                              onSelect: () => act(job, 'run'),
-                            },
-                            {
-                              label: 'Chạy bù…',
-                              icon: 'refresh',
-                              onSelect: () => setBackfilling(job),
-                            },
-                            ...(job.job_status === 'schema_drift'
-                              ? [
-                                  {
-                                    label: 'Chấp nhận cột mới',
-                                    icon: 'check' as const,
-                                    onSelect: () =>
-                                      resolveDrift.run({ job, action: 'accept_additive' }),
-                                  },
-                                  {
-                                    label: 'Nạp lại toàn bảng',
-                                    icon: 'refresh' as const,
-                                    onSelect: () =>
-                                      resolveDrift.run({ job, action: 'rebuild_full' }),
-                                  },
-                                ]
-                              : []),
-                            job.job_status === 'paused'
-                              ? {
-                                  label: 'Tiếp tục',
-                                  icon: 'play',
-                                  onSelect: () => act(job, 'resume'),
-                                }
-                              : {
-                                  label: 'Tạm dừng',
-                                  icon: 'clock',
-                                  onSelect: () => {
-                                    setReason('');
-                                    setPauseError(undefined);
-                                    setPausing(job);
-                                  },
-                                },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-                {view.total === 0 && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-da-lg py-da-xl text-muted-foreground da-body-small"
-                    >
-                      Không có job nào khớp bộ lọc.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          )}
-        </AsyncRegion>
-        <TablePager view={view} />
-        <p className="text-muted-foreground da-caption">
-          Mỗi ô là một giờ: xanh là chạy thành công, đỏ là lỗi, xám là không có lần chạy. Job trễ
-          quá hạn độ mới sẽ báo người phụ trách nguồn và đánh dấu số liệu liên quan là “có thể cũ”.
-        </p>
-        <ConfirmDialog
-          open={pausing !== null}
-          size="md"
-          tone="primary"
-          title={`Tạm dừng ${pausing?.table_name ?? ''}?`}
-          confirmLabel="Tạm dừng"
-          error={pauseError}
-          onConfirm={pause}
-          onCancel={() => setPausing(null)}
-        >
-          <div className="flex flex-col gap-da-md">
-            <p>Job không chạy cho tới khi được tiếp tục. Lý do được ghi vào nhật ký kiểm toán.</p>
-            <Field label="Lý do">
-              <Input
-                className="w-full"
-                value={reason}
-                placeholder="Ví dụ: nguồn đang bảo trì"
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </Field>
-          </div>
-        </ConfirmDialog>
-        <ConfirmDialog
-          open={backfilling !== null}
-          size="md"
-          tone="primary"
-          title={`Chạy bù ${backfilling?.table_name ?? ''}?`}
-          confirmLabel="Chạy bù"
-          onConfirm={() => {
-            if (!backfilling) return;
-            backfill.run({ job: backfilling, from: fromDay, to: toDay });
-          }}
-          onCancel={() => setBackfilling(null)}
-        >
-          <div className="flex flex-col gap-da-md">
-            <p>Nạp lại khoảng ngày từ nguồn; con trỏ incremental/CDC của job không đổi.</p>
-            <Field label="Từ ngày">
-              <Input
-                type="date"
-                className="w-full"
-                value={fromDay}
-                onChange={(e) => setFromDay(e.target.value)}
-              />
-            </Field>
-            <Field label="Đến ngày">
-              <Input
-                type="date"
-                className="w-full"
-                value={toDay}
-                onChange={(e) => setToDay(e.target.value)}
-              />
-            </Field>
-          </div>
-        </ConfirmDialog>
-      </div>
+          </Field>
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={backfilling !== null}
+        size="md"
+        tone="primary"
+        title={`Chạy bù ${backfilling?.table_name ?? ''}?`}
+        confirmLabel="Chạy bù"
+        onConfirm={() => {
+          if (!backfilling) return;
+          backfill.run({ job: backfilling, from: fromDay, to: toDay });
+        }}
+        onCancel={() => setBackfilling(null)}
+      >
+        <div className="flex flex-col gap-da-md">
+          <p>Nạp lại khoảng ngày từ nguồn; con trỏ incremental/CDC của job không đổi.</p>
+          <Field label="Từ ngày">
+            <Input
+              type="date"
+              className="w-full"
+              value={fromDay}
+              onChange={(e) => setFromDay(e.target.value)}
+            />
+          </Field>
+          <Field label="Đến ngày">
+            <Input
+              type="date"
+              className="w-full"
+              value={toDay}
+              onChange={(e) => setToDay(e.target.value)}
+            />
+          </Field>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }
+
+/** A whole-table job has no days to choose: every run loads all of it. */
+const takesDates = (job: IngestionJob) => canRun(job) && job.method !== 'schedule';
 
 function hoursLabel(hours: NonNullable<IngestionJob['hours']>): string {
   const ok = hours.filter((h) => h === 'ok').length;
