@@ -180,8 +180,10 @@ nằm trong `features/notifications/backendLinks.json`: `tests/unit/repo/test_no
   chờ bạn (yêu cầu HITL đang mở), nút Agent, tài khoản (Hồ sơ, Thông báo, Phím tắt, Đăng xuất). Chưa có nút
   trợ giúp.
 - **Sidebar của app** (`AreaSidebar`, 220px, nền `--muted`): tên app, chọn Data Space, rồi các nhóm của
-  `AREA_RAILS`, mỗi mục một icon và số đếm. Trang con (`DOOR_LINKS`) thụt vào dưới trang cha; trang chi
-  tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
+  `AREA_RAILS`, mỗi mục một icon và số đếm. App có từ hai nhóm trở lên thì mỗi nhóm gập lại dưới tiêu đề
+  của nó (nút có mũi tên, `aria-expanded`): nhóm chứa trang đang mở tự mở, nhóm người dùng mở thì giữ mở
+  qua các lần vào (`localStorage` `da.sidebar.open.<app>`). Trang con (`DOOR_LINKS`) thụt vào dưới trang
+  cha và chỉ hiện khi trang cha hoặc một trang con đang mở; trang chi tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
   Người chỉ hỏi không thấy các trang chuẩn bị dữ liệu (`ASKER_*_HIDDEN`). Thu gọn là ẩn hẳn, nhớ trong
   `localStorage`. Trang chủ (`AREA_LANDING`) không có sidebar; khi đó, hoặc khi sidebar thu
   gọn, menu Data Space nằm ở cột icon.
