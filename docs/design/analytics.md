@@ -99,7 +99,8 @@ thành code; FK không vào đường biên dịch (chỉ metadata agent/FE đ�
 Steward cũng quản qua REST (nhóm "Lớp ngữ cảnh", capability `steward`/`ask`): `GET/POST /v1/data-elements`,
 `GET/PATCH /v1/data-elements/{id}`, `POST /v1/data-elements/{id}:retire`. Tạo ghi thẳng `active` (viết như đọc);
 `:retire` bị từ chối `409 in_use` khi còn measure/dimension `data_element_id` trỏ tới (guard tham chiếu, soi theo
-`ConstraintReferenceGuard` của qOntology). Màn quản lý trên Semantic models là DF-36c (còn mở).
+`ConstraintReferenceGuard` của qOntology). Màn quản lý ở `frontend/src/features/semantics/DataElementsPage.tsx`
+(điều hướng Dữ liệu › Ngữ nghĩa › Chuẩn kiểu dữ liệu): bảng có tìm/lọc/trang, hộp thoại tạo·sửa, ngừng dùng.
 
 ## 4. Tool `insights`
 

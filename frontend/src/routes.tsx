@@ -60,6 +60,7 @@ const CrawlConsolidationPage = React.lazy(() => import('./features/crawl/CrawlCo
 const EntityModelPage = React.lazy(() => import('./features/semantics/EntityModelPage'));
 const MetricCatalogPage = React.lazy(() => import('./features/semantics/MetricCatalogPage'));
 const GlossaryPage = React.lazy(() => import('./features/semantics/GlossaryPage'));
+const DataElementsPage = React.lazy(() => import('./features/semantics/DataElementsPage'));
 const ContextEvalPage = React.lazy(() => import('./features/semantics/ContextEvalPage'));
 const AnswerProductsPage = React.lazy(
   () => import('./features/answer-products/AnswerProductsPage'),
@@ -222,6 +223,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     ENTITIES: { render: () => <EntityModelPage /> },
     METRIC_CATALOG: { render: () => <MetricCatalogPage /> },
     GLOSSARY: { render: () => <GlossaryPage /> },
+    DATA_ELEMENTS: { render: () => <DataElementsPage /> },
     CONTEXT_EVAL: { render: () => <ContextEvalPage /> },
     // P07 data product (context.data_product), not P06's shared DATA_PRODUCTS; /data/answer_products/<id>.
     ANSWER_PRODUCTS: { render: () => <AnswerProductsPage /> },

@@ -681,9 +681,56 @@ function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
   };
 }
 
+type DataElementWire = components['schemas']['DataElementView'];
+
+function dataElementFixture(): DataElementWire[] {
+  const base = {
+    data_space_id: DS,
+    description: null,
+    unit: null,
+    decimals: null,
+    format: null,
+    min_value: null,
+    max_value: null,
+    min_length: null,
+    max_length: null,
+    validation_pattern: null,
+    allowed_values: [] as string[],
+    example_value: null,
+    status: 'active',
+    created_at: AT,
+    updated_at: AT,
+  };
+  return [
+    {
+      ...base,
+      id: 'de-tien-vnd',
+      code: 'TIEN_VND',
+      name: 'Số tiền (VND)',
+      base_type: 'decimal',
+      unit: 'đồng',
+      decimals: 0,
+      min_value: '0',
+      example_value: '1000000',
+    },
+    {
+      ...base,
+      id: 'de-ty-le',
+      code: 'TY_LE_PHAN_TRAM',
+      name: 'Tỷ lệ (%)',
+      base_type: 'decimal',
+      unit: '%',
+      decimals: 2,
+      min_value: '0',
+      max_value: '100',
+    },
+  ];
+}
+
 export function createSemanticLayerHandlers() {
   let glossary = glossaryFixture();
   let unknown = unknownFixture();
+  let dataElements = dataElementFixture();
   let declared: DeclaredRelationship[] = [];
   let links = entityLinks();
   const entities = createEntityWriteHandlers(() => declared);
@@ -767,6 +814,39 @@ export function createSemanticLayerHandlers() {
       glossary = [...glossary, created];
       unknown = unknown.filter((u) => u.draft.term !== body.term);
       return HttpResponse.json(termWire(created), { status: 201 });
+    }),
+    http.get('*/v1/data-elements', ({ request }) => {
+      const status = new URL(request.url).searchParams.get('status');
+      return page(dataElements.filter((d) => !status || d.status === status));
+    }),
+    http.post('*/v1/data-elements', async ({ request }) => {
+      const body = (await request.json()) as Partial<DataElementWire> & { code: string };
+      if (dataElements.some((d) => d.code === body.code && d.status !== 'retired'))
+        return problem(409, 'conflict', 'Mã đã dùng.');
+      const created: DataElementWire = {
+        ...dataElementFixture()[0],
+        ...body,
+        id: `de-new-${dataElements.length}`,
+        status: 'active',
+      } as DataElementWire;
+      dataElements = [...dataElements, created];
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch('*/v1/data-elements/:id', async ({ params, request }) => {
+      const body = (await request.json()) as Partial<DataElementWire>;
+      let updated: DataElementWire | undefined;
+      dataElements = dataElements.map((d) =>
+        d.id === params.id ? (updated = { ...d, ...body }) : d,
+      );
+      return updated ? HttpResponse.json(updated) : problem(404, 'not_found', 'Không có.');
+    }),
+    http.post('*/v1/data-elements/:rest', ({ params }) => {
+      const id = String(params.rest).replace(/:retire$/, '');
+      let retired: DataElementWire | undefined;
+      dataElements = dataElements.map((d) =>
+        d.id === id ? (retired = { ...d, status: 'retired' }) : d,
+      );
+      return retired ? HttpResponse.json(retired) : problem(404, 'not_found', 'Không có.');
     }),
     http.get('*/v1/eval-sets', () => page([evalRowWire(evalFixture())])),
     http.get('*/v1/eval-sets/:id', ({ params }) =>
