@@ -148,6 +148,8 @@ class Layer:
     history: Mapping[uuid.UUID, tuple[TableVersion, ...]] = field(default_factory=dict)
     # Named business conditions in force for the Data Space, by code (DF-28, loaded in loader.py).
     business_conditions: Mapping[str, ConditionNode] = field(default_factory=dict)
+    # The version id in force of each business condition, by code — carried onto the receipt.
+    business_condition_version_ids: Mapping[str, uuid.UUID] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -339,6 +341,8 @@ class Compiled:
     certified: bool
     sql_sha256: str
     compiler_version: str = COMPILER_VERSION
+    # Versions of the named business conditions (DF-28) applied to this reading, for the receipt.
+    business_condition_version_ids: tuple[uuid.UUID, ...] = ()
 
 
 def _table(t: Table, alias: str) -> exp.Table:
@@ -1151,4 +1155,9 @@ def compile_metric(request: Request, layer: Layer, *, dialect: str) -> Compiled:
         decimals=metric.decimals,
         certified=metric.certified,
         sql_sha256=hashlib.sha256(sql.encode()).hexdigest(),
+        business_condition_version_ids=tuple(
+            layer.business_condition_version_ids[code]
+            for code in metric.business_condition_codes
+            if code in layer.business_condition_version_ids
+        ),
     )

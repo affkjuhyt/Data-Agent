@@ -226,6 +226,8 @@ def compared(ds: Dataset) -> tuple[int, int, list[int]] | None:
 class Workspace:
     datasets: dict[str, Dataset] = field(default_factory=dict)
     citations: list[dict[str, Any]] = field(default_factory=list)
+    # Version ids of named business conditions applied this turn (DF-28), for the answer's receipt.
+    business_condition_version_ids: set[uuid.UUID] = field(default_factory=set)
     _seq: int = 0
 
     def add(self, **kwargs: Any) -> Dataset:
