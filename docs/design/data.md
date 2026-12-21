@@ -85,6 +85,15 @@ và tệp thì không có.
 - **Lý do kiểm tra không đạt** là một câu chỉ chỗ cần xem (`source_tests._login_reason`): sai tài khoản, không mở được
   database, không tìm thấy máy chủ, không tới được máy chủ, TLS. Câu của driver không được lưu vì có thể chứa tên tài khoản.
   SQL Server không phân biệt được sai mật khẩu với sai tên database.
+- **Form theo loại.** Mỗi loại khai báo các ô của mình trong `source_drivers/registry.py` (`FormField`); `GET /v1/connectors`
+  trả danh sách ô ở `form`, và `ConnectionFields.tsx` vẽ cho cả màn Kết nối lẫn bước 2 của "Kết nối nguồn". Lựa chọn TLS lấy từ
+  `ssl_modes`. Ô bí mật tên là `secret`, chỉ đi vào OpenBao.
+- **"Kết nối nguồn" kiểm tra kết nối trước, tạo nguồn sau** (`ConnectPage`): bước 2 chọn kết nối có sẵn hoặc tạo mới, bước 3
+  kiểm tra kết nối rồi mới tạo nguồn qua `connection_id`, kiểm tra nguồn và quét. Kết nối của Data Space khác không kiểm tra
+  được từ đây, nên bước 3 hiện kết quả gần nhất của nó.
+- **Chọn schema** (PostgreSQL, SQL Server; `Driver.schemas`): `last_test.schemas` liệt kê schema tài khoản đọc được kèm số bảng;
+  lựa chọn nằm ở nguồn (`scan_schemas`), để trống thì đọc `public` hoặc `dbo`. Khi chưa chọn, quyền ghi được xét trên mọi schema
+  tài khoản thấy; đổi `scan_schemas` đưa nguồn về `draft` (`schemas_changed`) vì tài khoản có thể ghi được ở schema mới.
 - **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, tạo, sửa, kiểm tra, xoá; kết nối dùng chung của Data Space khác
   chỉ xem.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.

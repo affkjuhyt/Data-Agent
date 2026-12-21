@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from libs.source_drivers import registry
+from libs.source_drivers import registry, ssl_modes
 from libs.sql_guard import dialect_of
 
 pytestmark = [pytest.mark.unit]
@@ -21,7 +21,12 @@ def test_a_registered_kind_is_read_quoted_and_scanned(kind: str) -> None:
     assert caps.scan in {"pg_catalog", "information_schema", "clickhouse_system"}
     assert caps.profile in {"sql", "clickhouse_http"}
     assert caps.stream in {"asyncpg", "driver"} and caps.cursor in {"pg_catalog", "sql"}
-    assert d.default_port > 0 and d.prep_notes
+    fields = {f.name: f for f in d.form}
+    assert {n for n, f in fields.items() if f.required} >= {"host", "port", "username"}
+    assert isinstance(fields["port"].default, int) and d.prep_notes
+    # What the form offers is what the driver honours, and its default is one of them.
+    offered = {value for value, _ in fields["sslmode"].options}
+    assert offered == set(ssl_modes(kind)) and fields["sslmode"].default in offered
 
 
 def test_a_kind_without_a_driver_is_refused() -> None:
