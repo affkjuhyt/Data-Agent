@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
+import { CHAT_COLUMN, ScrollToBottom, useStickToBottom } from '../../design-system/Chat';
 import { Drawer } from '../../design-system/Drawer';
 import { Notice } from '../../design-system/Notice';
 import { useToast } from '../../design-system/Toast';
@@ -23,6 +24,7 @@ import { inUse, listBusinessNotes } from '../../lib/v1/businessNotes';
 import { saveAnswerAsBoard, saveAnswerToSession } from '../../lib/v1/questions';
 import { listCollections, listDocuments } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
+import { cn } from '../../lib/utils';
 import { agentSuggestions } from '../../lib/sampleQuestion';
 import { ReceiptDrawer } from '../answer-receipt/AnswerReceiptPage';
 import { requestPage } from '../documents/focusPage';
@@ -251,6 +253,7 @@ export default function AskDataPage() {
     downloadCsv(csvFileName(m.questionText ?? 'cau-tra-loi'), toCsv(run.columns, run.rows));
   };
 
+  const thread = useStickToBottom<HTMLDivElement>(messages);
   const composer = (
     <ChatComposer
       state={options}
@@ -319,57 +322,66 @@ export default function AskDataPage() {
             </Button>
           )}
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {deletedId ? (
-            <div className="mx-auto w-full max-w-[720px] px-da-xl py-[8vh]">
-              <Notice
-                tone="warning"
-                action={
-                  <Button kind="secondary" size="sm" onClick={() => void restoreDeleted()}>
-                    Khôi phục
-                  </Button>
-                }
-              >
-                Hội thoại này đã xoá
-              </Notice>
-            </div>
-          ) : messages.length === 0 && !hydrating ? (
-            <EmptyChat
-              name={user.name}
-              starters={suggestions.questions}
-              startersLabel={suggestions.label}
-              composer={composer}
-              onAsk={ask}
-              onOpen={openConversation}
-            />
-          ) : (
-            <Thread
-              messages={messages}
-              busy={sending}
-              handlers={{
-                onRetry: (id) => void retry(id),
-                // Only the asker edits the plan (PATCH /v1/questions/{id}/plan answers 404 to others).
-                onEditReading: !askerId || askerId === user.id ? editReading : undefined,
-                onReceipt: (answerId) => setReceiptFor(answerId),
-                // UC-07-12: the answer as a page version for review (SaveToKnowledgeDialog).
-                onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),
-                onSaveSession: (m) => setSessionFor(m),
-                onAsk: ask,
-                // A question back is answered by asking again in the same conversation (UC-01-04); its
-                // card reads "Đã chọn: …" once the answer is in the thread (Thread's answeredWith).
-                onAnswerClarification: (_id, reply) => ask(reply.text),
-                onExportCsv: exportCsv,
-                onOpenExplore: openExplore,
-                // Another app: a page load.
-                onOpenAgent: (id) => navigate('agents', 'AGENT', id),
-                onOpenReport: (answerId) => navigate('analyst', 'ARTIFACT', answerId),
-              }}
-              onShowPanel={turnPanel.show}
-            />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={thread.ref}
+            onScroll={thread.onScroll}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            {deletedId ? (
+              <div className="mx-auto w-full max-w-[720px] px-da-xl py-[8vh]">
+                <Notice
+                  tone="warning"
+                  action={
+                    <Button kind="secondary" size="sm" onClick={() => void restoreDeleted()}>
+                      Khôi phục
+                    </Button>
+                  }
+                >
+                  Hội thoại này đã xoá
+                </Notice>
+              </div>
+            ) : messages.length === 0 && !hydrating ? (
+              <EmptyChat
+                name={user.name}
+                starters={suggestions.questions}
+                startersLabel={suggestions.label}
+                composer={composer}
+                onAsk={ask}
+                onOpen={openConversation}
+              />
+            ) : (
+              <Thread
+                messages={messages}
+                busy={sending}
+                handlers={{
+                  onRetry: (id) => void retry(id),
+                  // Only the asker edits the plan (PATCH /v1/questions/{id}/plan answers 404 to others).
+                  onEditReading: !askerId || askerId === user.id ? editReading : undefined,
+                  onReceipt: (answerId) => setReceiptFor(answerId),
+                  // UC-07-12: the answer as a page version for review (SaveToKnowledgeDialog).
+                  onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),
+                  onSaveSession: (m) => setSessionFor(m),
+                  onAsk: ask,
+                  // A question back is answered by asking again in the same conversation (UC-01-04); its
+                  // card reads "Đã chọn: …" once the answer is in the thread (Thread's answeredWith).
+                  onAnswerClarification: (_id, reply) => ask(reply.text),
+                  onExportCsv: exportCsv,
+                  onOpenExplore: openExplore,
+                  // Another app: a page load.
+                  onOpenAgent: (id) => navigate('agents', 'AGENT', id),
+                  onOpenReport: (answerId) => navigate('analyst', 'ARTIFACT', answerId),
+                }}
+                onShowPanel={turnPanel.show}
+              />
+            )}
+          </div>
+          {!thread.atBottom && messages.length > 0 && (
+            <ScrollToBottom onClick={thread.scrollToBottom} />
           )}
         </div>
         {!deletedId && (messages.length > 0 || hydrating) && (
-          <div className="mx-auto w-full max-w-[880px] px-da-xl pb-da-xl pt-da-sm">
+          <div className={cn(CHAT_COLUMN, 'pb-da-xl pt-da-sm')}>
             {queued.length > 0 && (
               <p className="m-0 mb-da-sm truncate text-muted-foreground da-caption">
                 Đang chờ {queued.length} câu: {queued.join(' · ')}

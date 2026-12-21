@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
+import { SuggestionPills } from '../../../design-system/Chat';
 import { Notice } from '../../../design-system/Notice';
 import { StatusChip } from '../../../design-system/StatusChip';
 import type { ExploreHandoff } from '../../explore/handoff';
@@ -66,9 +67,12 @@ export function AssistantTurn({
   onOpenAgent,
   onOpenReport,
   answeredWith,
+  last = true,
 }: {
   /** The question that answered this turn's question back: the card is then read only. */
   answeredWith?: string;
+  /** The newest turn keeps its actions in view; earlier ones show them on hover or focus. */
+  last?: boolean;
   message: AskMessage;
   busy: boolean;
   onRetry: (id: string) => void;
@@ -144,7 +148,7 @@ export function AssistantTurn({
   );
 
   return (
-    <article className="flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
+    <article className="group/turn flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
       {waiting && runningLine('Đang tính')}
 
       {message.refusal ? (
@@ -235,7 +239,7 @@ export function AssistantTurn({
           size="sm"
           icon="sparkles"
           onClick={() => openPanel('steps')}
-          className="w-fit max-w-full px-0 text-muted-foreground"
+          className="-ml-da-sm w-fit max-w-full px-da-sm text-muted-foreground"
         >
           <span className="truncate">
             {steps.length ? `Cách làm · ${stepsSummary(steps, message.durationMs)}` : 'Cách làm'}
@@ -260,37 +264,45 @@ export function AssistantTurn({
         )}
 
       {finished && !message.refusal && !!message.suggestions?.length && (
-        <div className="flex flex-wrap gap-da-sm" aria-label="Hỏi tiếp">
-          {/* E5: each once, at most three, whichever path wrote them (the governed path's own
-              suggestions were four). */}
-          {[...new Set(message.suggestions)].slice(0, 3).map((q) => (
-            <Button key={q} kind="secondary" size="sm" disabled={busy} onClick={() => onAsk(q)}>
-              {q}
-            </Button>
-          ))}
-        </div>
+        // E5: each once, at most three, whichever path wrote them.
+        <SuggestionPills
+          label="Hỏi tiếp"
+          items={[...new Set(message.suggestions)].slice(0, 3)}
+          onPick={onAsk}
+          disabled={busy}
+        />
       )}
 
       {!running && message.answerId && (
-        <TurnFooter
-          timestamp={message.timestamp}
-          text={message.content}
-          receipt={hasReceipt(message)}
-          answerId={message.answerId}
-          myFeedback={message.myFeedback ?? null}
-          reportPending={reportedNow || Boolean(message.myReportPending)}
-          onRetry={() => onRetry(message.id)}
-          onReported={() => setReportedNow(true)}
-          onReceipt={() => onReceipt(message.answerId!)}
-          onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
-          onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
-          answeredBy={message.answeredBy}
-          onOpenAgent={onOpenAgent}
-          onOpenReport={openReport}
-          onExport={
-            run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
+        <div
+          className={
+            last
+              ? undefined
+              : 'opacity-0 transition-opacity duration-150 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100'
           }
-        />
+        >
+          <TurnFooter
+            timestamp={message.timestamp}
+            text={message.content}
+            receipt={hasReceipt(message)}
+            answerId={message.answerId}
+            myFeedback={message.myFeedback ?? null}
+            reportPending={reportedNow || Boolean(message.myReportPending)}
+            onRetry={() => onRetry(message.id)}
+            onReported={() => setReportedNow(true)}
+            onReceipt={() => onReceipt(message.answerId!)}
+            onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
+            onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
+            answeredBy={message.answeredBy}
+            onOpenAgent={onOpenAgent}
+            onOpenReport={openReport}
+            onExport={
+              run && (run.rows.length > 0 || message.answerId)
+                ? () => setExportOpen(true)
+                : undefined
+            }
+          />
+        </div>
       )}
 
       {/* A failed turn has no answer to report or copy, but its question can be asked again. */}

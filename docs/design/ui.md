@@ -201,7 +201,8 @@ nằm trong `features/notifications/backendLinks.json`: `tests/unit/repo/test_no
 
 `AgentPanel`, 360px bên phải; dưới 1024px nổi trên nội dung, dưới 768px rộng hết màn. Bật bằng nút ở cột
 icon hoặc phím `.`, Esc đóng, chỉ mở khi Data Space đã sẵn sàng. Hỏi qua cùng `POST /v1/questions` và
-`useQuestionStream` của Hỏi đáp; "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
+`useQuestionStream` của Hỏi đáp, trên cùng khuôn chat của §5.1 (bong bóng, `PromptBox`, pill gợi ý, bám đáy, câu
+trả lời vẽ markdown); "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
 đang mở được hiện, chưa gửi kèm câu hỏi (AN-02). Đây là chữ ký của sản phẩm: agent ở cạnh mọi màn.
 
 ### 3.5 Điện thoại
@@ -415,8 +416,16 @@ và mở lại được.
     `:restore` xong rồi mở lại), không phải trang lỗi chung.
 - Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
-- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), hội thoại gần đây),
+- Giữa: `EmptyChat` khi chưa hỏi (lời chào và ô hỏi ở giữa màn, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), thành pill dưới ô hỏi, rồi hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
+- Khuôn chat chung (`design-system/Chat.tsx`, theo ChatGPT và Claude), dùng cho Hỏi đáp và `AgentPanel`: một cột
+  đọc ở giữa (`CHAT_COLUMN`, tối đa 768px) cho cả luồng và ô hỏi; câu của người hỏi là bong bóng bên phải
+  (`UserBubble`), câu của agent là chữ thường không khung; ô hỏi là `PromptBox` (thẻ bo tròn, chữ ở trên, hàng
+  công cụ dưới: "+", agent trả lời dạng `Select` `look="ghost"`, nút gửi tròn); câu gợi ý và "Hỏi tiếp" là
+  `SuggestionPills`. Luồng bám đáy (`useStickToBottom`): chữ mới kéo luồng xuống khi người đọc đang ở cuối, cuộn lên
+  đọc thì thôi và hiện nút tròn "Xuống tin mới nhất". Hàng thao tác dưới câu trả lời luôn hiện ở lượt cuối, ở
+  lượt trước hiện khi rê chuột hoặc focus. Con số vẫn đứng trước (E1): dòng "Cách làm" nằm dưới câu trả lời,
+  không lên trên như "Thought for" của ChatGPT.
 - Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn, các tệp. Từ 1280px trở lên
   khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
   trang mở khung trên lượt cuối, tab gần nhất, hoặc đóng nó.

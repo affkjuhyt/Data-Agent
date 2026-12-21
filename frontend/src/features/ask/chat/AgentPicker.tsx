@@ -16,7 +16,8 @@ export function AgentPicker({
     <Select
       label="Agent trả lời"
       size="sm"
-      className="w-[180px] shrink-0"
+      look="ghost"
+      className="w-[170px] shrink-0"
       options={[
         { value: SYSTEM, label: 'Hệ thống chọn' },
         ...agents.map((a) => ({ value: a.id, label: a.name })),

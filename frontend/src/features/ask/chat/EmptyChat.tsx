@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { Button } from '../../../design-system/Button';
+import { SuggestionPills } from '../../../design-system/Chat';
 import { titleOf } from './ConversationRow';
 import { useConversations } from './useConversations';
 
-/** Empty Hỏi: greeting, composer, starters, then recent threads (Holistics Home-style). */
+/** Empty Hỏi, as ChatGPT opens: a greeting over the prompt box in the middle, starters under it as
+ *  pills, then the recent threads. */
 export function EmptyChat({
   name,
   starters,
@@ -22,8 +24,8 @@ export function EmptyChat({
 }) {
   const recent = useConversations({ pinned: false }, { pageSize: 5 }).rows;
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-da-2xl px-da-xl py-[8vh]">
-      <div className="flex flex-col gap-da-sm">
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-da-xl px-da-xl py-[6vh]">
+      <div className="flex flex-col items-center gap-da-sm text-center">
         <h2 className="m-0 text-foreground da-display">Xin chào {name}</h2>
         <p className="m-0 max-w-[36rem] text-muted-foreground da-body">
           Hỏi số liệu, tài liệu hay dự báo. Con số đứng trước; cách tính và cách làm nằm trong mục
@@ -31,25 +33,18 @@ export function EmptyChat({
         </p>
       </div>
       {composer}
-      {starters.length > 0 && startersLabel && (
-        <span className="-mb-da-lg text-muted-foreground da-caption">{startersLabel}</span>
-      )}
       {starters.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-[2px] p-0" aria-label="Câu hỏi gợi ý">
-          {starters.map((q) => (
-            <li key={q}>
-              <Button
-                wrap
-                kind="ghost"
-                icon="arrow-up"
-                onClick={() => onAsk(q)}
-                className="h-auto w-full justify-start px-da-md py-da-sm text-left da-body [&>svg]:rotate-90"
-              >
-                {q}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col items-center gap-da-sm">
+          {startersLabel && (
+            <span className="text-muted-foreground da-caption">{startersLabel}</span>
+          )}
+          <SuggestionPills
+            label="Câu hỏi gợi ý"
+            items={starters}
+            onPick={onAsk}
+            className="justify-center"
+          />
+        </div>
       )}
       {recent.length > 0 && (
         <section aria-label="Cuộc trò chuyện gần đây" className="flex flex-col gap-da-xs">

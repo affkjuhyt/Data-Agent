@@ -5,6 +5,7 @@
  * against this answer: the metric and period carry over, the member becomes a filter and the cut
  * replaces the axis.
  */
+import { Select } from '../../../design-system/Select';
 import { SuggestionChip } from '../../../design-system/SuggestionChip';
 import { drillQuestion, type Drill } from '../dataAnswer';
 
@@ -26,23 +27,17 @@ export function DrillPicker({
   if (!members.length) return null;
   return (
     <div role="group" aria-label="Đi sâu" className="flex flex-wrap items-center gap-da-sm">
-      <label className="inline-flex items-center gap-da-sm text-muted-foreground da-caption">
-        Đi sâu {drill.axis}
-        <select
-          aria-label={drill.axis}
-          value={picked ?? ''}
-          disabled={disabled}
-          onChange={(e) => onPick(e.target.value || null)}
-          className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
-        >
-          <option value="">chọn…</option>
-          {members.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-      </label>
+      <span className="text-muted-foreground da-caption">Đi sâu {drill.axis}</span>
+      <Select
+        label={drill.axis}
+        size="sm"
+        placeholder="chọn…"
+        className="w-[200px]"
+        disabled={disabled}
+        options={members.map((m) => ({ value: m, label: m }))}
+        value={picked}
+        onChange={onPick}
+      />
       {picked && (
         <>
           <span className="text-muted-foreground da-caption">theo</span>

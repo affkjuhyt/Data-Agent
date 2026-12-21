@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch } from 'react';
 import { AutocompleteTextArea, type Suggestion } from '../../../design-system/AutocompleteTextArea';
 import { Button } from '../../../design-system/Button';
+import { PromptBox } from '../../../design-system/Chat';
 import { Icon } from '../../../design-system/Icon';
 import { Tooltip } from '../../../design-system/Tooltip';
 import type { ExploreModel } from '../../../lib/v1/explore';
@@ -15,7 +16,8 @@ import {
 } from './composerState';
 
 /*
- * The question box (design C3): "+" opens its options, "@" pins a metric or dimension and "/"
+ * The question box (design C3), laid out as ChatGPT's: the field on top, its tools under it.
+ * "+" opens its options, "@" pins a metric or dimension and "/"
  * lists the chat commands; the options show as chips above the field (composerState). Enter
  * hands the typed text to the page, which applies the chips; Shift+Enter breaks the line; "Dừng"
  * stops the answer coming in. The state lives with the page, so the chips outlive the box moving
@@ -111,7 +113,7 @@ export function ChatComposer({
   const chips = composerChips(state);
 
   return (
-    <div className="relative flex flex-col gap-da-xs rounded-xl border border-border-strong bg-card px-da-md py-da-sm shadow-sm focus-within:border-ring">
+    <PromptBox>
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-da-xs">
           {chips.map((chip) => (
@@ -135,7 +137,30 @@ export function ChatComposer({
           ))}
         </div>
       )}
-      <div className="flex items-end gap-da-sm">
+      <AutocompleteTextArea
+        textAreaRef={ref}
+        value={text}
+        autoFocus={autoFocus}
+        label="Câu hỏi"
+        placeholder={sending ? 'Đang trả lời… gõ tiếp để xếp câu hỏi' : 'Hỏi về dữ liệu'}
+        onChange={(next) => {
+          setText(next);
+          resize();
+        }}
+        suggestions={suggestions}
+        suggestionsLabel={commands.length > 0 ? 'Lệnh chat' : 'Ngữ cảnh'}
+        onPick={pick}
+        listClassName="absolute bottom-full left-0 z-[var(--z-popover)] mb-da-xs w-full max-w-[480px]"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        // The box shows the focus (focus-within); a ring on the field inside it would be a second.
+        className="max-h-[200px] min-h-6 w-full resize-none bg-transparent px-da-xs text-foreground outline-none da-body placeholder:text-muted-foreground focus-visible:shadow-none"
+      />
+      <div className="flex items-center gap-da-xs">
         <ComposerMenu
           state={state}
           dispatch={dispatch}
@@ -146,28 +171,7 @@ export function ChatComposer({
         {agents.length > 0 && onAgentChange && (
           <AgentPicker agents={agents} value={state.agentId} onChange={onAgentChange} />
         )}
-        <AutocompleteTextArea
-          textAreaRef={ref}
-          value={text}
-          autoFocus={autoFocus}
-          label="Câu hỏi"
-          placeholder={sending ? 'Đang trả lời… gõ tiếp để xếp câu hỏi' : 'Hỏi về dữ liệu'}
-          onChange={(next) => {
-            setText(next);
-            resize();
-          }}
-          suggestions={suggestions}
-          suggestionsLabel={commands.length > 0 ? 'Lệnh chat' : 'Ngữ cảnh'}
-          onPick={pick}
-          listClassName="absolute bottom-full left-0 z-[var(--z-popover)] mb-da-xs w-full max-w-[480px]"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          className="max-h-[200px] min-h-8 flex-1 resize-none bg-transparent py-1.5 text-foreground outline-none da-body placeholder:text-muted-foreground"
-        />
+        <span className="flex-1" />
         {sending ? (
           <Button
             kind="secondary"
@@ -175,7 +179,7 @@ export function ChatComposer({
             size="sm"
             aria-label="Dừng"
             onClick={onStop}
-            className="size-8 px-0"
+            className="size-8 rounded-full px-0"
           />
         ) : null}
         <Button
@@ -185,9 +189,9 @@ export function ChatComposer({
           aria-label="Gửi câu hỏi"
           disabled={!canSend}
           onClick={submit}
-          className="size-8 px-0"
+          className="size-8 rounded-full px-0"
         />
       </div>
-    </div>
+    </PromptBox>
   );
 }
