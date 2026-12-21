@@ -130,7 +130,10 @@ async def load_space(
             .join(
                 context.ValueIndex, context.ValueIndex.dimension_id == context.SemanticDimension.id
             )
-            .where(context.SemanticEntity.data_space_id == space_id)
+            .where(
+                context.SemanticEntity.data_space_id == space_id,
+                context.SemanticEntity.status == "active",
+            )
         )
     ).all()
     for dataset_id, expression, value in dims:
@@ -164,7 +167,10 @@ async def load_space(
                     context.SemanticDimension,
                     context.SemanticDimension.entity_id == context.SemanticEntity.id,
                 )
-                .where(context.SemanticEntity.data_space_id == space_id)
+                .where(
+                    context.SemanticEntity.data_space_id == space_id,
+                    context.SemanticEntity.status == "active",
+                )
             )
         ).all()
     }
@@ -266,13 +272,19 @@ async def _definitions(
         e.id: e
         for e in (
             await session.scalars(
-                select(ctx.SemanticEntity).where(ctx.SemanticEntity.data_space_id == space_id)
+                select(ctx.SemanticEntity).where(
+                    ctx.SemanticEntity.data_space_id == space_id,
+                    ctx.SemanticEntity.status == "active",
+                )
             )
         ).all()
     }
     dims = (
         await session.scalars(
-            select(ctx.SemanticDimension).where(ctx.SemanticDimension.data_space_id == space_id)
+            select(ctx.SemanticDimension).where(
+                ctx.SemanticDimension.data_space_id == space_id,
+                ctx.SemanticDimension.entity_id.in_(list(entities)),
+            )
         )
     ).all()
     time_of = {d.entity_id: d.expression.strip('"') for d in dims if d.is_time}
@@ -281,7 +293,10 @@ async def _definitions(
         m.code: m
         for m in (
             await session.scalars(
-                select(ctx.SemanticMeasure).where(ctx.SemanticMeasure.data_space_id == space_id)
+                select(ctx.SemanticMeasure).where(
+                    ctx.SemanticMeasure.data_space_id == space_id,
+                    ctx.SemanticMeasure.entity_id.in_(list(entities)),
+                )
             )
         ).all()
     }

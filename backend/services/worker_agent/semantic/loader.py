@@ -150,12 +150,18 @@ async def load(
     history = await _history(session, [t.dataset_id for t in tables.values()])
     measures = (
         await session.scalars(
-            select(ctx.SemanticMeasure).where(ctx.SemanticMeasure.data_space_id == space_id)
+            select(ctx.SemanticMeasure).where(
+                ctx.SemanticMeasure.data_space_id == space_id,
+                ctx.SemanticMeasure.entity_id.in_([e.id for e in entities]),
+            )
         )
     ).all()
     dims = (
         await session.scalars(
-            select(ctx.SemanticDimension).where(ctx.SemanticDimension.data_space_id == space_id)
+            select(ctx.SemanticDimension).where(
+                ctx.SemanticDimension.data_space_id == space_id,
+                ctx.SemanticDimension.entity_id.in_([e.id for e in entities]),
+            )
         )
     ).all()
     joins = (
