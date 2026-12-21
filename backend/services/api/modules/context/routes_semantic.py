@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
-from sqlalchemy import delete, exists, func, literal, or_, select
+from sqlalchemy import Select, delete, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -37,6 +37,7 @@ from services.api.modules.context.common import (
     accepted,
     emit,
     field_error,
+    jsonable,
     keyset_page,
     normalize,
     now,
@@ -45,11 +46,14 @@ from services.api.modules.context.common import (
 from services.api.modules.context.schemas import (
     Accepted,
     DatasetRef,
+    EntityCreate,
     EntityDetail,
     EntityDimension,
     EntityMeasure,
     EntityMetric,
+    EntityPatch,
     EntityRelationship,
+    EntityRetire,
     EntityView,
     ExampleCreate,
     ExamplePatch,
@@ -830,6 +834,60 @@ async def list_entities(
     return Page(items=items, next_page_token=token)
 
 
+async def _entity(
+    session: AsyncSession,
+    principal: Principal,
+    data_space: uuid.UUID,
+    key: str,
+    *,
+    lock: bool = False,
+) -> context.SemanticEntity:
+    query = select(context.SemanticEntity).where(
+        context.SemanticEntity.org_id == principal.org_id,
+        context.SemanticEntity.data_space_id == data_space,
+        context.SemanticEntity.code == key,
+    )
+    # Locked before pending_change is read: two writers of one entity cannot both open a change.
+    row = await session.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise Problem(404, "not_found", "Entity not found.")
+    return row
+
+
+def _metrics_using(entity: context.SemanticEntity, dimension_ids: list[uuid.UUID]) -> Select[Any]:
+    """The non-retired metrics computed on the entity's table or broken down by one of its
+    dimensions (allowed_dimensions of their current version): (id, code, display_name, status)."""
+    metric, version = context.Metric, context.MetricVersion
+    uses = [metric.canonical_dataset_id == entity.primary_dataset_id]
+    if dimension_ids:
+        # Its own alias: the outer query joins metric_version too, and would correlate it away.
+        current = aliased(context.MetricVersion)
+        uses.append(
+            exists().where(
+                current.metric_id == metric.id,
+                current.version == metric.current_version,
+                or_(
+                    *(
+                        literal(d, UUID(as_uuid=True)) == func.any(current.allowed_dimensions)
+                        for d in dimension_ids
+                    )
+                ),
+            )
+        )
+    return (
+        select(metric.id, metric.code, version.display_name, metric.status)
+        .outerjoin(
+            version, (version.metric_id == metric.id) & (version.version == metric.current_version)
+        )
+        .where(
+            metric.org_id == entity.org_id,
+            metric.data_space_id == entity.data_space_id,
+            metric.status != "retired",
+            or_(*uses),
+        )
+    )
+
+
 @router.get(
     "/v1/entities/{key}",
     response_model=EntityDetail,
@@ -841,15 +899,7 @@ async def get_entity(
     data_space: CurrentDataSpace,
 ) -> EntityDetail:
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(
-            select(context.SemanticEntity).where(
-                context.SemanticEntity.org_id == principal.org_id,
-                context.SemanticEntity.data_space_id == data_space,
-                context.SemanticEntity.code == key,
-            )
-        )
-        if row is None:
-            raise Problem(404, "not_found", "Entity not found.")
+        row = await _entity(session, principal, data_space, key)
         (view,) = await _entity_views(session, [row], data_space)
         dimensions = (
             await session.scalars(
@@ -865,40 +915,9 @@ async def get_entity(
                 .order_by(context.SemanticMeasure.code)
             )
         ).all()
-        metric, version = context.Metric, context.MetricVersion
-        uses = [metric.canonical_dataset_id == row.primary_dataset_id]
-        if dimensions:
-            # A metric of another table that is broken down by one of the entity's dimensions
-            # (allowed_dimensions of its current version) uses the entity too.
-            # Its own alias: the outer query joins metric_version too, and would correlate it away.
-            current = aliased(context.MetricVersion)
-            uses.append(
-                exists().where(
-                    current.metric_id == metric.id,
-                    current.version == metric.current_version,
-                    or_(
-                        *(
-                            literal(d.id, UUID(as_uuid=True))
-                            == func.any(current.allowed_dimensions)
-                            for d in dimensions
-                        )
-                    ),
-                )
-            )
         metrics = (
             await session.execute(
-                select(metric.id, metric.code, version.display_name, metric.status)
-                .outerjoin(
-                    version,
-                    (version.metric_id == metric.id) & (version.version == metric.current_version),
-                )
-                .where(
-                    metric.org_id == principal.org_id,
-                    metric.data_space_id == data_space,
-                    metric.status != "retired",
-                    or_(*uses),
-                )
-                .order_by(metric.code)
+                _metrics_using(row, [d.id for d in dimensions]).order_by(context.Metric.code)
             )
         ).all()
     return EntityDetail(
@@ -910,6 +929,266 @@ async def get_entity(
             for m_id, code, name, status in metrics
         ],
     )
+
+
+_GRAIN = {"primary_dataset_id", "key_columns"}
+
+
+async def _check_table_and_keys(
+    session: AsyncSession,
+    data_space: uuid.UUID,
+    dataset_id: uuid.UUID,
+    key_columns: list[str],
+    *,
+    except_entity: uuid.UUID | None = None,
+) -> None:
+    """The table is of this Data Space and no other live entity holds it; the key columns are
+    columns of it."""
+    if not await _datasets_in_space(session, {dataset_id}, data_space):
+        raise field_error("primary_dataset_id", "The table must belong to this Data Space.")
+    entity = context.SemanticEntity
+    holder = await session.scalar(
+        select(entity.code).where(
+            entity.data_space_id == data_space,
+            entity.primary_dataset_id == dataset_id,
+            entity.status != "retired",
+            entity.id != except_entity if except_entity else literal(True),
+        )
+    )
+    if holder is not None:
+        raise Problem(409, "conflict", f"The table is already the entity {holder}'s.")
+    columns = set(
+        (
+            await session.scalars(
+                select(catalog.ColumnMeta.name).where(
+                    catalog.ColumnMeta.dataset_id == dataset_id,
+                    catalog.ColumnMeta.removed_in_version.is_(None),
+                )
+            )
+        ).all()
+    )
+    if unknown := [c for c in key_columns if c not in columns]:
+        raise field_error("key_columns", f"Not columns of the table: {', '.join(unknown)}.")
+
+
+async def _in_use(session: AsyncSession, row: context.SemanticEntity) -> tuple[int, int, int]:
+    """Dimensions, measures and non-retired metrics that use the entity."""
+    dimension_ids = list(
+        (
+            await session.scalars(
+                select(context.SemanticDimension.id).where(
+                    context.SemanticDimension.entity_id == row.id
+                )
+            )
+        ).all()
+    )
+    measures = await session.scalar(
+        select(func.count()).where(context.SemanticMeasure.entity_id == row.id)
+    )
+    metrics = await session.scalar(
+        select(func.count()).select_from(_metrics_using(row, dimension_ids).subquery())
+    )
+    return len(dimension_ids), measures or 0, metrics or 0
+
+
+async def _refuse_in_use(session: AsyncSession, row: context.SemanticEntity, what: str) -> None:
+    dimensions, measures, metrics = await _in_use(session, row)
+    if dimensions or measures or metrics:
+        raise Problem(
+            409,
+            "in_use",
+            f"{what}: the entity has {dimensions} dimension(s), {measures} measure(s) and"
+            f" {metrics} metric(s) using it; declare a new entity instead.",
+        )
+
+
+def _refuse_pending(row: context.SemanticEntity) -> None:
+    if row.pending_change is not None:
+        raise Problem(409, "pending_change", "The entity already has a change waiting for review.")
+
+
+def _propose(
+    session: AsyncSession,
+    principal: Principal,
+    row: context.SemanticEntity,
+    action: str,
+    event: str,
+    fields: dict[str, Any],
+    **payload: Any,
+) -> None:
+    """The pending change on the row and its event, in one transaction; updated_at stays, so the
+    accepted change can still tell whether the row moved under it."""
+    row.pending_change = {
+        "action": action,
+        "fields": jsonable(fields),
+        "requested_by": str(principal.user_id),
+        "requested_at": now().isoformat(),
+    }
+    emit(
+        session,
+        principal,
+        "semantic_entity",
+        row.id,
+        event,
+        entity_id=row.id,
+        data_space_id=row.data_space_id,
+        **payload,
+    )
+
+
+async def _entity_view(session: AsyncSession, row: context.SemanticEntity) -> EntityView:
+    await session.flush()
+    await session.refresh(row)
+    return (await _entity_views(session, [row], row.data_space_id))[0]
+
+
+@router.post(
+    "/v1/entities",
+    status_code=201,
+    response_model=EntityView,
+    **endpoint("POST", "/v1/entities", operation_id="createEntity"),
+)
+async def create_entity(
+    body: EntityCreate, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> EntityView:
+    """A draft, live only once review accepts it (the check of its key comes first)."""
+    async with transaction(ROLE, principal) as session:
+        taken = await session.scalar(
+            select(context.SemanticEntity.status).where(
+                context.SemanticEntity.data_space_id == data_space,
+                context.SemanticEntity.code == body.code,
+            )
+        )
+        if taken is not None:
+            raise Problem(409, "conflict", f"The code {body.code} is taken ({taken}).")
+        await _check_table_and_keys(session, data_space, body.primary_dataset_id, body.key_columns)
+        row = context.SemanticEntity(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            status="draft",
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+            **body.model_dump(),
+        )
+        session.add(row)
+        _propose(session, principal, row, "create", "entity.created", {})
+        return await _entity_view(session, row)
+
+
+@router.patch(
+    "/v1/entities/{key}",
+    status_code=202,
+    response_model=EntityView,
+    **endpoint("PATCH", "/v1/entities/{key}", operation_id="updateEntity"),
+)
+async def update_entity(
+    body: EntityPatch,
+    key: Annotated[str, Path(max_length=200)],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    request: Request,
+    response: Response,
+) -> EntityView:
+    """A draft is edited and sent to review again (200). An active entity keeps its row: the
+    change waits for review (202)."""
+    async with transaction(ROLE, principal) as session:
+        row = await _entity(session, principal, data_space, key, lock=True)
+        still_current(request, row.updated_at)
+        if row.status == "retired":
+            raise Problem(409, "invalid_state", "A retired entity is not edited.")
+        _refuse_pending(row)
+        sent = body.model_dump(include=body.model_fields_set)
+        after = {k: v for k, v in sent.items() if getattr(row, k) != v}
+        if not after:
+            raise field_error("body", "Nothing changes; use :submit to send the draft again.")
+        if after.keys() & _GRAIN:
+            await _check_table_and_keys(
+                session,
+                data_space,
+                after.get("primary_dataset_id", row.primary_dataset_id),
+                after.get("key_columns", row.key_columns),
+                except_entity=row.id,
+            )
+            if row.status == "active":
+                await _refuse_in_use(session, row, "The table and key cannot change")
+        if row.status == "draft":
+            for k, v in after.items():
+                setattr(row, k, v)
+            row.updated_by, row.updated_at = principal.user_id, now()
+            _propose(session, principal, row, "create", "entity.created", {})
+            response.status_code = 200
+        else:
+            _propose(
+                session,
+                principal,
+                row,
+                "update",
+                "entity.change_requested",
+                after,
+                requested_by=principal.user_id,
+                before={k: getattr(row, k) for k in after},
+                after=after,
+                base_updated_at=row.updated_at.isoformat(),
+            )
+        return await _entity_view(session, row)
+
+
+@router.post(
+    "/v1/entities/{key}:submit",
+    status_code=202,
+    response_model=EntityView,
+    **endpoint("POST", "/v1/entities/{key}:submit", operation_id="submitEntity"),
+)
+async def submit_entity(
+    key: Annotated[str, Path(max_length=200)],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> EntityView:
+    """Send a draft to review again as it is (after a refusal, or a key check its data failed)."""
+    async with transaction(ROLE, principal) as session:
+        row = await _entity(session, principal, data_space, key, lock=True)
+        if row.status != "draft":
+            raise Problem(
+                409, "invalid_state", f"The entity is {row.status}; only a draft is sent."
+            )
+        _refuse_pending(row)
+        _propose(session, principal, row, "create", "entity.created", {})
+        return await _entity_view(session, row)
+
+
+@router.post(
+    "/v1/entities/{key}:retire",
+    status_code=202,
+    response_model=EntityView,
+    **endpoint("POST", "/v1/entities/{key}:retire", operation_id="retireEntity"),
+)
+async def retire_entity(
+    body: EntityRetire,
+    key: Annotated[str, Path(max_length=200)],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> EntityView:
+    """Asked for, decided by someone else; the entity stays active until then."""
+    async with transaction(ROLE, principal) as session:
+        row = await _entity(session, principal, data_space, key, lock=True)
+        if row.status != "active":
+            raise Problem(
+                409, "invalid_state", f"The entity is {row.status}; only an active one is retired."
+            )
+        _refuse_pending(row)
+        await _refuse_in_use(session, row, "The entity cannot be retired")
+        _propose(
+            session,
+            principal,
+            row,
+            "retire",
+            "entity.retire_requested",
+            {"reason": body.reason},
+            requested_by=principal.user_id,
+            reason=body.reason,
+        )
+        return await _entity_view(session, row)
 
 
 # ---------------------------------------------------------------- relationships (UC-07-02)
