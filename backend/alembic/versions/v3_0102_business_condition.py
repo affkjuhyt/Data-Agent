@@ -7,14 +7,14 @@ Idempotent (IF NOT EXISTS): chạy được trên cài mới (baseline chưa có
 kế ở backend/schema/csdl/source/tab3b.md; definitions.json + alembic/sql/dataagent.sql tạm chưa sinh lại
 vì lệch PL-36 — xem spec DF-28.
 
-Revision ID: v3_0100
-Revises: v3_0099
+Revision ID: v3_0102
+Revises: v3_0101
 """
 
 from alembic import op
 
-revision = "v3_0100"
-down_revision = "v3_0099"
+revision = "v3_0102"
+down_revision = "v3_0101"
 branch_labels = None
 depends_on = None
 
