@@ -285,3 +285,27 @@ def test_business_condition_on_unknown_dimension_breaks_compile() -> None:
             dialect="postgres",
         )
     assert e.value.code == "CONTRACT_MISMATCH"
+
+
+def test_a_named_condition_matches_the_same_inline_filter() -> None:
+    # DF-28 dogfood equivalence: a metric filtered inline and the same metric using a named
+    # business condition compile to the identical SQL (same figure, no change).
+    leaf = {"dimension": "san_pham", "op": "=", "values": ["TIEU"]}
+    period = Period(datetime.date(2026, 9, 1), datetime.date(2026, 10, 1))
+    inline = compile_metric(
+        Request(metric(filters=(leaf,)), group_by=["vung"], period=period),
+        LAYER,
+        dialect="postgres",
+    )
+    layer = _layer_with(chi_tieu=condition_of({"op": "leaf", "leaf": leaf}))
+    named = compile_metric(
+        Request(
+            metric(filters=(), business_condition_codes=("chi_tieu",)),
+            group_by=["vung"],
+            period=period,
+        ),
+        layer,
+        dialect="postgres",
+    )
+    assert named.sql == inline.sql
+    assert named.sql_sha256 == inline.sql_sha256
