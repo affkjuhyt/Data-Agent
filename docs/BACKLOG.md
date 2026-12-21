@@ -156,11 +156,11 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-26 | Khối "Cần để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
 | UI-27 | Màn Kỹ năng: định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | ui | | todo | Chưa có `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
 | UI-28 | Quản trị · AI: định tuyến model frontier | ui | | todo | Chưa có `PUT /v1/admin/ai-settings/frontier_routing` |
-| UI-30 | Tạo và sửa thực thể (`POST`, `PATCH /v1/entities`) | api | | todo | Màn Semantic models chỉ tạo quan hệ và quyết định entity link |
 | UI-31 | Trường `domain` của chỉ số | api | | todo | Mọi dòng đang rỗng nên bộ lọc domain đã bỏ |
 | UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
 | UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
 | UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
+| UI-36 | Tạo và sửa chiều, measure của thực thể | api, ui | | todo | Thực thể đã tạo, sửa, ngừng dùng qua duyệt (D111); chiều và measure vẫn chỉ nạp bằng YAML |
 
 ## 8. Đánh giá
 

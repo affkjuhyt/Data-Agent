@@ -184,6 +184,9 @@ class ToolView(BaseModel):
     description: str
     executed_by: str
     default_checkpoint: str | None
+    # Source, so the library can group by it. Every tool_def is "native"; wire-into-agent Part A
+    # adds outbound MCP tools as "mcp:<server>".
+    provider: str = "native"
 
 
 class Accepted(BaseModel):

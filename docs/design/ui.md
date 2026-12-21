@@ -343,9 +343,15 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   với onboarding), gửi `template_ref` là id mẫu.
 - **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
   /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
-- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ, tạo quan hệ cho `steward`
-  (cột chọn từ `GET /v1/datasets/{id}`, quan hệ vào `pending_review`) và quyết định entity link cho `admin_data`
-  hoặc `steward` (xác nhận cần `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
+- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ. `steward` tạo thực thể
+  ("Tạo thực thể": mã, tên, mô tả, bảng từ `GET /v1/datasets`, cột khoá chọn từ `GET /v1/datasets/{id}`), sửa
+  ("Sửa", chỉ gửi trường đổi; bảng và khoá tắt kèm lý do khi đã có chiều, measure hay chỉ số dùng) và ngừng dùng
+  (bắt buộc lý do), mọi thay đổi chờ duyệt ([api](api.md) §8.1). Thực thể `draft` vẽ viền đứt, nhãn "nháp · chờ
+  duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi duyệt lại"; `retired` không vẽ. Khi
+  có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể (`SubjectRequests`), hai nút tắt;
+  `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
+  quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
+  `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
   không có bộ lọc domain; chỉ số đã lưu trữ vẫn liệt kê.
 - **Phản hồi câu trả lời** (`data/FEEDBACK`, `features/feedback/FeedbackPage`, mẫu A; cửa vào dưới Chỉ số, cạnh Error Book,
   chỉ cho người giữ `approve`, người khác nhận `AccessDenied`): `GET /v1/feedback` ([api](api.md) §7.9). Thanh số đếm
@@ -511,9 +517,9 @@ Một loại màn chưa biết được vẽ thành dữ liệu của nó, khôn
 từ các tập dữ liệu của lượt; màn chỉ vẽ.
 
 `AnswerBlocks`, `ComposedBlocks` và `ResultCard` có hai cách trình bày (`variant`, mẫu Presenter): `chat` (mặc định)
-và `document` của trang báo cáo (§5.9). Ở `document`, `ResultCard` vẽ cả biểu đồ (rộng cố định 680px, vì
-`ResponsiveContainer` đo bằng 0 lúc in) lẫn bảng thường đủ các dòng khối mang, không công tắc, không công cụ; biểu đồ
-không đổi kiểu, không menu điểm; khối mã và "Cách đối chiếu" mở sẵn. Trang báo cáo không truyền callback nào của chat,
+và `document` của trang báo cáo (§5.9). Ở `document`, `ResultCard` vẽ cả biểu đồ (rộng cố định 640px, vì
+`ResponsiveContainer` đo bằng 0 lúc in; không hoạt ảnh) lẫn bảng thường đủ các dòng khối mang, không công tắc, không
+công cụ; biểu đồ không đổi kiểu, không menu điểm; khối mã và "Cách đối chiếu" mở sẵn. Trang báo cáo không truyền callback nào của chat,
 nên nút hỏi tiếp, "Kiểm tra" của giả thuyết, "SQL", "Tải CSV" đều không có.
 
 **Câu trả lời cũ** (không có `composed`) vẽ theo thứ tự server trả: `markdown`, `metric` (tối đa bốn thẻ,
@@ -604,10 +610,10 @@ dòng, dòng nào không có thì không vẽ (`useTurnFiles`).
 
 | Dòng | Có khi | Hành động |
 | --- | --- | --- |
-| Báo cáo · `<câu hỏi>` | câu trả lời đã xong, không phải từ chối hay hỏi lại (`hasReport`) | Mở (trang báo cáo), Tải PDF (trang báo cáo `?print=1`, tab mới) |
+| Báo cáo · `<câu hỏi>` (không lời dặn của lệnh "/", `commandSubject`) | câu trả lời đã xong, không phải từ chối hay hỏi lại (`hasReport`) | Mở (trang báo cáo), Tải PDF (trang báo cáo `?print=1`, tab mới) |
 | Excel của câu trả lời | câu trả lời có kết quả, như "Xuất…" | Tạo tệp (`POST /v1/answers/{id}/exports`, `xlsx`) |
-| Mỗi lần xuất trước của chính người hỏi | | `Đang tạo` · `Chờ duyệt` · `Sẵn sàng · hết hạn HH:mm` và Tải · `Hết hạn` · `Lỗi: không tạo được tệp` |
-| CSV · `<tên khối>` | mỗi khối `table`, `chart` có dòng (câu trả lời cũ: kết quả của nó) | Tải các dòng khối mang, như "Tải CSV" của `ResultCard` |
+| Mỗi lần xuất trước của chính người hỏi | | `Đang tạo` · `Chờ duyệt` · `Sẵn sàng · hết hạn dd/MM/yyyy HH:mm` và Tải · `Hết hạn` · `Lỗi: không tạo được tệp` |
+| CSV · `<tên khối>` | mỗi khối `table`, `chart` có dòng (câu trả lời cũ: kết quả của nó) | Tải các dòng khối mang, như "Tải CSV" của `ResultCard` (cùng `blockData`) |
 
 Các lần xuất đọc từ `GET /v1/answers/{id}/exports` ([api](api.md) §7.11) qua TanStack Query, đọc lại mỗi 2 giây khi
 còn job `queued` hay `running`; nên tệp chờ duyệt (BR-85) vẫn ở đó sau khi tải lại trang. Danh sách không mang link:
@@ -628,24 +634,36 @@ các khối ở `variant="document"` (§5.5). Mọi số, số bị che, nhãn t
 chat; trang không mở thêm quyền đọc nào.
 
 - Thanh nút (không in): Về cuộc trò chuyện, Hỏi lại, Kiểm lại số (khi có biên nhận), Xuất Excel (khi câu trả lời có
-  kết quả; trạng thái job hiện cạnh nút, như một dòng của tab Tệp), Tải PDF.
-- Đầu trang: câu hỏi là tiêu đề; Data Space, giờ hỏi và nhãn cách hỏi (`askedLabels`); "Trả lời bởi <agent> ·
-  v<phiên bản>" (`AnsweredBy`), nhãn tin cậy (`TrustLabel`) và "Đang kiểm tra" khi `under_review`.
-- Mục lục: các tiêu đề `##` của khối markdown (`reportOutline`, hàm thuần; `###` không vào), chỉ khi có từ hai mục;
-  bên trái từ 1280px, trên đầu khi hẹp hơn. Bấm một mục cuộn tới tiêu đề đó (`MarkdownContent` đánh dấu `h2` bằng
-  `data-outline`).
-- Phụ lục: "Cách tính" (`HowCalculated`) mở sẵn, các nguồn (`CitationPanel`), số biên nhận (link trang biên nhận);
-  phụ lục rỗng thì không vẽ.
+  kết quả; `ExcelExport`, cùng nút "Tạo tệp" của tab Tệp; job vừa tạo hiện cạnh nút, danh sách xuất chỉ đọc sau khi
+  bấm), Tải PDF.
+- Đầu trang: câu hỏi là tiêu đề, bỏ lời dặn của lệnh "/" (`commandSubject`: "/report doanh thu 2013" có tiêu đề
+  "doanh thu 2013"; chữ lưu của câu hỏi giữ nguyên); Data Space, giờ hỏi và nhãn cách hỏi (`askedLabels`); "Trả lời
+  bởi <agent> · v<phiên bản>" (`AnsweredBy`), nhãn tin cậy (`turnTrust`, như chat) và "Đang kiểm tra" khi
+  `under_review`.
+- Mục lục: các tiêu đề `##` của khối markdown, ngoài code block (`reportOutline`, hàm thuần; `###` không vào), chỉ
+  khi có từ hai mục; bên trái từ 1280px, trên đầu khi hẹp hơn. Mỗi mục là link `#muc-<chữ của tiêu đề>`
+  (`outlineId`); `MarkdownContent` của khối markdown ở báo cáo (`outlined`) đặt id đó cho `h2`.
+- Bảng: mọi dòng khối mang (tối đa 200), không chia trang; khối mang ít dòng hơn kết quả thì dưới bảng ghi "200
+  trong 15.000 dòng" (`row_count` của khối, như đầu bảng trong chat).
+- Phụ lục: "Cách tính" (`HowCalculated`) mở sẵn, các nguồn (`CitationPanel`, trừ khi câu trả lời cũ đã vẽ khối
+  `citations`), số biên nhận (link trang biên nhận); phụ lục rỗng thì không vẽ.
 - Lượt bị từ chối hay agent đang hỏi lại: "Lượt này không có câu trả lời để làm báo cáo" kèm "Về cuộc trò chuyện".
-  Câu hỏi còn chạy (một chip vừa sửa): "Câu trả lời chưa xong"; trang đọc lại câu hỏi mỗi 3 giây và đọc lại câu trả
-  lời khi nó xong, không theo luồng. 403 là `AccessDenied`, như mọi vùng dữ liệu.
+  403 là `AccessDenied`, như mọi vùng dữ liệu.
+- Trang luôn vẽ câu trả lời có id trên route: câu trả lời không bị viết lại, một câu trả lời chưa có khối thì vẽ
+  những gì nó có, và trang không đọc lại. Câu hỏi đã trỏ tới câu trả lời khác (`answer_id` của `GET
+  /v1/questions/{id}`: lượt được hỏi lại, chip được sửa) thì trên đầu có "Câu hỏi này đã được hỏi lại." kèm "Mở báo
+  cáo mới" tới báo cáo của câu trả lời đó.
 
 **PDF** là bản in của trình duyệt: "Tải PDF" gọi `window.print()`; `?print=1` (lối của tab Tệp) mở hộp in một lần khi
-trang và biên nhận đã đọc xong. Kiểu in ở `report/report.css`, chỉ trang này import, và chỉ có hiệu lực khi trang
-báo cáo đang hiện (`:has(.answer-report)`): khung app thôi cao bằng màn và cuộn trong, mọi thứ ngoài báo cáo bị ẩn;
-A4, lề 15 mm, số trang ở góc dưới (`@page`); khối, hình và dòng bảng không bị cắt giữa trang, bảng dài lặp hàng đầu.
-Thanh nút và mục lục ẩn khi in (`print:hidden`). Cuối bản in là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ
-in> · dữ liệu tới <`knowledge_at` khi hỏi "Như tại…", không thì giờ trả lời> · Biên nhận <số>". Bản in chỉ có những
+trang và biên nhận đã đọc xong, rồi bỏ tham số khỏi URL (tải lại hay Back không mở lại hộp in). Kiểu in ở
+`report/report.css`, chỉ trang này import, và chỉ có hiệu lực khi trang báo cáo đang hiện (`:has(.answer-report)`):
+khung app thôi cao bằng màn, cuộn trong và có padding, mọi thứ ngoài báo cáo bị ẩn; A4, lề 15 mm, số trang ở góc dưới
+(`@page`, chỉ Chrome in; Safari và Firefox không in số trang). Không gì bị cắt ở mép: không vùng nào cuộn ngang khi
+in, bảng rộng xuống dòng trong ô và chữ nhỏ lại, biểu đồ rộng cố định 640px (680px của trang trừ padding và viền của
+khung hình) và vẽ không hoạt ảnh ở bản tài liệu, nên bản in có đủ cột và đường ngay khi hộp in mở. KPI, hình và dòng
+bảng không bị cắt giữa trang, bảng dài lặp hàng đầu; đoạn văn thì chảy sang trang sau. Thanh nút và mục lục ẩn khi in
+(`print:hidden`). Cuối bản in, một lần, là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ in, đặt ở
+`beforeprint` cho cả nút lẫn Ctrl+P> · dữ liệu tới <`knowledge_at` khi hỏi "Như tại…", không thì giờ trả lời> · Biên nhận <số>". Bản in chỉ có những
 gì người đọc thấy trên màn, qua đúng route và quyền của chat; biểu đồ là SVG, font tiếng Việt của trình duyệt.
 Không có dòng audit "đã xuất PDF", và người dùng chọn "Lưu thành PDF" trong hộp in. PDF dựng ở server và ảnh PNG
 của biểu đồ chưa làm.

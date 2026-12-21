@@ -1478,6 +1478,7 @@ async def list_tools(
                     "default_checkpoint": None
                     if row.default_checkpoint == "none"
                     else row.default_checkpoint,
+                    "provider": "native",
                 }
             )
             for row in rows

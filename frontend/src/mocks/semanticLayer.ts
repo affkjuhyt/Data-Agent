@@ -14,6 +14,7 @@ import type {
   UnknownPhrase,
   UnknownPhraseWire,
 } from '../lib/v1/semanticLayer';
+import { datasetsFixture } from './fixtures';
 
 const AT = '2026-10-01T09:00:00+07:00';
 
@@ -72,7 +73,7 @@ const problem = (status: number, code: string, detail: string) =>
 const page = <T>(items: T[]) => HttpResponse.json({ items, next_page_token: '' });
 
 type ModelFixture = Omit<EntityModel, 'entities'> & {
-  entities: Omit<EntityModel['entities'][number], 'dataset_id'>[];
+  entities: Omit<EntityModel['entities'][number], 'id' | 'dataset_id' | 'draft' | 'pending'>[];
 };
 
 function modelFixture(): ModelFixture {
@@ -499,10 +500,12 @@ const entityDetailWire = (detail: EntityDetail): EntityDetailWire => ({
   key: detail.key,
   name: detail.name,
   description: detail.description,
-  key_columns: [],
+  key_columns: modelFixture()
+    .entities.filter((e) => e.key === detail.key)
+    .map((e) => e.columns[0]),
   status: 'active',
   data_space_id: DS,
-  primary_dataset: null,
+  primary_dataset: { id: datasetId(detail.key), name: detail.sources[0]?.label ?? detail.key },
   relationships: [],
   dimensions: detail.dimensions,
   measures: detail.measures,
@@ -560,13 +563,129 @@ export function createEntityDatasetHandlers() {
   ];
 }
 
+type EntityChange = Partial<EntityViewWire>;
+const ENTITY_CODE = /^[A-Za-z][A-Za-z0-9_]{1,63}$/;
+const pendingOf = (
+  action: 'create' | 'update' | 'retire',
+  fields: Record<string, unknown> = {},
+): EntityViewWire['pending_change'] => ({ action, fields, requested_at: AT });
+
+/*
+ * The entity writes as the api answers them: a new entity is a draft waiting for review; a draft
+ * is edited in place (200), an active one keeps its row and waits (202); one change at a time;
+ * table and key are locked while something uses the entity (the loan, with its dimensions).
+ */
+function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
+  const created: EntityViewWire[] = [];
+  const changes = new Map<string, EntityChange>();
+  const rows = () => [...entityPageWire(declared()).items, ...created];
+  const current = (key: string) => {
+    const row = rows().find((r) => r.key === key);
+    return row ? { ...row, ...changes.get(key) } : undefined;
+  };
+  const change = (key: string, next: EntityChange) =>
+    changes.set(key, { ...changes.get(key), ...next, updated_at: new Date().toISOString() });
+  const inUse = (key: string) => key === 'loan';
+  const view = (key: string, status = 200) =>
+    HttpResponse.json(current(key), {
+      status,
+      headers: { ETag: `W/"${current(key)?.updated_at}"` },
+    });
+  return {
+    list: () => ({ ...entityPageWire(declared()), items: rows().map((r) => current(r.key)) }),
+    detail: (key: string): EntityDetailWire | undefined => {
+      const fixture = entityFixture(key);
+      const row = current(key);
+      if (!row) return undefined;
+      const base = fixture
+        ? entityDetailWire(fixture)
+        : { ...row, dimensions: [], measures: [], metrics: [] };
+      return { ...base, ...changes.get(key) };
+    },
+    handlers: [
+      http.post('*/v1/entities', async ({ request }) => {
+        const body = (await request.json()) as components['schemas']['EntityCreate'];
+        if (!ENTITY_CODE.test(body.code ?? '') || !body.name?.trim() || !body.key_columns?.length)
+          return problem(422, 'validation_failed', 'code, name and key_columns are required.');
+        if (rows().some((r) => r.key === body.code))
+          return problem(409, 'conflict', 'The code is taken.');
+        const table = datasetsFixture().find((d) => d.id === body.primary_dataset_id);
+        created.push({
+          id: `entity-${body.code}`,
+          key: body.code,
+          name: body.name.trim(),
+          description: body.description ?? null,
+          key_columns: body.key_columns,
+          status: 'draft',
+          data_space_id: DS,
+          primary_dataset: {
+            id: body.primary_dataset_id,
+            name: table?.display_name ?? body.primary_dataset_id,
+          },
+          relationships: [],
+          pending_change: pendingOf('create'),
+          check_result: null,
+          created_at: AT,
+          updated_at: AT,
+        });
+        return view(body.code, 201);
+      }),
+      http.patch('*/v1/entities/:key', async ({ params, request }) => {
+        const key = String(params.key);
+        const row = current(key);
+        if (!row) return problem(404, 'not_found', 'Entity not found.');
+        if (!request.headers.get('If-Match'))
+          return problem(428, 'precondition_required', 'Cần If-Match.');
+        if (row.pending_change)
+          return problem(409, 'pending_change', 'A change of this entity waits for review.');
+        const patch = (await request.json()) as components['schemas']['EntityPatch'];
+        if (row.status === 'draft') {
+          change(key, {
+            ...(patch.name ? { name: patch.name } : {}),
+            ...('description' in patch ? { description: patch.description ?? null } : {}),
+            ...(patch.key_columns ? { key_columns: patch.key_columns } : {}),
+            pending_change: pendingOf('create'),
+          });
+          return view(key);
+        }
+        if (inUse(key) && (patch.primary_dataset_id || patch.key_columns))
+          return problem(409, 'in_use', 'The entity is in use; declare a new entity instead.');
+        change(key, { pending_change: pendingOf('update', patch) });
+        return view(key, 202);
+      }),
+      http.post('*/v1/entities/:action', async ({ params, request }) => {
+        const [key, verb] = String(params.action).split(':');
+        const row = current(key);
+        if (!row) return problem(404, 'not_found', 'Entity not found.');
+        if (verb === 'submit') {
+          if (row.status !== 'draft' || row.pending_change)
+            return problem(409, 'invalid_state', 'Only a draft that waits for nothing is sent.');
+          change(key, { pending_change: pendingOf('create') });
+          return view(key, 202);
+        }
+        if (verb !== 'retire') return problem(404, 'not_found', 'Unknown action.');
+        const { reason } = (await request.json()) as { reason?: string };
+        if (!reason?.trim()) return problem(422, 'validation_failed', 'reason is required.');
+        if (row.status !== 'active') return problem(409, 'invalid_state', 'Not active.');
+        if (row.pending_change)
+          return problem(409, 'pending_change', 'A change of this entity waits for review.');
+        if (inUse(key)) return problem(409, 'in_use', 'The entity is in use.');
+        change(key, { pending_change: pendingOf('retire', { reason: reason.trim() }) });
+        return view(key, 202);
+      }),
+    ],
+  };
+}
+
 export function createSemanticLayerHandlers() {
   let glossary = glossaryFixture();
   let unknown = unknownFixture();
   let declared: DeclaredRelationship[] = [];
   let links = entityLinks();
+  const entities = createEntityWriteHandlers(() => declared);
   return [
-    http.get('*/v1/entities', () => HttpResponse.json(entityPageWire(declared))),
+    http.get('*/v1/entities', () => HttpResponse.json(entities.list())),
+    ...entities.handlers,
     // POST /v1/relationships (steward): both tables in the space, paired columns; pending_review.
     http.post('*/v1/relationships', async ({ request }) => {
       const body = (await request.json()) as Omit<DeclaredRelationship, 'id'>;
@@ -614,9 +733,9 @@ export function createSemanticLayerHandlers() {
       return HttpResponse.json(links.find((l) => l.id === id));
     }),
     http.get('*/v1/entities/:key', ({ params }) => {
-      const detail = entityFixture(String(params.key));
+      const detail = entities.detail(String(params.key));
       return detail
-        ? HttpResponse.json(entityDetailWire(detail))
+        ? HttpResponse.json(detail, { headers: { ETag: `W/"${detail.updated_at}"` } })
         : problem(404, 'not_found', 'Không có thực thể này.');
     }),
     http.get('*/v1/unmapped-phrases', () => page(unknown.map(unknownWire))),

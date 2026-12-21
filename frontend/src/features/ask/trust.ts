@@ -7,7 +7,7 @@
  * is "Giả thuyết từ tài liệu" — a separate label, not a step on the number scale.
  */
 import type { components } from '../../lib/v1/schema';
-import type { Citation, EvidenceRun } from './types';
+import type { AskMessage, Citation, EvidenceRun } from './types';
 
 export type TrustLevel = 'VERIFIED' | 'GOVERNED' | 'DERIVED' | 'EXPLORATORY' | 'INSUFFICIENT';
 /** The code the server sets on every answer (docs/design/agent.md §11.2). */
@@ -121,3 +121,8 @@ export function answerTrust(runs: EvidenceRun[], citations: Citation[] = []): An
         : undefined,
   };
 }
+
+/** A turn's label (invariant 14): the one the server gave, else what its runs and citations imply,
+ *  down to "no evidence". */
+export const turnTrust = (message: Pick<AskMessage, 'trust' | 'evidence' | 'citations'>) =>
+  message.trust ?? answerTrust(message.evidence?.runs ?? [], message.citations ?? []);

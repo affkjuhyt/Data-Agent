@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandHelp, commandPrompt, parseChatInput } from './chatCommands';
+import { commandHelp, commandPrompt, commandSubject, parseChatInput } from './chatCommands';
 
 describe('chat commands', () => {
   it('parses a command and preserves its free-form argument', () => {
@@ -29,6 +29,14 @@ describe('chat commands', () => {
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
     expect(prompt.endsWith(': doanh thu 2026')).toBe(true);
+  });
+
+  it("titles a command's question by its subject, and leaves a plain question as asked", () => {
+    expect(commandSubject(commandPrompt('report', 'doanh thu 2026'))).toBe('doanh thu 2026');
+    expect(commandSubject(commandPrompt('forecast', 'DOANH_THU 3 tháng'))).toBe(
+      'DOANH_THU 3 tháng',
+    );
+    expect(commandSubject('Dự báo doanh thu quý tới')).toBe('Dự báo doanh thu quý tới');
   });
 
   it('provides a discoverable help message', () => {

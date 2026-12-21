@@ -18,6 +18,7 @@
     background: white;
   }
 
+  /* No padding either: it would narrow the page the chart's fixed width is sized to. */
   body:has(.answer-report) :has(.answer-report) {
     display: block !important;
     height: auto !important;
@@ -25,6 +26,8 @@
     max-height: none !important;
     overflow: visible !important;
     position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   body:has(.answer-report) > :not(:has(.answer-report)),
@@ -32,7 +35,24 @@
     display: none !important;
   }
 
-  .answer-report [data-testid='answer-block'],
+  /* Paper does not scroll, so what a scroller hides would be cut off: a wide table wraps instead. */
+  .answer-report .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .answer-report table {
+    font-size: 8pt;
+  }
+
+  .answer-report th,
+  .answer-report td {
+    padding: 2px 4px !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* Only what reads badly split; a section of prose runs on to the next page. */
+  .answer-report [data-type='kpi'],
+  .answer-report [data-type='metric'],
   .answer-report figure,
   .answer-report tr {
     break-inside: avoid;

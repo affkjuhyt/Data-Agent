@@ -4,7 +4,7 @@ import { Dialog } from '../../../../design-system/Dialog';
 import { Icon } from '../../../../design-system/Icon';
 import { Menu } from '../../../../design-system/Menu';
 import { Popover } from '../../../../design-system/Popover';
-import { formatCell, isNumericColumn } from '../../../../lib/formatVN';
+import { formatCell, formatNumber, isNumericColumn } from '../../../../lib/formatVN';
 import { cn } from '../../../../lib/utils';
 import { ChartRenderer } from '../../components/ChartRenderer';
 import { DataGrid } from '../../components/DataGrid';
@@ -25,11 +25,20 @@ type View = 'chart' | 'table';
 /** One answer, two presentations: the chat's, with its tools, and the report's (a document). */
 export type AnswerVariant = 'chat' | 'document';
 
-// A4 less its 15 mm margins, at 96 dpi.
-const DOCUMENT_CHART_WIDTH = 680;
+// A4 less its 15 mm margins is 680 px at 96 dpi; the chart's figure takes 34 of them (padding, border).
+const DOCUMENT_CHART_WIDTH = 640;
 
-/** The report's table: every row the block carries, unpaged, so a print holds them all. */
-function DocumentTable({ columns, rows }: { columns: string[]; rows: Record<string, unknown>[] }) {
+/** The report's table: every row the block carries, unpaged, and how many the result has when
+ *  that is more (a block carries at most 200). */
+function DocumentTable({
+  columns,
+  rows,
+  rowCount,
+}: {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  rowCount: number | null;
+}) {
   const numeric = Object.fromEntries(
     columns.map((c) => [c, isNumericColumn(rows.map((row) => row[c]))]),
   );
@@ -64,6 +73,11 @@ function DocumentTable({ columns, rows }: { columns: string[]; rows: Record<stri
           ))}
         </tbody>
       </table>
+      {rowCount != null && rowCount > rows.length && (
+        <p className="m-0 mt-da-xs text-muted-foreground da-caption">
+          {formatNumber(rows.length)} trong {formatNumber(rowCount)} dòng
+        </p>
+      )}
     </div>
   );
 }
@@ -141,7 +155,7 @@ export function ResultCard({
             <ChartRenderer spec={chart} width={DOCUMENT_CHART_WIDTH} />
           </div>
         )}
-        {rows.length > 0 && <DocumentTable columns={columns} rows={rows} />}
+        {rows.length > 0 && <DocumentTable columns={columns} rows={rows} rowCount={rowCount} />}
       </section>
     );
 

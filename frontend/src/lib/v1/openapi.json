@@ -52052,6 +52052,11 @@
       ],
       "title": "Level",
       "type": "string"
+     },
+     "provider": {
+      "default": "native",
+      "title": "Provider",
+      "type": "string"
      }
     },
     "required": [

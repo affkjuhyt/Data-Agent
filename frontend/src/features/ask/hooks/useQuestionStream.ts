@@ -203,7 +203,7 @@ async function messagesFromConversation(
 }
 
 /** The agent version a question names as its answerer, as the badge under the answer says it. */
-const answeredByOf = (q: {
+export const answeredByOf = (q: {
   agent?: { id: string; name: string | null; config_version: number } | null;
 }) =>
   q.agent

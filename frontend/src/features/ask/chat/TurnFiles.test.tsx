@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../../lib/v1/queryClient';
 import type { ExportJob } from '../../../lib/v1/exports';
+import { commandPrompt } from '../chatCommands';
 import type { AskMessage, EvidenceRun } from '../types';
 import { TurnFiles, useTurnFiles } from './TurnFiles';
 
@@ -22,6 +23,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
+  queryClient.clear();
   jobs = [];
   reads = 0;
 });
@@ -87,7 +89,7 @@ describe('TurnFiles', () => {
     expect(await screen.findByText('Đang tạo')).toBeInTheDocument();
     jobs = [job({ status: 'ready', expires_at: '2026-12-22T09:12:00+07:00' })];
     expect(
-      await screen.findByText('Sẵn sàng · hết hạn 09:12', {}, { timeout: 5000 }),
+      await screen.findByText('Sẵn sàng · hết hạn 22/12/2026 09:12', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(rows().getAllByRole('button', { name: 'Tải' }).length).toBeGreaterThan(0);
   });
@@ -108,6 +110,13 @@ describe('TurnFiles', () => {
     expect(screen.queryByText(/^CSV ·/)).toBeNull();
     expect(screen.queryByText('Excel của câu trả lời')).toBeNull();
     expect(screen.getByText('Báo cáo · Doanh thu theo quý')).toBeInTheDocument();
+  });
+
+  it('names the report of a /report turn by its subject, not the instruction it was sent with', () => {
+    render(
+      <Files message={turn({ questionText: commandPrompt('report', 'Doanh thu theo quý') })} />,
+    );
+    expect(rows().getByText('Báo cáo · Doanh thu theo quý')).toBeInTheDocument();
   });
 
   it("Tạo tệp asks the server for the answer's Excel", async () => {
