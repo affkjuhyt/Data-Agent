@@ -8,8 +8,8 @@ import uuid
 import pytest
 
 from libs.dataagent_db import versioning
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import uploads
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 

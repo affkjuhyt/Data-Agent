@@ -10,8 +10,8 @@ import uuid
 import pytest
 from psycopg2.extras import Json
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.crawler import schema_tests
-from services.crawler.events import OutboxTableSource
 from services.crawler.main import HANDLERS
 from tests.integration.crawler.conftest import FIELDS, Seed, Site, Store, World, rates
 
@@ -19,10 +19,12 @@ pytestmark = [pytest.mark.integration]
 
 
 async def _work(store: Store) -> int:
-    async with OutboxTableSource(frozenset(HANDLERS)).claim(5) as events:
-        for event in events:
-            await HANDLERS[event.event_type](event, store)
-        return len(events)
+    source = OutboxTableSource(schema="acquire", event_types=frozenset(HANDLERS))
+    events = await source.claim(5)
+    for event in events:
+        await HANDLERS[event.event_type](event, store)
+        await source.ack(event.event_id)
+    return len(events)
 
 
 def _testing(world: World, source: uuid.UUID, *, status: str = "testing") -> uuid.UUID:

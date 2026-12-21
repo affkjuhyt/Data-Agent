@@ -33,6 +33,21 @@ EXTRA_SETTINGS = frozenset({"knowledge_reader", "data_space_ids", "clearance", "
 # this same rank.
 READER_CLEARANCE = "1"
 
+# Ceilings for every transaction, so a statement or a transaction left open by mistake ends on its
+# own instead of holding a pooled connection until someone kills it. Not a budget: a caller that
+# needs one sets its own lower `statement_timeout`, one that needs longer a higher one (SET LOCAL).
+STATEMENT_TIMEOUT_MS = str(
+    int(float(os.environ.get("DATAAGENT_DB_STATEMENT_TIMEOUT_S", "900")) * 1000)
+)
+IDLE_IN_TX_TIMEOUT_MS = str(
+    int(float(os.environ.get("DATAAGENT_DB_IDLE_IN_TX_TIMEOUT_S", "900")) * 1000)
+)
+_CEILINGS = (
+    "set_config('statement_timeout', :statement_timeout, true), "
+    "set_config('idle_in_transaction_session_timeout', :idle_timeout, true)"
+)
+_CEILING_VALUES = {"statement_timeout": STATEMENT_TIMEOUT_MS, "idle_timeout": IDLE_IN_TX_TIMEOUT_MS}
+
 
 def reader_settings_for(space_ids: Sequence[uuid.UUID]) -> dict[str, str]:
     """The settings `reader_settings` puts on a reader transaction for these Data Spaces.
@@ -103,9 +118,10 @@ async def scoped_session(
     ):
         await session.execute(
             text(
-                "SELECT set_config('app.org_id', :org, true), set_config('app.user_id', :uid, true)"
+                "SELECT set_config('app.org_id', :org, true), set_config('app.user_id', :uid, true), "
+                + _CEILINGS
             ),
-            {"org": str(org_id), "uid": str(user_id) if user_id else ""},
+            {"org": str(org_id), "uid": str(user_id) if user_id else "", **_CEILING_VALUES},
         )
         await apply_app_settings(session, settings)
         yield session
@@ -129,4 +145,5 @@ async def unscoped_session(role: str) -> AsyncIterator[AsyncSession]:
         AsyncSession(engine_for(role), expire_on_commit=False) as session,
         session.begin(),
     ):
+        await session.execute(text("SELECT " + _CEILINGS), _CEILING_VALUES)
         yield session

@@ -173,6 +173,55 @@ async def test_agent_reads_a_worker_ingest_workspace_dataset(
     assert out.rows == [["HN", "10"], ["SG", "20"]]
 
 
+def _workspace(org: uuid.UUID, space: uuid.UUID, timeout_s: int = 5) -> catalog.Source:
+    return catalog.Source(
+        id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
+        org_id=org,
+        data_space_id=space,
+        name="Data Space workspace",
+        kind="postgresql",
+        host="unused",
+        database_name="unused",
+        conn_options={"schema": "workspace"},
+        secret_ref="internal://workspace",
+        mode="federated",
+        status="active",
+        max_concurrency=1,
+        query_timeout_s=timeout_s,
+    )
+
+
+async def test_a_slow_workspace_query_is_stopped_at_its_timeout(
+    seed: Seed, warehouse: dict[str, object]
+) -> None:
+    org, space, user, _source_row, secrets = _source(seed, warehouse)
+    out = await run_query(
+        org_id=org,
+        data_space_id=space,
+        principal_id=user,
+        caller_kind="ad_hoc",
+        caller_id=user,
+        source=_workspace(org, space, timeout_s=1),
+        secrets=secrets,
+        sql="SELECT count(*) FROM generate_series(1, 200000000)",
+    )
+    assert out.status == "timeout", out.error
+    assert "1 s" in (out.error or "")
+
+
+async def test_one_organisations_workspace_queries_never_take_anothers_slot(
+    seed: Seed, warehouse: dict[str, object]
+) -> None:
+    from services.worker_agent.query.executor import _slot
+
+    org, space, *_ = _source(seed, warehouse)
+    other = uuid.uuid4()
+    async with _slot(_workspace(org, space)):
+        # One slot each (max_concurrency=1): the first is held, the other organisation's is free.
+        assert _slot(_workspace(org, space)).locked()
+        assert not _slot(_workspace(other, space)).locked()
+
+
 async def test_a_write_never_reaches_the_source(seed: Seed, warehouse: dict[str, object]) -> None:
     org, space, user, source, secrets = _source(seed, warehouse)
     out = await run_query(
@@ -347,3 +396,22 @@ async def test_a_tile_does_not_read_a_table_its_quality_holds_back(
     )
     checked = await run_query(caller_kind="ad_hoc", **common)
     assert checked.ok, checked.error
+
+
+async def test_the_second_lock_makes_a_session_read_only_with_its_own_timeout(seed: Seed) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from libs.dataagent_db import scoped_session
+    from libs.sql_guard.second_lock import read_only_session
+
+    with pytest.raises(DBAPIError, match="read-only"):
+        async with scoped_session("svc_query", uuid.uuid4()) as session:
+            await read_only_session(session, 0.2)
+            assert (await session.execute(text("SHOW transaction_read_only"))).scalar() == "on"
+            assert (await session.execute(text("SHOW statement_timeout"))).scalar() == "200ms"
+            await session.execute(text("CREATE TEMP TABLE probe (n int)"))
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        async with scoped_session("svc_query", uuid.uuid4()) as session:
+            await read_only_session(session, 0.2)
+            await session.execute(text("SELECT pg_sleep(2)"))

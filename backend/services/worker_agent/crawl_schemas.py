@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import acquire
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent.llm import Gateway, ModelUnavailable
 
 log = logging.getLogger(__name__)

@@ -9,8 +9,8 @@ import uuid
 import pytest
 
 from libs.dataagent_db import uuid7
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import ingest_notices
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 

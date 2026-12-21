@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent import session_reports, storage, tiles
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
 from . import test_answers

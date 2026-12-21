@@ -45,6 +45,7 @@ from libs import language
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent, catalog, context, notify, qa
 from libs.dataagent_db.models import query as q
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import asking, background_tasks, failures
 from services.worker_agent.answer.insights import written
 from services.worker_agent.answer.narrate import Figure
@@ -54,7 +55,6 @@ from services.worker_agent.audit.findings import audit
 from services.worker_agent.audit.run import AuditFailed, Target, gather, load_target
 from services.worker_agent.blast_radius import needs_checkpoint as blast_needs_checkpoint
 from services.worker_agent.data_scope import tools_granted
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.questions import (

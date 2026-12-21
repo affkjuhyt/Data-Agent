@@ -59,11 +59,11 @@ from libs.dataagent_db.models import (
     skill,
 )
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import lineage, proposals, questions, self_approval, semantic_review
 from services.worker_agent.answer.narrate import vn_number
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.eval_jobs.done import NO_SET, Done
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import compiler as c

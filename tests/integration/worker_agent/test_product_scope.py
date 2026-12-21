@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import product_scope, schema_changes
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 from .test_answers import Agent, Bank, activate, answer_of, build, drain

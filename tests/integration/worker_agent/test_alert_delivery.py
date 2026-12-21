@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import alert_delivery, monitor_runs
 from services.worker_agent.channels import gateway
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 from .test_answers import Bank, build, seat, warehouse  # noqa: F401  (fixture)

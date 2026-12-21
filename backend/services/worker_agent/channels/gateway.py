@@ -29,6 +29,7 @@ from sqlalchemy import select
 from libs import metrics
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import inbox, notify
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent.channels import quiet
 from services.worker_agent.channels.cards import (
     RISK_TEXT,
@@ -38,7 +39,6 @@ from services.worker_agent.channels.cards import (
     verification_card,
 )
 from services.worker_agent.channels.senders import SendFailed, Smtp, Teams
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

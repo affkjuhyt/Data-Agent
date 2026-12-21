@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, context, org
-from services.worker_agent.events import Event
+from libs.dataagent_db.outbox_relay import Event
 
 logger = logging.getLogger(__name__)
 

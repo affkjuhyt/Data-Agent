@@ -44,8 +44,8 @@ from sqlglot import exp
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected, check_read_only, dialect_of
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.executor import _plain, bound_sql, driver_for
 from services.worker_agent.query.scope import active_row_scopes, default_schema, rewrite_row_scopes

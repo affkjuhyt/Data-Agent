@@ -16,8 +16,8 @@ import os
 import signal
 from collections.abc import Awaitable, Callable
 
+from libs.dataagent_db.outbox_relay import Event, OutboxTableSource, relay
 from services.crawler import inference, runs, schema_tests
-from services.crawler.events import Event, OutboxTableSource
 from services.crawler.storage import RawStore, S3RawStore
 
 POLL_SECONDS = float(os.environ.get("CRAWLER_POLL_SECONDS", "2"))
@@ -30,22 +30,20 @@ HANDLERS: dict[str, Callable[[Event, RawStore], Awaitable[None]]] = {
 
 
 async def run(stop: asyncio.Event) -> None:
-    source = OutboxTableSource(frozenset(HANDLERS))
+    source = OutboxTableSource(schema="acquire", event_types=frozenset(HANDLERS))
     store = S3RawStore()
     log = logging.getLogger(__name__)
+
+    async def with_store(
+        event: Event, handler: Callable[[Event, RawStore], Awaitable[None]]
+    ) -> None:
+        await handler(event, store)
+
     while not stop.is_set():
         handled = 0
         try:
             # One run per claim: a run can take minutes at one request per second.
-            async with source.claim(1) as events:
-                for event in events:
-                    # PL-02: a failed event is recorded and retried later; the next one runs.
-                    try:
-                        await HANDLERS[event.event_type](event, store)
-                    except Exception as error:
-                        log.exception("crawler | %s %s failed", event.event_type, event.event_id)
-                        events.fail(event.event_id, error)
-                handled = len(events)
+            handled = await relay(source, HANDLERS, batch=1, run=with_store)
         except Exception:
             log.exception("crawler batch failed")
         if not handled:

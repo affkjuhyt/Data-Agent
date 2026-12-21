@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import monitor_versions, resolutions
-from services.worker_agent.events import Event
 
 from .test_answers import Bank, build, warehouse  # noqa: F401  (fixture)
 from .test_monitor_runs import watch

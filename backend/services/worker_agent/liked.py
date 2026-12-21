@@ -19,8 +19,8 @@ from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, context, qa
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected, check_read_only, tables_of
-from services.worker_agent.events import Event, Handler
 
 HANDLER = "feedback.liked"
 ROLE = "svc_context"

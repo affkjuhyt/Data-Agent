@@ -28,10 +28,10 @@ from sqlalchemy import select, update
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, ingest
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.outbox_relay import Event
 from libs.sql_guard import SqlRejected, dialect_of
 from libs.sql_guard.lineage import column_lineage
 from services.worker_agent import schema_changes
-from services.worker_agent.events import Event
 from services.worker_agent.query.scope import default_schema
 
 logger = logging.getLogger(__name__)

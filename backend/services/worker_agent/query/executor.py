@@ -63,6 +63,7 @@ from libs.sql_guard import (
     dialect_of,
     tables_of,
 )
+from libs.sql_guard.second_lock import read_only_session, read_only_transaction
 from services.worker_agent.query import identity
 from services.worker_agent.query.scope import (
     OutOfScope,
@@ -302,13 +303,35 @@ async def _cached(
     )
 
 
-_slots: dict[uuid.UUID, asyncio.Semaphore] = {}
+# Postgres' query_canceled, which a statement_timeout raises; SQLAlchemy wraps it in a DBAPIError.
+QUERY_CANCELED = "57014"
+
+
+def _sqlstate(exc: BaseException) -> str | None:
+    orig = getattr(exc, "orig", None)
+    return getattr(orig, "sqlstate", None) or getattr(
+        orig.__cause__ if orig else None, "sqlstate", None
+    )
+
+
+def _timed_out(outcome: QueryOutcome, source: catalog.Source, timeout_s: int) -> None:
+    outcome.status = "timeout"
+    # AC-01-01-03: the person is told which source did not answer, to ask again later.
+    outcome.error = (
+        f"the query ran longer than {source.name or 'the source'} allows ({timeout_s} s)"
+    )
+
+
+_slots: dict[tuple[uuid.UUID, uuid.UUID], asyncio.Semaphore] = {}
 
 
 def _slot(source: catalog.Source) -> asyncio.Semaphore:
-    if source.id not in _slots:
-        _slots[source.id] = asyncio.Semaphore(max(source.max_concurrency or 1, 1))
-    return _slots[source.id]
+    # Every organisation's workspace source has the same id: keyed by organisation too, one
+    # organisation's slow queries never take another's slots.
+    key = (source.org_id, source.id)
+    if key not in _slots:
+        _slots[key] = asyncio.Semaphore(max(source.max_concurrency or 1, 1))
+    return _slots[key]
 
 
 @dataclass
@@ -380,8 +403,7 @@ async def _run_postgres(
         server_settings={"application_name": "dataagent-worker-agent"},
     )
     try:
-        async with conn.transaction(readonly=True):
-            await conn.execute(f"SET LOCAL statement_timeout = {int(timeout_s) * 1000}")
+        async with read_only_transaction(conn, timeout_s):
             if role is not None:
                 # SET LOCAL ROLE as a bound value (identity.ROLE_NAME checked it too): it ends
                 # with this read-only transaction.
@@ -744,14 +766,16 @@ async def run_query(
                 elif source.secret_ref == INTERNAL_WORKSPACE:
                     executed_as = ROLE
                     async with scoped_session(ROLE, org_id, principal_id) as local_session:
-                        await local_session.execute(text("SET TRANSACTION READ ONLY"))
+                        await read_only_session(local_session, timeout_s)
                         # Upload tables are materialized in the private workspace schema. The SQL
                         # editor deliberately uses unqualified table names, so make resolution agree
                         # with the scope checker without exposing any other schema to the query.
                         await local_session.execute(
                             text("SET LOCAL search_path TO workspace, pg_catalog")
                         )
-                        result = await local_session.execute(text(executed))
+                        result = await asyncio.wait_for(
+                            local_session.execute(text(executed)), timeout=timeout_s + 5
+                        )
                         columns = [
                             {"name": str(item[0]), "type": _pg_type(item[1])}
                             for item in cast(CursorResult[Any], result).cursor.description or ()
@@ -782,11 +806,7 @@ async def run_query(
             outcome.result_hash = _hash(columns, outcome.rows)
             outcome.status = "succeeded"
         except (asyncpg.QueryCanceledError, TimeoutError):
-            outcome.status = "timeout"
-            # AC-01-01-03: the person is told which source did not answer, to ask again later.
-            outcome.error = (
-                f"the query ran longer than {source.name or 'the source'} allows ({timeout_s} s)"
-            )
+            _timed_out(outcome, source, timeout_s)
         except SecretUnavailable as exc:
             outcome.error = str(exc)
         except SourceDriverError as exc:
@@ -794,7 +814,10 @@ async def run_query(
         except SnapshotUnreadable as exc:
             outcome.error = str(exc)
         except SQLAlchemyError as exc:
-            outcome.error = f"local query failed ({type(exc).__name__})"
+            if _sqlstate(exc) == QUERY_CANCELED:
+                _timed_out(outcome, source, timeout_s)
+            else:
+                outcome.error = f"local query failed ({type(exc).__name__})"
         except (asyncpg.PostgresError, OSError) as exc:
             # The source's own message, without the SQL text or values it may quote.
             outcome.error = f"{type(exc).__name__}: {getattr(exc, 'sqlstate', '') or 'connection'}"

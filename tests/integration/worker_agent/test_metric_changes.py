@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event, OutboxTableSource
 from services.worker_agent import metric_changes, proposals
 from services.worker_agent.answer.narrate import vn_number
 from services.worker_agent.eval_jobs import followups as eval_followups
-from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
 from . import test_answers

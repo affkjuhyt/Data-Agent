@@ -33,9 +33,9 @@ from libs import clock
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.eval_jobs.done import NO_SET, Done
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.semantic.loader import Overlay
 from services.worker_agent.sqlgen import verified

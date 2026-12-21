@@ -7,8 +7,8 @@ import uuid
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.audit_requests import row
-from services.worker_agent.events import Event
 
 pytestmark = pytest.mark.unit
 

@@ -2,9 +2,9 @@
 
 Run: `python -m services.worker_agent.main` with backend/ on PYTHONPATH.
 
-Polls its event source, hands each event to the handler of its type, and acknowledges the
-batch only when every handler returned; a failing event is logged and left for the next
-claim (handlers are idempotent).
+Polls the outboxes in three lanes (`LANES`), each its own loop, so an agent turn or a snapshot never
+waits on, or holds up, the short events: each event is leased, handled and acked on its own
+(libs/dataagent_db/outbox_relay.py; handlers are idempotent).
 
 It handles `question.received` from qa.outbox, `hitl.resolved` from inbox.outbox,
 `writeback.submitted` from pipeline.outbox, and `hitl.requested` from the outbox of every
@@ -27,8 +27,9 @@ from functools import partial
 from sqlalchemy import select, text
 
 from libs import language, metrics
-from libs.dataagent_db import scoped_session, unscoped_session
+from libs.dataagent_db import outbox_relay, scoped_session, unscoped_session
 from libs.dataagent_db.models import org
+from libs.dataagent_db.outbox_relay import EventSource, Handler, OutboxTableSource
 from services.worker_agent import (
     agent_evals,
     alert_delivery,
@@ -89,7 +90,6 @@ from services.worker_agent.channels import gateway as channels
 from services.worker_agent.documents import extracted_dataset, extraction, indexed
 from services.worker_agent.documents import sync as document_sync
 from services.worker_agent.eval_jobs import followups as eval_followups
-from services.worker_agent.events import EventSource, Handler, OutboxTableSource
 from services.worker_agent.providers.registry import ProviderRegistry
 from services.worker_agent.schedules import clock
 
@@ -126,31 +126,16 @@ async def org_locale(org_id: uuid.UUID | None) -> str | None:
 SERVICE = "worker-agent"
 
 
+async def _in_locale(event: outbox_relay.Event, handler: Handler) -> None:
+    # What the handler writes for a person (a number, a chip, a refusal's sentence) is in the
+    # organisation's locale (GEN-41).
+    with language.use_locale(await org_locale(event.org_id)):
+        await metrics.timed_event(SERVICE, event.event_type, partial(handler, event))
+
+
 async def run_once(source: EventSource, handlers: Mapping[str, Handler], batch: int = BATCH) -> int:
-    """Claim one batch and handle it; returns how many events were handled."""
-    async with source.claim(batch) as events:
-        # PL-02: an outbox claim settles each event on its own (libs/dataagent_db/outbox_relay):
-        # a handler that raises is recorded and retried later, and the next event runs. A source
-        # without `fail` keeps the old meaning: the error leaves the whole batch for the next claim.
-        fail = getattr(events, "fail", None)
-        for event in events:
-            try:
-                # What the handler writes for a person (a number, a chip, a refusal's sentence) is
-                # in the organisation's locale (GEN-41).
-                with language.use_locale(await org_locale(event.org_id)):
-                    await metrics.timed_event(
-                        SERVICE, event.event_type, partial(handlers[event.event_type], event)
-                    )
-            except Exception as error:
-                if fail is None:
-                    raise
-                logger.exception(
-                    "worker-agent | %s %s failed; recorded for a later try",
-                    event.event_type,
-                    event.event_id,
-                )
-                fail(event.event_id, error)
-        return len(events)
+    """Claim one batch and handle it; returns how many events were claimed."""
+    return await outbox_relay.relay(source, handlers, batch=batch, run=_in_locale)
 
 
 HANDLERS: dict[str, Handler] = {
@@ -215,6 +200,60 @@ HANDLERS: dict[str, Handler] = {
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
 
+# Bulkheads: each lane is its own loop, one event at a time, so a minutes-long agent turn or a
+# 20-million-row snapshot never holds up an approval, an alert or another lane's work. A type not
+# named here is `default`.
+ASK_LANE = frozenset(questions.HANDLERS) | set(replay.HANDLERS) | set(notebook_agent.HANDLERS)
+HEAVY_LANE = frozenset(
+    event_type
+    for module in (
+        audit_exports,
+        crawl_schemas,
+        derived,
+        document_sync,
+        exports,
+        extracted_dataset,
+        extraction,
+        forecasting,
+        marts,
+        monitor_backtests,
+        pipelines,
+        policy_backtests,
+        prep,
+        query_runs,
+        report_runs,
+        runs,
+        schema_scans,
+        skill_runs,
+        snapshots,
+        source_tests,
+        uploads,
+        writeback_diffs,
+        writeback_exec,
+    )
+    for event_type in module.HANDLERS
+)
+LANE_BATCH = {"ask": 1, "heavy": 1, "default": BATCH}
+
+
+def lane_of(event_type: str) -> str:
+    if event_type in ASK_LANE:
+        return "ask"
+    return "heavy" if event_type in HEAVY_LANE else "default"
+
+
+def by_lane(found: list[OutboxTableSource]) -> dict[str, list[OutboxTableSource]]:
+    """Each source split into one per lane its event types fall in."""
+    lanes: dict[str, list[OutboxTableSource]] = {lane: [] for lane in LANE_BATCH}
+    for source in found:
+        for lane in LANE_BATCH:
+            types = frozenset(t for t in source.event_types if lane_of(t) == lane)
+            if types:
+                lanes[lane].append(
+                    OutboxTableSource(schema=source.schema, event_types=types, role=source.role)
+                )
+    return lanes
+
 
 async def _outbox_schemas(role: str) -> list[str]:
     """The schemas whose outbox this connection may claim from (its grants decide)."""
@@ -228,8 +267,8 @@ async def _outbox_schemas(role: str) -> list[str]:
         return [r[0] for r in rows]
 
 
-async def sources() -> list[EventSource]:
-    found: list[EventSource] = []
+async def sources() -> list[OutboxTableSource]:
+    found: list[OutboxTableSource] = []
     for schema in await _outbox_schemas("svc_outbox_relay"):
         # Any module may ask for an audit record (audit_requests.py).
         types = {hitl.EVENT_TYPE} | set(audit_requests.HANDLERS)
@@ -369,8 +408,22 @@ def _said_if_failed(task: asyncio.Task[None]) -> None:
         )
 
 
+async def _serve(lane: str, claimed_from: list[OutboxTableSource], stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        handled = 0
+        for source in claimed_from:
+            try:
+                handled += await run_once(source, HANDLERS, batch=LANE_BATCH[lane])
+            except Exception:
+                logger.exception("worker-agent | %s lane: batch failed; retrying", lane)
+        metrics.polled(SERVICE)
+        if not handled:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
+
+
 async def run(stop: asyncio.Event) -> None:
-    claimed_from = await sources()
+    lanes = by_lane(await sources())
     # The REST connector's try waits on Redis, answered while its form waits (rest_tries.py).
     redis = rest_tries.redis_from_env()
     tries_loop = asyncio.create_task(rest_tries.run(redis, stop)) if redis is not None else None
@@ -378,17 +431,7 @@ async def run(stop: asyncio.Event) -> None:
     schedules = asyncio.create_task(clock.serve(stop))
     # The schedules and the eval runs stop with it: said at once, not when the worker stops.
     schedules.add_done_callback(_said_if_failed)
-    while not stop.is_set():
-        handled = 0
-        for source in claimed_from:
-            try:
-                handled += await run_once(source, HANDLERS)
-            except Exception:
-                logger.exception("worker-agent | batch failed; retrying after a pause")
-        metrics.polled(SERVICE)
-        if not handled:
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
+    await asyncio.gather(*(_serve(lane, found, stop) for lane, found in lanes.items()))
     if tries_loop is not None:
         await tries_loop
     await schedules

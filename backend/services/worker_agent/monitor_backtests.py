@@ -46,10 +46,10 @@ from sqlalchemy import select, update
 
 from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, monitor
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected
 from services.worker_agent import quality_gate
 from services.worker_agent.answer import thresholds
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.housekeeping import LATE
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space

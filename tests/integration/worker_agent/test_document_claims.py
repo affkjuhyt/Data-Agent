@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions
 from services.worker_agent.documents import claims, indexed
-from services.worker_agent.events import Event
 from services.worker_agent.llm import ModelUnavailable, Reply
 
 from .conftest import Seed

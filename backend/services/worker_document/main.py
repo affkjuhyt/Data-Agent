@@ -8,30 +8,27 @@ import signal
 from functools import partial
 
 from libs import metrics
-from services.worker_document.events import DocumentOutboxSource
+from libs.dataagent_db.outbox_relay import Event, Handler, OutboxTableSource, relay
 from services.worker_document.handler import HANDLERS
 
 SERVICE = "worker-document"
 
 
+async def _timed(event: Event, handler: Handler) -> None:
+    await metrics.timed_event(SERVICE, event.event_type, partial(handler, event))
+
+
 async def run(stop: asyncio.Event) -> None:
-    source = DocumentOutboxSource(frozenset(HANDLERS))
+    source = OutboxTableSource(schema="document", event_types=frozenset(HANDLERS))
     while not stop.is_set():
         handled = 0
         try:
-            async with source.claim(int(os.environ.get("WORKER_DOCUMENT_BATCH", "4"))) as events:
-                for event in events:
-                    # PL-02: a failed event is recorded and retried later; the next one runs.
-                    try:
-                        await metrics.timed_event(
-                            SERVICE, event.event_type, partial(HANDLERS[event.event_type], event)
-                        )
-                    except Exception as error:
-                        logging.getLogger(__name__).exception(
-                            "document worker | %s %s failed", event.event_type, event.event_id
-                        )
-                        events.fail(event.event_id, error)
-                handled = len(events)
+            handled = await relay(
+                source,
+                HANDLERS,
+                batch=int(os.environ.get("WORKER_DOCUMENT_BATCH", "4")),
+                run=_timed,
+            )
         except Exception:
             logging.getLogger(__name__).exception("document worker batch failed")
         metrics.polled(SERVICE)

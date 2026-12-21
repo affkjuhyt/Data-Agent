@@ -16,7 +16,7 @@ import uuid
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import org
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
 
 log = logging.getLogger(__name__)
 

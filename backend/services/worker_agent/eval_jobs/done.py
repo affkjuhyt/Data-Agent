@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import eval as ev
-from services.worker_agent.events import Event
+from libs.dataagent_db.outbox_relay import Event
 
 ROLE = "svc_eval"
 # What a proposal says when its Data Space has no standard set to run.

@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event, OutboxTableSource
 from services.worker_agent import periods, resolutions, storage
-from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed

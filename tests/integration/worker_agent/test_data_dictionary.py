@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import dictionary, proposals, questions
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Reply
 
 from .conftest import Seed

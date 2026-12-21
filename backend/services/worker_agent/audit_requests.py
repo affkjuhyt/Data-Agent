@@ -17,7 +17,7 @@ from sqlalchemy import exists, select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import audit
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
 
 ROLE = "svc_audit_worker"
 EVENT_TYPE = "audit.requested"

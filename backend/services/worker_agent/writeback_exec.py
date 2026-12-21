@@ -41,8 +41,8 @@ from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import storage, writeback_diffs
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

@@ -18,10 +18,10 @@ from sqlalchemy import select, text
 from libs import tabular
 from libs.dataagent_db import scoped_session, versioning
 from libs.dataagent_db.models import catalog, ingest
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.tabular import layout as tabular_layout
 from libs.tabular import markup as tabular_markup
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.events import Event, Handler
 
 ROLE = "svc_ingest"
 CATALOG_ROLE = "svc_catalog"

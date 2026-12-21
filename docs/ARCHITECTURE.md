@@ -21,8 +21,8 @@ Bảy khối ứng dụng, một SPA và một Job migration. Mỗi khối là m
 | `frontend` | `frontend` | SPA, bốn app theo subdomain sau Ingress | — |
 | `migrate` (Job) | `backend/alembic` | Áp migration Alembic trước khi khối chạy (`wait-for-migrations`) | tài khoản quản trị Postgres |
 
-Image là `dataagent/<khối>`. Mỗi worker có relay riêng cho outbox nó tiêu thụ (`events.py`), cùng quy tắc ở
-§4. Một consumer hàng đợi mới vào worker sở hữu schema của nó, không thành service mới.
+Image là `dataagent/<khối>`. Mỗi worker chạy relay chung (`libs/dataagent_db/outbox_relay.py`) cho outbox nó
+tiêu thụ, cùng quy tắc ở §4. Một consumer hàng đợi mới vào worker sở hữu schema của nó, không thành service mới.
 
 Khối nền tảng cùng cụm: `kong` (gateway), `keycloak` (định danh), `litellm` (cổng model), `temporal` và
 `temporal-ui`, `prometheus`, `langfuse` và `langfuse-worker`, `egress-proxy` (Squid). Job: `db-init`,
@@ -77,16 +77,26 @@ không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua 
 
 - Module ghi sự kiện vào `<schema>.outbox` của mình **trong cùng giao dịch** đổi dữ liệu. Không publish trực
   tiếp sau commit.
-- Mỗi worker claim các loại sự kiện nó xử lý thẳng từ bảng (`OutboxTableSource`, vai `svc_outbox_relay`,
-  `FOR UPDATE SKIP LOCKED`, `worker_agent/events.py` và `events.py` của từng worker) và đặt `published_at`
-  trong cùng giao dịch khi handler đã commit. Handler phải idempotent: sự kiện có thể đến hơn một lần.
-- Mỗi sự kiện được xử lý riêng (`libs/dataagent_db/outbox_relay.py`): handler lỗi thì `attempts` + 1,
-  `last_error`, không claim lại trước `next_attempt_at` (5, 15, 60, 180 phút); sự kiện phía sau vẫn chạy. Lần
-  lỗi thứ 5 thì `dead_at`, ghi `outbox.dead_letter` vào `integration.outbox`, worker-agent báo quản trị tổ chức
-  (`dead_letter.py`). CSDL audit không có `integration.outbox`: sự kiện chết ở đó chỉ được log và đếm.
+- Mỗi worker claim các loại sự kiện nó xử lý thẳng từ bảng (`OutboxTableSource` và `relay` trong
+  `libs/dataagent_db/outbox_relay.py`, vai `svc_outbox_relay`). Claim là **lease**: một giao dịch ngắn
+  (`FOR UPDATE SKIP LOCKED`) đặt `attempts` + 1 và `next_attempt_at = now() + lease` (`OUTBOX_LEASE_SECONDS`, mặc
+  định 300 giây) rồi commit trước khi handler chạy. Handler chạy ngoài mọi giao dịch của relay; heartbeat dời
+  lease mỗi `lease/3` giây khi batch còn chạy. Xong thì từng sự kiện được ack (`published_at`) trong một giao dịch
+  ngắn của riêng nó. Handler phải idempotent: sự kiện có thể đến hơn một lần.
+- Handler lỗi thì `last_error`, không claim lại trước `next_attempt_at` (5, 15, 60, 180 phút sau lần thử thứ n);
+  sự kiện phía sau vẫn chạy. Worker chết giữa chừng thì lease hết hạn và sự kiện được claim lại, lần thử đó đã
+  được đếm. Lần thử thứ 5 lỗi, hoặc không bao giờ trả về, thì `dead_at`, ghi `outbox.dead_letter` vào
+  `integration.outbox`, và worker-agent báo quản trị tổ chức (`dead_letter.py`). Nhờ vậy một sự kiện làm chết
+  process không gây crash lặp. CSDL audit không có `integration.outbox`: sự kiện chết ở đó chỉ được log.
+- worker-agent chạy ba làn, mỗi làn một vòng claim riêng, một sự kiện một lúc (`main.py`, `LANE_BATCH`):
+  - `ask`: lượt hỏi và replay;
+  - `heavy`: snapshot, upload, scan, backtest, báo cáo, pipeline, writeback…;
+  - `default`: mọi loại còn lại (HITL, inbox, kênh, cảnh báo, audit).
+
+  Vì vậy một lượt agent dài không chặn một duyệt hay một cảnh báo.
 - Payload có `not_before` là timer bền: không claim trước giờ đó.
-- Kafka là đích (Debezium đọc outbox, topic = `event_type`), chưa có Kafka Connect (PL-24); khi có, chỉ phần claim
-  trong `events.py` đổi. Truy vấn và thao tác tay: RUNBOOK §10b.
+- Kafka là đích (Debezium đọc outbox, topic = `event_type`), chưa có Kafka Connect (PL-24); khi có, chỉ `OutboxTableSource`
+  đổi. Truy vấn và thao tác tay: RUNBOOK §10b.
 
 ## 5. Đồng thời
 
