@@ -384,7 +384,11 @@ trong lúc model nghĩ thì bước của người đó giữ nguyên. Pipeline 
 Truy vấn trên nguồn chạy bằng tài khoản ở `secret_ref`, trong giao dịch luôn rollback, với `query_timeout_s` của
 nguồn; policy của Data Space được viết vào SQL (`query/scope.py`). PostgreSQL và MySQL: giao dịch `READ ONLY`. SQL
 Server không có giao dịch read-only: guard, rollback và tài khoản chỉ đọc (`db_datareader`). ClickHouse: HTTP
-`readonly=1`. Workspace nội bộ (`internal://workspace`): `scoped_session` của chính người hỏi (RLS).
+`readonly=1`. Workspace nội bộ (`internal://workspace`): `scoped_session` của chính người hỏi (RLS), cũng `READ
+ONLY` và `statement_timeout` theo `query_timeout_s`. Khoá thứ hai này (READ ONLY cộng timeout phía server) đi qua
+`libs/sql_guard/second_lock.py` ở mọi nhánh chạy SQL do người hay model viết, kể cả replay của policy backtest
+(thêm trần `MAX_ROWS`). Slot đồng thời của một nguồn khoá theo (tổ chức, nguồn), nên các tổ chức không giành slot
+của nhau trên nguồn workspace dùng chung một id.
 
 `query/identity.role_for` đọc `catalog.source.role_mapping = {"users": {id: role}, "groups": {id: role}}`: mục của
 người hỏi thắng, không có thì role của nhóm; hai nhóm cho hai role khác nhau thì từ chối. Role đặt bằng `SET LOCAL ROLE`

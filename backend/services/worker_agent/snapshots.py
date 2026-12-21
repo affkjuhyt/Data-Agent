@@ -23,10 +23,10 @@ from sqlalchemy.dialects.postgresql import insert
 
 from libs.dataagent_db import scoped_session, uuid7, versioning
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.snapshot import writer
 from libs.snapshot.store import MinioStore, SnapshotStore, StoreUnavailable
 from services.worker_agent import column_edges
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 
 logger = logging.getLogger(__name__)

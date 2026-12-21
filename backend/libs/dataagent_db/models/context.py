@@ -79,12 +79,12 @@ class SemanticEntity(Base):
     check_result: Mapped[Any | None] = mapped_column(
         JSONB,
         nullable=True,
-        comment="kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm",
+        comment="kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm",
     )
     pending_change: Mapped[Any | None] = mapped_column(
         JSONB,
         nullable=True,
-        comment="thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có",
+        comment="thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có",
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
@@ -133,6 +133,12 @@ class SemanticDimension(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
 
 
 class SemanticMeasure(Base):
@@ -169,6 +175,12 @@ class SemanticMeasure(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
 
 
 class Metric(Base):

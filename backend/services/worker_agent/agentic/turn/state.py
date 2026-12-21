@@ -16,6 +16,7 @@ from libs.contracts.v1 import trust as answer_trust
 from libs.contracts.v1.errors import ErrorCode, Refusal
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import (
     clarify_policy,
 )
@@ -31,7 +32,6 @@ from services.worker_agent.agentic import (
 from services.worker_agent.agentic import notes as space_notes
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.tools import Clarify, ToolContext, ToolResult
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway
 from services.worker_agent.progress import publish
 from services.worker_agent.understand.slots import ConversationSlots

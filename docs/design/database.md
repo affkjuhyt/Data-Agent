@@ -59,7 +59,10 @@ URL kết nối mỗi vai trò là `DATAAGENT_DB_URL__SVC_<SCHEMA>`; api cần m
 
 `libs.dataagent_db.scoped_session(role, org_id, user_id=None, **settings)` mở một giao dịch bằng vai trò `role` và
 đặt biến phiên mà RLS đọc bằng `set_config(…, true)` có tham số, nên một kết nối trong pool không mang tổ chức của
-request trước. Commit khi khối kết thúc, rollback khi lỗi. Một engine mỗi vai trò; cache prepared statement của
+request trước. Cùng câu `set_config` đặt hai trần cho mọi giao dịch: `statement_timeout` và
+`idle_in_transaction_session_timeout`, mặc định 900 giây (`DATAAGENT_DB_STATEMENT_TIMEOUT_S`,
+`DATAAGENT_DB_IDLE_IN_TX_TIMEOUT_S`). Đây không phải ngân sách: chỗ cần ít hơn hay nhiều hơn tự `SET LOCAL`
+(executor theo `query_timeout_s` của nguồn, COPY của snapshot 3600 giây). Commit khi khối kết thúc, rollback khi lỗi. Một engine mỗi vai trò; cache prepared statement của
 asyncpg tắt vì đi qua PgBouncer chế độ transaction; cấm `SET` mức phiên. Api mở giao dịch qua
 `kernel/db.transaction(role, principal)`, gắn tổ chức và người gọi của token.
 

@@ -28,7 +28,7 @@ function changesOf(
 ): components['schemas']['EntityPatch'] {
   const patch: components['schemas']['EntityPatch'] = {};
   if (form.name !== entity.name) patch.name = form.name;
-  if (form.description !== (entity.stored_description ?? ''))
+  if (form.description !== (entity.stored_description ?? '').trim())
     patch.description = form.description || null;
   if (form.dataset !== entity.dataset_id) patch.primary_dataset_id = form.dataset;
   if (form.keys.join('\0') !== entity.key_columns.join('\0')) patch.key_columns = form.keys;
@@ -44,10 +44,12 @@ export function EntityDialog({
   mode,
   entity,
   onClose,
+  onCreated,
 }: {
   mode: 'create' | 'edit';
   entity?: EntityDetail & EntityReview;
   onClose: () => void;
+  onCreated?: (key: string) => void;
 }) {
   const toast = useToast();
   const locked = mode === 'edit' ? (entity?.in_use ?? null) : null;
@@ -70,7 +72,10 @@ export function EntityDialog({
   const invalidates = [['getEntityModel'], ['getEntity']];
   const create = useV1Mutation(createEntity, {
     invalidates,
-    onSuccess: () => done('Đã tạo bản nháp thực thể; khoá được kiểm rồi gửi duyệt.'),
+    onSuccess: (created) => {
+      onCreated?.(created.key);
+      done('Đã tạo bản nháp thực thể; khoá được kiểm rồi gửi duyệt.');
+    },
   });
   const update = useV1Mutation(
     (patch: components['schemas']['EntityPatch']) => updateEntity(entity?.key ?? '', patch),

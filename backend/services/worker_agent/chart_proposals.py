@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import context
-from services.worker_agent.events import Event
+from libs.dataagent_db.outbox_relay import Event
 
 logger = logging.getLogger(__name__)
 

@@ -460,6 +460,11 @@ class AnswerReceipt(Base):
         server_default=sql_text("'[]'"),
         comment="Mỗi dataset primary lúc trả lời: {dataset_id, last_as_of, expected_as_of, due_at, state}",
     )
+    business_condition_version_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)),
+        server_default=sql_text("'{}'"),
+        comment="Phiên bản hạn định nghiệp vụ đã áp cho số của câu trả lời (DF-28)",
+    )
     figure_count: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     masked_count: Mapped[int] = mapped_column(
         Integer,

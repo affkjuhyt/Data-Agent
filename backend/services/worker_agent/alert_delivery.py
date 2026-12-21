@@ -25,10 +25,10 @@ from libs.contracts.v1.investigation import investigation
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, monitor, notify
 from libs.dataagent_db.models import workspace as ws
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import report_runs
 from services.worker_agent.channels import gateway, quiet
 from services.worker_agent.channels.cards import alert_card
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

@@ -564,9 +564,11 @@ manifest, ConfigMap, plan payload or test fixture.
 
 A module writes its events to its own `<schema>.outbox` in the transaction that changes the data
 (ADR-06/32). The target is Debezium publishing them to Kafka; until Kafka Connect exists,
-worker-agent claims them straight from the tables (`services/worker_agent/events.py`, role
-`svc_outbox_relay`, `FOR UPDATE SKIP LOCKED`) and stamps `published_at` once its handler has
-committed. A crash between the two delays an event instead of losing it; handlers are idempotent.
+each worker claims them straight from the tables (`libs/dataagent_db/outbox_relay.py`, role
+`svc_outbox_relay`). A claim is a lease committed at once (`attempts` + 1, `next_attempt_at = now() +
+OUTBOX_LEASE_SECONDS`, default 300); the handler runs outside it and each event is then stamped
+`published_at` on its own. A worker that dies mid-event lets the lease run out: the event comes back
+within `OUTBOX_LEASE_SECONDS`, its try already counted. Handlers are idempotent.
 worker-agent handles `question.received` (qa), `hitl.resolved` (inbox), `writeback.submitted`
 (pipeline) and `hitl.requested` from every schema's outbox, the audit database's included.
 
@@ -589,8 +591,9 @@ WHERE published_at IS NULL AND dead_at IS NULL GROUP BY 1;
 
 **A handler that fails** (PL-02, `libs/dataagent_db/outbox_relay.py`, every relay: worker-agent,
 worker-ingest, worker-document, crawler) no longer holds its batch. The event is settled on its own:
-`attempts` + 1, `last_error`, and not claimed again before `next_attempt_at` (5, 15, 60, 180
-minutes); the events behind it go on. At the fifth failure it is **dead** (`dead_at`): never claimed
+`last_error`, and not claimed again before `next_attempt_at` (5, 15, 60, 180 minutes); the events
+behind it go on. When its fifth try fails, or never returns (the worker died on it five times:
+`last_error` "the worker stopped while handling it"), it is **dead** (`dead_at`): never claimed
 again, written as `outbox.dead_letter` on `integration.outbox`, and worker-agent tells each admin
 of the organisation once (`notify.notification`, kind `system`, high priority) and counts it
 (`dataagent_outbox_dead_total`). The audit database has no `integration.outbox`: a dead audit event

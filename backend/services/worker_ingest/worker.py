@@ -26,9 +26,9 @@ from sqlalchemy import func, null, select, text, update
 from libs import metrics, rest_source, source_drivers, tabular
 from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.dataagent_db.owners import source_owner
 from libs.source_drivers import registry
-from services.worker_ingest.events import Event, Handler
 from services.worker_ingest.secrets import Credentials, Reader, SecretUnavailable
 
 CREATED = "ingestion_job.created"

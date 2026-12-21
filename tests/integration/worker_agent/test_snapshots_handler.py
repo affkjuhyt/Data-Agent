@@ -11,9 +11,9 @@ from typing import Any
 import pytest
 
 from libs.dataagent_db import versioning
+from libs.dataagent_db.outbox_relay import Event
 from libs.snapshot.store import StoreUnavailable
 from services.worker_agent import snapshots, uploads
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 

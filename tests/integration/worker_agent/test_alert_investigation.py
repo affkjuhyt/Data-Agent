@@ -12,9 +12,9 @@ import pytest
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import turn_mode
 from services.worker_agent.agentic import investigation
-from services.worker_agent.events import Event
 
 from .conftest import Seed
 from .test_answers import Bank, build, warehouse  # noqa: F401  (fixture)

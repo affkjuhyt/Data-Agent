@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from psycopg2.extras import Json
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions
 from services.worker_agent.agentic.tools.base import ToolContext
 from services.worker_agent.agentic.tools.extracted import (
@@ -28,7 +29,6 @@ from services.worker_agent.agentic.tools.extracted import (
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.documents import extraction
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Reply
 from services.worker_agent.sqlgen.space import load_space
 

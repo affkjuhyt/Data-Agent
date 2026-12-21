@@ -58,6 +58,7 @@ from libs import forecast_release as release
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import forecast as fc
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.forecast_fit import Candidate, FitResult, Point
 from libs.forecast_fit.guard import (
     CHOSEN_UNPUBLISHABLE,
@@ -67,7 +68,6 @@ from libs.forecast_fit.guard import (
 )
 from libs.forecast_fit.service import TrainerUnavailable, fit_series
 from services.worker_agent import questions, storage
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import active_policies, can_ask_data_space
 from services.worker_agent.semantic import compiler as c

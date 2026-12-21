@@ -774,8 +774,8 @@ Thực thể trong mô hình ngữ nghĩa của Data Space (ví dụ khách hàn
 | primary\_dataset\_id | uuid, bắt buộc | logic → catalog.dataset |
 | key\_columns | text\[\], bắt buộc |  |
 | status | text, bắt buộc, mặc định 'active' | draft, active, retired |
-| check\_result | jsonb | kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked\_at; null khi chưa kiểm |
-| pending\_change | jsonb | thay đổi đang chờ duyệt: action, fields, requested\_by, requested\_at; null khi không có |
+| check\_result | jsonb | kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked\_at; null khi chưa kiểm |
+| pending\_change | jsonb | thay đổi đang chờ duyệt: action, fields, requested\_by, requested\_at, request\_id, proposal\_id; null khi không có |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (status IN ('draft','active','retired')).
 
@@ -1424,6 +1424,7 @@ Biên nhận của một câu trả lời có số: data product và phiên bả
 | models | jsonb, bắt buộc, mặc định '\[\]' | Mỗi lần gọi mô hình của lượt: {task, provider\_code, provider\_kind, provider\_display\_name, model\_name, model\_config\_version, route\_decision\_id} |
 | frontier\_used | boolean, bắt buộc, mặc định false | Có ít nhất một lời gọi tới provider frontier (BR-181) |
 | freshness | jsonb, bắt buộc, mặc định '\[\]' | Mỗi dataset primary lúc trả lời: {dataset\_id, last\_as\_of, expected\_as\_of, due\_at, state} |
+| business\_condition\_version\_ids | uuid\[\], bắt buộc, mặc định '{}' | Phiên bản hạn định nghiệp vụ đã áp cho số của câu trả lời (DF-28) |
 | figure\_count | integer, bắt buộc, mặc định 0 |  |
 | masked\_count | integer, bắt buộc, mặc định 0 | Số figure bị che do quá hạn hoặc chưa có (BR-178) |
 | receipt\_sha256 | text | SHA-256 của JSON chuẩn hoá gồm các cột trên và mọi dòng answer\_receipt\_figure xếp theo figure\_key; trigger tính khi khoá |
@@ -1953,7 +1954,7 @@ Trigger: trước INSERT: cấp entry\_no; assignee\_id null thì Eval service �
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | data\_space\_id | uuid, bắt buộc |  |
-| kind | text, bắt buộc | metric\_change, synonym, relationship, example, glossary, schema\_change, skill\_publish, source\_authority, writeback, document\_validity, feedback\_fix, data\_product (kích hoạt hoặc đổi phiên bản data product, UC-07-13), knowledge\_page, forecast\_model (công bố phiên bản mô hình dự báo, UC-15-04) |, pipeline\_steps (bước do agent đề xuất cho pipeline đang chạy, DF-17), measure\_additivity (khai báo lại tính cộng được của một measure, từ chart\_check, AL-03), data\_dictionary (mô tả bảng và cột do AI soạn sau khi quét schema, steward duyệt, AN-07), entity (tạo, sửa hoặc ngừng một thực thể ngữ nghĩa, steward duyệt, UI-30)
+| kind | text, bắt buộc | metric\_change, synonym, relationship, example, glossary, schema\_change, skill\_publish, source\_authority, writeback, document\_validity, feedback\_fix, data\_product (kích hoạt hoặc đổi phiên bản data product, UC-07-13), knowledge\_page, forecast\_model (công bố phiên bản mô hình dự báo, UC-15-04) |, pipeline\_steps (bước do agent đề xuất cho pipeline đang chạy, DF-17), measure\_additivity (khai báo lại tính cộng được của một measure, từ chart\_check, AL-03), data\_dictionary (mô tả bảng và cột do AI soạn sau khi quét schema, steward duyệt, AN-07), entity (tạo, sửa hoặc ngừng một thực thể ngữ nghĩa, steward duyệt, UI-30), business\_condition (chứng nhận phiên bản hạn định nghiệp vụ, steward duyệt, DF-28)
 | target\_service | text, bắt buộc | Dịch vụ sở hữu đối tượng, sẽ phát hành khi chấp nhận |
 | target\_ref | uuid | Đối tượng bị thay đổi |
 | title | text, bắt buộc |  |
@@ -1970,7 +1971,7 @@ Trigger: trước INSERT: cấp entry\_no; assignee\_id null thì Eval service �
 | expires\_at | timestamptz, bắt buộc, mặc định now() + interval '30 days' | Quá hạn chuyển expired (BR-29) |
 | applied\_at | timestamptz |  |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('metric\_change','synonym','relationship','example','glossary','schema\_change','skill\_publish','source\_authority','writeback','document\_validity','feedback\_fix','knowledge\_page','data\_product','forecast\_model','pipeline\_steps','measure\_additivity','data\_dictionary','entity')); CHECK (impact\_level IN ('low','medium','high')); CHECK (status IN ('open','evaluating','pending\_review','accepted','applied','apply\_failed','rejected','expired','withdrawn')). Chỉ mục: (data\_space\_id, status) WHERE status IN ('open','evaluating','pending\_review'); (assignee\_id) WHERE status = 'pending\_review'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('metric\_change','synonym','relationship','example','glossary','schema\_change','skill\_publish','source\_authority','writeback','document\_validity','feedback\_fix','knowledge\_page','data\_product','forecast\_model','pipeline\_steps','measure\_additivity','data\_dictionary','entity','business\_condition')); CHECK (impact\_level IN ('low','medium','high')); CHECK (status IN ('open','evaluating','pending\_review','accepted','applied','apply\_failed','rejected','expired','withdrawn')). Chỉ mục: (data\_space\_id, status) WHERE status IN ('open','evaluating','pending\_review'); (assignee\_id) WHERE status = 'pending\_review'.
 
 #### inbox.proposal\_review
 

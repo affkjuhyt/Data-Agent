@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import agent_evals, metric_changes, reviews, semantic_review
 from services.worker_agent.eval_jobs import done
 from services.worker_agent.eval_jobs.scoring import COMPLETED
-from services.worker_agent.events import Event, Handler
 
 FOLLOWUPS: dict[str, Callable[[Event, done.Done], Awaitable[None]]] = {
     agent_evals.THEN: agent_evals.evaluated,

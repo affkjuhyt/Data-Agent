@@ -26,11 +26,11 @@ from sqlalchemy import null, select
 from libs import pii, source_drivers
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, context
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.source_drivers import registry
 from libs.tabular import profile as ingest_profile
 from services.worker_agent import rule_proposals as proposed_rules
 from services.worker_agent import schema_changes, source_meta
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.questions import secrets
 from services.worker_agent.source_tests import _clickhouse_sql, endpoint_of
 from services.worker_agent.understand.value_retrieval import (

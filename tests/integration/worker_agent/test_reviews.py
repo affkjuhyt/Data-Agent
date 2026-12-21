@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent import eval_runs, hitl, proposals, resolutions, reviews
 from services.worker_agent.eval_jobs import followups as eval_followups
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed

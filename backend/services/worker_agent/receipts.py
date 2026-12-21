@@ -55,6 +55,8 @@ class Receipt:
     models: list[dict[str, Any]] = field(default_factory=list)
     freshness: list[dict[str, Any]] = field(default_factory=list)
     product: Product | None = None
+    # Versions of the named business conditions (DF-28) that scoped this answer's numbers.
+    business_condition_version_ids: list[uuid.UUID] = field(default_factory=list)
 
 
 async def seal(
@@ -82,6 +84,7 @@ async def seal(
             models=receipt.models,  # empty when the answer took no model call
             frontier_used=False,
             freshness=receipt.freshness,
+            business_condition_version_ids=receipt.business_condition_version_ids,
         )
     )
     await session.flush()

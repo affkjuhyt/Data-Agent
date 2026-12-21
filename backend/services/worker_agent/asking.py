@@ -11,9 +11,9 @@ from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent, qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions, turn_trace
 from services.worker_agent.data_scope import tools_granted
-from services.worker_agent.events import Event
 from services.worker_agent.questions import ROLE, answer_question
 
 

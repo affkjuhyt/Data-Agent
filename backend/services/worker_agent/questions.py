@@ -24,10 +24,10 @@ import uuid
 from libs.contracts.v1.provider import ProviderRequest
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import dialect_of
 from services.worker_agent import edit_patterns, turn_trace
 from services.worker_agent.documents.search import SearchServices, services_from_env
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, gateway_from_env
 from services.worker_agent.providers.registry import ProviderRegistry
 from services.worker_agent.query.secrets import SecretReader, StaticReader, reader_from_env

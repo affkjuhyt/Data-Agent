@@ -330,6 +330,18 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | PATCH | /v1/metrics/{id} | Sửa thuộc tính chỉ số | 07-01 | steward |
 | DELETE | /v1/metrics/{id} | Ngừng dùng chỉ số | 07-01 | steward |
 | POST | /v1/metrics/{id}/versions | Tạo phiên bản nháp | 07-01 | steward |
+| GET | /v1/business-conditions | Danh sách hạn định nghiệp vụ | 07-01 | ask |
+| POST | /v1/business-conditions | Tạo hạn định nghiệp vụ | 07-01 | steward |
+| GET | /v1/business-conditions/{id} | Hạn định nghiệp vụ và các phiên bản | 07-01 | ask |
+| PATCH | /v1/business-conditions/{id} | Sửa thuộc tính hạn định nghiệp vụ | 07-01 | steward |
+| DELETE | /v1/business-conditions/{id} | Ngừng dùng hạn định nghiệp vụ | 07-01 | steward |
+| POST | /v1/business-conditions/{id}/versions | Tạo phiên bản hạn định nghiệp vụ | 07-01 | steward |
+| POST | /v1/business-conditions/{id}/versions/{version}:submit | Gửi duyệt phiên bản hạn định nghiệp vụ | 07-01 | steward |
+| GET | /v1/data-elements | Chuẩn kiểu dữ liệu nghiệp vụ | 07-01 | ask |
+| POST | /v1/data-elements | Tạo chuẩn kiểu dữ liệu | 07-01 | steward |
+| GET | /v1/data-elements/{id} | Một chuẩn kiểu dữ liệu | 07-01 | ask |
+| PATCH | /v1/data-elements/{id} | Sửa chuẩn kiểu dữ liệu | 07-01 | steward |
+| POST | /v1/data-elements/{id}:retire | Ngừng dùng chuẩn kiểu dữ liệu | 07-01 | steward |
 | PATCH | /v1/metric-versions/{id} | Sửa phiên bản nháp (chỉ khi còn draft) | 07-01 | steward |
 | POST | /v1/metric-versions/{id}:preview | Chạy thử, so với bản đang dùng và số đã nộp | 07-01 | steward |
 | POST | /v1/relationships | Khai báo quan hệ | 07-02 | steward |
@@ -372,7 +384,7 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | POST | /v1/entities | Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026) | 07-02 | steward |
 | PATCH | /v1/entities/{key} | Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026) | 07-02 | steward |
 | POST | /v1/entities/{key}:submit | Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026) | 07-02 | steward |
-| POST | /v1/entities/{key}:retire | Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:retire | Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026) | 07-02 | steward |
 | GET | /v1/examples | Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026) | 07-02, 07-06 | ask |
 | PATCH | /v1/examples/{id} | Sửa SQL hoặc xác nhận câu hỏi mẫu; SQL chạy lại trước khi lưu (thêm 12/10/2026) | 07-02, 07-06 | steward |
 | GET | /v1/synonyms | Từ đồng nghĩa (thêm 12/10/2026) | 07-02 | ask |
@@ -937,8 +949,20 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
 | POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
+| GET /v1/data-elements | ?status, ?q | Danh sách DataElement | — |
+| POST /v1/data-elements | code\*, name\*, base\_type\*, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 conflict (trùng mã) |
+| GET /v1/data-elements/{id} | — | DataElement | 404 not\_found |
+| PATCH /v1/data-elements/{id} | name, base\_type, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 invalid\_state (đã retired) |
+| POST /v1/data-elements/{id}:retire | — | DataElement (status retired) | 409 in\_use (còn measure/dimension tham chiếu) |
 | PATCH /v1/metric-versions/{id} | display\_name, description, expression, filters, unit, decimals, direction, period\_semantics, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 409 invalid\_state (bản không còn là nháp) |
 | POST /v1/metric-versions/{id}:preview | periods | 202, Location tới eval\_run. Chạy trên 6 kỳ, so với bản đang dùng và số đã nộp; tạo đề xuất metric\_change khi gửi duyệt | — |
+| GET /v1/business-conditions | ?q, ?status | Danh sách BusinessCondition | — |
+| POST /v1/business-conditions | code\*, display\_name\*, description, definition | BusinessCondition kèm phiên bản | 409 conflict (trùng mã); 422 validation\_failed (cây điều kiện sai) |
+| GET /v1/business-conditions/{id} | — | BusinessCondition kèm các phiên bản và chỉ số đang dùng | — |
+| PATCH /v1/business-conditions/{id} | display\_name, description | BusinessCondition | — |
+| DELETE /v1/business-conditions/{id} | — | 204. Hạn định chuyển retired | 409 conflict (đang được chỉ số dùng) |
+| POST /v1/business-conditions/{id}/versions | display\_name, tree | BusinessConditionVersion | 422 validation\_failed (cây điều kiện sai) |
+| POST /v1/business-conditions/{id}/versions/{version}:submit | — | BusinessConditionVersion chuyển pending\_review | 409 conflict (bản không còn nháp) |
 | POST /v1/relationships | from\_dataset\_id\*, from\_columns\*, to\_dataset\_id\*, to\_columns\*, cardinality\* | Relationship. Tạo ở trạng thái pending\_review (BR-100) | — |
 | POST /v1/relationships/{id}:retire | reason\* | 202, Relationship (vẫn active cho tới khi đề xuất gỡ được chấp nhận) | 409 invalid\_state (quan hệ không active) |
 | POST /v1/synonyms | phrase\*, target\_kind\*, target\_id\*, target\_value | Synonym | 409 conflict (cụm từ đã gán cho đích khác) |

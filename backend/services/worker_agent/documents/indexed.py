@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent.documents import (
     claims,
     extracted_dataset,
@@ -20,7 +21,6 @@ from services.worker_agent.documents import (
     schema_proposals,
     table_dataset,
 )
-from services.worker_agent.events import Event, Handler
 
 INDEXED = "document.indexed"
 

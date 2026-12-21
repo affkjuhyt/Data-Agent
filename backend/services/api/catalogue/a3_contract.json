@@ -3558,6 +3558,113 @@
    ],
    "request_text": "display_name*, description, expression*, filters, unit, decimals, direction, period_semantics*, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note"
   },
+  "GET /v1/data-elements": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [
+    "status",
+    "q"
+   ],
+   "returns": "Danh sách DataElement",
+   "errors": [],
+   "request_text": "?status, ?q"
+  },
+  "POST /v1/data-elements": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "name": true,
+    "base_type": true,
+    "description": false,
+    "unit": false,
+    "decimals": false,
+    "format": false,
+    "min_value": false,
+    "max_value": false,
+    "min_length": false,
+    "max_length": false,
+    "validation_pattern": false,
+    "allowed_values": false,
+    "example_value": false
+   },
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "code*, name*, base_type*, description, unit, decimals, format, min_value, max_value, min_length, max_length, validation_pattern, allowed_values, example_value"
+  },
+  "GET /v1/data-elements/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "PATCH /v1/data-elements/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "name": false,
+    "base_type": false,
+    "description": false,
+    "unit": false,
+    "decimals": false,
+    "format": false,
+    "min_value": false,
+    "max_value": false,
+    "min_length": false,
+    "max_length": false,
+    "validation_pattern": false,
+    "allowed_values": false,
+    "example_value": false
+   },
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "name, base_type, description, unit, decimals, format, min_value, max_value, min_length, max_length, validation_pattern, allowed_values, example_value"
+  },
+  "POST /v1/data-elements/{id}:retire": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "DataElement (status retired)",
+   "errors": [
+    [
+     409,
+     "in_use"
+    ]
+   ],
+   "request_text": "—"
+  },
   "PATCH /v1/metric-versions/{id}": {
    "group": "Lớp ngữ cảnh",
    "groups": [
@@ -3601,6 +3708,121 @@
    "returns": "202, Location tới eval_run. Chạy trên 6 kỳ, so với bản đang dùng và số đã nộp; tạo đề xuất metric_change khi gửi duyệt",
    "errors": [],
    "request_text": "periods"
+  },
+  "GET /v1/business-conditions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [
+    "q",
+    "status"
+   ],
+   "returns": "Danh sách BusinessCondition",
+   "errors": [],
+   "request_text": "?q, ?status"
+  },
+  "POST /v1/business-conditions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "display_name": true,
+    "description": false,
+    "definition": false
+   },
+   "query": [],
+   "returns": "BusinessCondition kèm phiên bản",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "code*, display_name*, description, definition"
+  },
+  "GET /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "BusinessCondition kèm các phiên bản và chỉ số đang dùng",
+   "errors": [],
+   "request_text": "—"
+  },
+  "PATCH /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "display_name": false,
+    "description": false
+   },
+   "query": [],
+   "returns": "BusinessCondition",
+   "errors": [],
+   "request_text": "display_name, description"
+  },
+  "DELETE /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Hạn định chuyển retired",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/business-conditions/{id}/versions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "display_name": false,
+    "tree": false
+   },
+   "query": [],
+   "returns": "BusinessConditionVersion",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "display_name, tree"
+  },
+  "POST /v1/business-conditions/{id}/versions/{version}:submit": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "BusinessConditionVersion chuyển pending_review",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "—"
   },
   "POST /v1/relationships": {
    "group": "Lớp ngữ cảnh",

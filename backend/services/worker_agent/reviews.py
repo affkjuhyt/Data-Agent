@@ -34,11 +34,11 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, conflict, context, document, inbox, org
 from libs.dataagent_db.models import eval as ev
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import prep, proposals, quality_gate, self_approval
 from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.eval_jobs.done import Done
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

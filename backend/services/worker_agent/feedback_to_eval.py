@@ -17,8 +17,8 @@ from libs import pii
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import eval_runs
-from services.worker_agent.events import Event, Handler
 
 HANDLER = "feedback.sent_to_eval"
 READ_ROLE = "svc_qa"

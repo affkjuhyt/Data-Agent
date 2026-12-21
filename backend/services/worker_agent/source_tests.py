@@ -28,10 +28,10 @@ from sqlglot import exp
 from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.source_drivers import registry
 from libs.sql_guard import dialect_of
 from services.worker_agent import source_meta
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.secrets import SecretUnavailable
 from services.worker_agent.questions import secrets
 

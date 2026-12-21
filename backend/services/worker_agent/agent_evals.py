@@ -25,10 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import agent
 from libs.dataagent_db.models import eval as ev
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import asking, eval_runs
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.eval_jobs.done import Done
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.runs import _tell
 
 HANDLER = "agent_config.eval_requested"

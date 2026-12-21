@@ -18,8 +18,8 @@ from sqlalchemy import select
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.mart_model import relations_match_active
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

@@ -10,7 +10,7 @@ import signal
 from functools import partial
 
 from libs import metrics
-from services.worker_ingest.events import OutboxTableSource
+from libs.dataagent_db.outbox_relay import Event, Handler, OutboxTableSource, relay
 from services.worker_ingest.worker import HANDLERS
 
 SERVICE = "worker-ingest"
@@ -18,24 +18,18 @@ SERVICE = "worker-ingest"
 POLL_SECONDS = float(os.environ.get("WORKER_INGEST_POLL_SECONDS", "0.5"))
 
 
+async def _timed(event: Event, handler: Handler) -> None:
+    await metrics.timed_event(SERVICE, event.event_type, partial(handler, event))
+
+
 async def run(stop: asyncio.Event) -> None:
-    source = OutboxTableSource(frozenset(HANDLERS))
+    source = OutboxTableSource(schema="ingest", event_types=frozenset(HANDLERS))
     while not stop.is_set():
         handled = 0
         try:
-            async with source.claim(int(os.environ.get("WORKER_INGEST_BATCH", "10"))) as events:
-                for event in events:
-                    # PL-02: a failed event is recorded and retried later; the next one runs.
-                    try:
-                        await metrics.timed_event(
-                            SERVICE, event.event_type, partial(HANDLERS[event.event_type], event)
-                        )
-                    except Exception as error:
-                        logging.getLogger(__name__).exception(
-                            "worker-ingest | %s %s failed", event.event_type, event.event_id
-                        )
-                        events.fail(event.event_id, error)
-                handled = len(events)
+            handled = await relay(
+                source, HANDLERS, batch=int(os.environ.get("WORKER_INGEST_BATCH", "10")), run=_timed
+            )
         except Exception:
             logging.getLogger(__name__).exception("worker-ingest batch failed")
         metrics.polled(SERVICE)

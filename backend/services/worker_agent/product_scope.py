@@ -34,7 +34,7 @@ from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, notify
-from services.worker_agent.events import Event
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.receipts import Product
 
 logger = logging.getLogger(__name__)

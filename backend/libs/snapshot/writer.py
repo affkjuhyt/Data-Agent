@@ -35,6 +35,7 @@ from .store import SnapshotStore, StoreUnavailable
 
 ENABLED = os.environ.get("SNAPSHOT_ENABLED", "1") != "0"
 MAX_ROWS = int(os.environ.get("SNAPSHOT_MAX_ROWS", "20000000"))
+COPY_TIMEOUT_S = 3600
 # PoC-2 (model/eval/snapshot-poc2.md): what a write holds is the CSV parser's blocks and one row
 # group. 2 053 532 AdventureWorks rows peak at 723 MiB with 16 MiB blocks, 1 048 576-row groups
 # and a parser thread per core, at 196 MiB with these, for a file 8 % larger and as fast.
@@ -153,10 +154,12 @@ def _provenance(
 async def _write(
     conn: Any, work: Path, schema: str, table: str, limit: int, provenance: dict[bytes, bytes]
 ) -> tuple[Path, str, int, list[dict[str, str]]] | Skipped:
-    # The physical order, and text that reads back the same in any session.
+    # The physical order, and text that reads back the same in any session. The COPY of up to
+    # MAX_ROWS rows may outrun the session's default ceiling (libs/dataagent_db/session.py).
     await conn.execute(
         "SET LOCAL synchronize_seqscans = off; SET LOCAL TimeZone = 'UTC';"
-        " SET LOCAL DateStyle = 'ISO, YMD'; SET LOCAL extra_float_digits = 3"
+        " SET LOCAL DateStyle = 'ISO, YMD'; SET LOCAL extra_float_digits = 3;"
+        f" SET LOCAL statement_timeout = {COPY_TIMEOUT_S * 1000}"
     )
     columns, rows = await _columns(conn, schema, table)
     if rows > limit:

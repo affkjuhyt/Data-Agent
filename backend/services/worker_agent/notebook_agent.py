@@ -34,8 +34,8 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import asking, questions, turn_trace
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 
 logger = logging.getLogger(__name__)

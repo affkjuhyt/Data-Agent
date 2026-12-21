@@ -2349,6 +2349,90 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/business-conditions",
+   "summary": "Danh sách hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions",
+   "summary": "Tạo hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Hạn định nghiệp vụ và các phiên bản",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Sửa thuộc tính hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "DELETE",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Ngừng dùng hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions/{id}/versions",
+   "summary": "Tạo phiên bản hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions/{id}/versions/{version}:submit",
+   "summary": "Gửi duyệt phiên bản hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "POST",
    "path": "/v1/metrics",
    "summary": "Tạo chỉ số",
@@ -2412,6 +2496,66 @@
    "method": "POST",
    "path": "/v1/metrics/{id}/versions",
    "summary": "Tạo phiên bản nháp",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements",
+   "summary": "Chuẩn kiểu dữ liệu nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements",
+   "summary": "Tạo chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Một chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Sửa chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements/{id}:retire",
+   "summary": "Ngừng dùng chuẩn kiểu dữ liệu",
    "use_cases": [
     "07-01"
    ],
@@ -2949,7 +3093,7 @@
    "group": "Lớp ngữ cảnh",
    "method": "POST",
    "path": "/v1/entities/{key}:retire",
-   "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+   "summary": "Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026)",
    "use_cases": [
     "07-02"
    ],

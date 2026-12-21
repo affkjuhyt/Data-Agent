@@ -1619,8 +1619,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
-COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
-COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,
@@ -1637,9 +1637,11 @@ CREATE TABLE context.semantic_dimension (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_dimension_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code)
 );
+COMMENT ON COLUMN context.semantic_dimension.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON TABLE context.semantic_dimension IS 'Chiều phân tích (ví dụ vùng, đơn vị, sản phẩm, kênh), có thể phân cấp. Use case: UC-07-01.';
 COMMENT ON COLUMN context.semantic_dimension.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_dimension.expression IS 'Cột hoặc biểu thức SQL';
@@ -1661,6 +1663,7 @@ CREATE TABLE context.semantic_measure (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_measure_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code),
   CHECK (aggregation IN ('sum','count','count_distinct','avg','min','max','last')),
@@ -1670,6 +1673,7 @@ COMMENT ON TABLE context.semantic_measure IS 'Độ đo gốc để ghép thành
 COMMENT ON COLUMN context.semantic_measure.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_measure.expression IS 'Ví dụ SUM(outstanding_amt)';
 COMMENT ON COLUMN context.semantic_measure.aggregation IS 'sum, count, count_distinct, avg, min, max, last';
+COMMENT ON COLUMN context.semantic_measure.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON COLUMN context.semantic_measure.additivity IS 'full, semi (không cộng theo thời gian), none (BR-117)';
 
 CREATE TABLE context.metric (
@@ -2757,6 +2761,7 @@ CREATE TABLE qa.answer_receipt (
   models jsonb NOT NULL DEFAULT '[]',
   frontier_used boolean NOT NULL DEFAULT false,
   freshness jsonb NOT NULL DEFAULT '[]',
+  business_condition_version_ids uuid[] NOT NULL DEFAULT '{}',
   figure_count integer NOT NULL DEFAULT 0,
   masked_count integer NOT NULL DEFAULT 0,
   receipt_sha256 text,
@@ -3783,7 +3788,7 @@ CREATE TABLE inbox.proposal (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT proposal_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity')),
+  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity','business_condition')),
   CHECK (impact_level IN ('low','medium','high')),
   CHECK (status IN ('open','evaluating','pending_review','accepted','applied','apply_failed','rejected','expired','withdrawn'))
 );
@@ -7126,6 +7131,8 @@ ALTER TABLE catalog.column_profile ADD CONSTRAINT column_profile_scan_run_id_fke
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_parent_dimension_id_fkey FOREIGN KEY (parent_dimension_id) REFERENCES context.semantic_dimension(id);
 ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
+ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
+ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
 ALTER TABLE context.metric_version ADD CONSTRAINT metric_version_metric_id_fkey FOREIGN KEY (metric_id) REFERENCES context.metric(id);
 ALTER TABLE context.value_index ADD CONSTRAINT value_index_dimension_id_fkey FOREIGN KEY (dimension_id) REFERENCES context.semantic_dimension(id) ON DELETE CASCADE;
 ALTER TABLE context.user_term_pref ADD CONSTRAINT user_term_pref_glossary_term_id_fkey FOREIGN KEY (glossary_term_id) REFERENCES context.glossary_term(id) ON DELETE CASCADE;
@@ -9543,7 +9550,7 @@ CREATE POLICY answer_receipt_answer_visible ON qa.answer_receipt AS RESTRICTIVE 
 CREATE FUNCTION qa.receipt_digest(r qa.answer_receipt) RETURNS text
 LANGUAGE sql STABLE SET TimeZone = 'UTC' AS $$
   SELECT encode(sha256(convert_to(jsonb_build_object(
-    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at'],
+    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at', 'business_condition_version_ids'],
     'figures', coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY f.figure_key)
                          FROM qa.answer_receipt_figure f WHERE f.receipt_id = r.id), '[]'::jsonb)
   )::text, 'UTF8')), 'hex')

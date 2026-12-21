@@ -36,9 +36,9 @@ from sqlalchemy import or_, select, text
 from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, qa
 from libs.dataagent_db.models import query as q
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import compute_runs
 from services.worker_agent.answer.insights import ExprError, evaluate
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import (
     INTERNAL_WORKSPACE,
     QueryOutcome,

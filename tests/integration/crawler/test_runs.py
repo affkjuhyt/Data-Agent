@@ -8,8 +8,8 @@ import uuid
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.crawler import runs
-from services.crawler.events import OutboxTableSource
 from tests.integration.crawler.conftest import Seed, Site, Store, World, rates
 
 pytestmark = [pytest.mark.integration]
@@ -17,10 +17,12 @@ pytestmark = [pytest.mark.integration]
 
 async def _work(store: Store) -> int:
     """One claim, as main.run makes it; the number of events handled."""
-    async with OutboxTableSource(frozenset({runs.QUEUED})).claim(5) as events:
-        for event in events:
-            await runs.handle(event, store)
-        return len(events)
+    source = OutboxTableSource(schema="acquire", event_types=frozenset({runs.QUEUED}))
+    events = await source.claim(5)
+    for event in events:
+        await runs.handle(event, store)
+        await source.ack(event.event_id)
+    return len(events)
 
 
 def _run(seed: Seed, run: uuid.UUID) -> tuple:

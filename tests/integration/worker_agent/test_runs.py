@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from libs.dataagent_db.outbox_relay import Event, OutboxTableSource
 from services.worker_agent import asking, background_tasks, hitl, resolutions, runs
-from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
@@ -397,7 +397,11 @@ async def test_a_resume_while_the_run_is_inside_a_step_leaves_it_one_executor(
     assert seed.one("SELECT executor_epoch FROM agent.agent_run WHERE id = %s", run) == 2
     # It stopped, not failed: no event left to retry.
     assert (
-        seed.one("SELECT count(*) FROM agent.outbox WHERE aggregate_id = %s AND attempts > 0", run)
+        seed.one(
+            "SELECT count(*) FROM agent.outbox WHERE aggregate_id = %s"
+            " AND (last_error IS NOT NULL OR published_at IS NULL)",
+            run,
+        )
         == 0
     )
 

@@ -26,9 +26,9 @@ from sqlalchemy import update
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import acquire
+from libs.dataagent_db.outbox_relay import Event
 from libs.tabular import profile as ingest_profile
 from services.crawler import extract, runs
-from services.crawler.events import Event
 from services.crawler.storage import RawStore
 
 log = logging.getLogger(__name__)

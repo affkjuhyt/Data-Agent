@@ -35,8 +35,8 @@ from sqlalchemy import select, update
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, context, qa
 from libs.dataagent_db.models import query as q
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import hitl, storage
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.questions import secrets
 

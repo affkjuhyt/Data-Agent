@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from services.worker_agent.events import OutboxTableSource
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent.main import run_once
 from services.worker_agent.questions import HANDLERS
 

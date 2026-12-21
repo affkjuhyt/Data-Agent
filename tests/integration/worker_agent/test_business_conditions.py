@@ -85,6 +85,8 @@ async def test_certified_condition_loads_and_metric_carries_its_code(
         space = await load(session, bank.space)
     assert "CHI_THUC_TE" in space.layer.business_conditions
     assert space.versions[npl].business_condition_codes == ("CHI_THUC_TE",)
+    # The version in force is carried for the receipt (DF-28 pha 2).
+    assert "CHI_THUC_TE" in space.layer.business_condition_version_ids
 
 
 async def test_pending_condition_is_not_loaded(

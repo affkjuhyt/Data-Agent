@@ -12,10 +12,12 @@ from sqlalchemy import select, text, update
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, governance, notify, org
 from libs.dataagent_db.models import query as q
-from libs.sql_guard import SqlRejected, check_read_only, dialect_of, tables_of
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
+from libs.sql_guard import SqlRejected, capped, check_read_only, dialect_of, tables_of
+from libs.sql_guard.second_lock import read_only_session
 from services.worker_agent.query.executor import (
     INTERNAL_WORKSPACE,
+    MAX_ROWS,
     _hash,
     driver_for,
 )
@@ -81,7 +83,6 @@ async def _principal_groups(session: Any, principal_id: uuid.UUID) -> tuple[set[
 
 
 async def _candidate_hash(
-    session: Any,
     run: q.QueryRun,
     source: catalog.Source,
     dataset: catalog.Dataset,
@@ -99,22 +100,21 @@ async def _candidate_hash(
             datasets=[dataset],
             source=source,
         )
+    # The executor's row cap and second lock: a replay is never a bigger read than the run was.
+    sql = capped(check_read_only(sql, dialect), dialect, MAX_ROWS + 1)
+    timeout_s = int(source.query_timeout_s or 120)
     if source.secret_ref == INTERNAL_WORKSPACE:
-        await session.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
-        result = await session.execute(text(sql))
-        columns = [{"name": name, "type": "unknown"} for name in tuple(result.keys())]
-        rows = [list(row) for row in result.fetchall()]
+        async with scoped_session(QUERY_ROLE, run.org_id) as replay:
+            await read_only_session(replay, timeout_s)
+            await replay.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
+            result = await asyncio.wait_for(replay.execute(text(sql)), timeout=timeout_s + 5)
+            columns = [{"name": name, "type": "unknown"} for name in tuple(result.keys())]
+            rows = [list(row) for row in result.fetchall()]
     else:
         credentials = await secrets().read(run.org_id, source.secret_ref)
         columns, rows = await asyncio.wait_for(
-            driver_for(source.kind)(
-                source,
-                credentials.user,
-                credentials.password,
-                sql,
-                int(source.query_timeout_s or 120),
-            ),
-            timeout=int(source.query_timeout_s or 120) + 5,
+            driver_for(source.kind)(source, credentials.user, credentials.password, sql, timeout_s),
+            timeout=timeout_s + 5,
         )
     if policy.kind in {"column", "mask"}:
         columns, rows = apply_output_policies(columns, rows, [policy])
@@ -186,7 +186,7 @@ async def _backtest(event: Event) -> None:
                 blocked += 1
                 continue
             try:
-                candidate = await _candidate_hash(session, run, source, dataset, policy, user)
+                candidate = await _candidate_hash(run, source, dataset, policy, user)
                 if candidate != run.result_hash:
                     changed += 1
             except Exception:

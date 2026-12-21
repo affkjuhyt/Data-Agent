@@ -10,8 +10,8 @@ import uuid
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.eval_runs import run_eval
-from services.worker_agent.events import Event
 from services.worker_agent.nightly_evals import request_all
 
 from .test_questions import ask

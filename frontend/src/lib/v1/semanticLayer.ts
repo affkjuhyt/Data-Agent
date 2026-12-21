@@ -60,7 +60,8 @@ export interface EntityReview {
   stored_description: string | null;
   /** "tên, cột khoá" or "ngừng dùng": what waits for review; null when nothing does. */
   pending: string | null;
-  /** Why the last key check failed; null when it passed or never ran. */
+  /** Why the last key check failed; null when it passed or never ran, or (active) a change was
+   * accepted since. */
   check_failed: string | null;
   /** Why table and key cannot change and the entity cannot be retired; null when nothing uses it. */
   in_use: string | null;
@@ -174,7 +175,14 @@ function inUseText(raw: EntityDetailWire): string | null {
 }
 
 function readReview(raw: EntityDetailWire): EntityReview {
-  const check = raw.check_result as { passed?: unknown; reason?: unknown } | null | undefined;
+  const check = raw.check_result as
+    | { passed?: unknown; reason?: unknown; checked_at?: unknown }
+    | null
+    | undefined;
+  const checkedSince =
+    raw.status === 'draft' ||
+    (typeof check?.checked_at === 'string' &&
+      Date.parse(check.checked_at) > Date.parse(raw.updated_at));
   return {
     id: raw.id,
     status: raw.status,
@@ -182,7 +190,10 @@ function readReview(raw: EntityDetailWire): EntityReview {
     key_columns: raw.key_columns,
     stored_description: raw.description,
     pending: pendingText(raw.pending_change),
-    check_failed: check?.passed === false && typeof check.reason === 'string' ? check.reason : null,
+    check_failed:
+      check?.passed === false && typeof check.reason === 'string' && checkedSince
+        ? check.reason
+        : null,
     in_use: inUseText(raw),
   };
 }
@@ -255,7 +266,8 @@ export const submitEntity = async (key: string) =>
     api.POST('/v1/entities/{key}:submit', { params: { path: { key } } }),
   );
 
-/** Asks for the entity to go: it stays active until someone else accepts the proposal. */
+/** Asks for an active entity to go (it stays active until someone else accepts the proposal);
+ * a draft is retired at once. */
 export const retireEntity = async (key: string, reason: string) =>
   ok<components['schemas']['EntityView']>(
     api.POST('/v1/entities/{key}:retire', { params: { path: { key } }, body: { reason } }),
@@ -297,6 +309,29 @@ export const retireRelationship = async (id: string, reason: string) =>
       body: { reason },
     }),
   );
+
+/* ─── Chuẩn kiểu dữ liệu nghiệp vụ (DF-36) ──────────────────────────── */
+
+export type DataElementWire = components['schemas']['DataElementView'];
+
+export const listDataElements = async (query?: { status?: string }) =>
+  ok<Page<DataElementWire>>(
+    api.GET('/v1/data-elements', { params: { query: { page_size: 500, ...query } } }),
+  );
+
+export const createDataElement = async (body: components['schemas']['DataElementCreate']) =>
+  ok<DataElementWire>(api.POST('/v1/data-elements', { body }));
+
+export const updateDataElement = async (
+  id: string,
+  patch: components['schemas']['DataElementPatch'],
+) =>
+  ok<DataElementWire>(
+    api.PATCH('/v1/data-elements/{id}', { params: { path: { id } }, body: patch }),
+  );
+
+export const retireDataElement = async (id: string) =>
+  ok<DataElementWire>(api.POST('/v1/data-elements/{id}:retire', { params: { path: { id } } }));
 
 /* ─── Từ điển nghiệp vụ ─────────────────────────────────────────────── */
 

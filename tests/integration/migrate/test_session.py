@@ -43,3 +43,29 @@ async def test_an_unknown_setting_is_refused(org_role_url):
     with pytest.raises(ValueError, match="unknown app settings"):
         async with db_session.scoped_session("svc_org", uuid.uuid4(), orgid="typo"):
             pass
+
+
+@pytest.mark.asyncio
+async def test_every_transaction_has_the_statement_and_idle_ceilings(org_role_url):
+    ceilings = text(
+        "SELECT current_setting('statement_timeout'), "
+        "current_setting('idle_in_transaction_session_timeout')"
+    )
+    async with db_session.scoped_session("svc_org", uuid.uuid4()) as s:
+        assert (await s.execute(ceilings)).one() == ("15min", "15min")
+        # A caller that needs another ceiling sets its own, for this transaction only.
+        await s.execute(text("SET LOCAL statement_timeout = 1000"))
+    async with db_session.scoped_session("svc_org", uuid.uuid4()) as s:
+        assert (await s.execute(ceilings)).one() == ("15min", "15min")
+    await db_session.engine_for("svc_org").dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_statement_over_the_ceiling_is_cancelled_by_the_server(org_role_url):
+    from sqlalchemy.exc import DBAPIError
+
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        async with db_session.scoped_session("svc_org", uuid.uuid4()) as s:
+            await s.execute(text("SET LOCAL statement_timeout = 100"))
+            await s.execute(text("SELECT pg_sleep(2)"))
+    await db_session.engine_for("svc_org").dispose()

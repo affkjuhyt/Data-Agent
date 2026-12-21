@@ -40,9 +40,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import acquire
+from libs.dataagent_db.outbox_relay import Event
 from libs.tabular import profile as ingest_profile
 from services.crawler import extract
-from services.crawler.events import Event
 from services.crawler.storage import RawStore
 
 log = logging.getLogger(__name__)

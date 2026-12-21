@@ -12,8 +12,8 @@ import psycopg2
 import pytest
 
 from libs.dataagent_db import uuid7
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions, source_tests
-from services.worker_agent.events import Event
 from services.worker_agent.query.secrets import StaticReader
 
 from .conftest import Seed

@@ -45,8 +45,8 @@ from sqlglot import exp
 from libs import quality_vocab
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, ingest, org
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected, dialect_of
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 
 logger = logging.getLogger(__name__)

@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 from psycopg2.extras import Json
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent import crawl_schemas, questions
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.llm import Reply
 
 from .conftest import Seed
@@ -64,11 +64,10 @@ async def test_a_requested_schema_is_proposed_back_to_the_crawler(
     )
     monkeypatch.setattr(questions, "gateway", lambda: model)
 
-    async with OutboxTableSource(
-        schema="acquire", event_types=frozenset(crawl_schemas.HANDLERS)
-    ).claim(5) as events:
-        for event in events:
-            await crawl_schemas.HANDLERS[event.event_type](event)
+    source = OutboxTableSource(schema="acquire", event_types=frozenset(crawl_schemas.HANDLERS))
+    for event in await source.claim(5):
+        await crawl_schemas.HANDLERS[event.event_type](event)
+        await source.ack(event.event_id)
 
     assert len(model.users) == 1 and "<table>" in model.users[0]
     payload = seed.one(
