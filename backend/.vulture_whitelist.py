@@ -240,5 +240,6 @@ _.revoked_at
 # api's run view, never by name in this worker.
 _.correct_refusals
 
-# Response fields the api sets on a built answer for the screens to read (agent/routes.py).
+# Response fields the api sets on a built answer for the screens to read (agent/routes.py, qa/routes.py).
 _.can_manage
+_.filed_periods
