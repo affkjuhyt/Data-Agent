@@ -234,7 +234,7 @@ Mỗi màn chọn một mẫu; không tự chế mẫu mới khi một mẫu dư
 
 | Mẫu | Bố cục | Dùng cho |
 | --- | --- | --- |
-| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Job nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
+| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
 | **B. Bàn làm việc** | trái: danh sách bước hoặc đối tượng · giữa: trình soạn (SQL, công thức) · dưới hoặc phải: lưới kết quả có kiểu cột, số dòng, nút Chạy; tab Kết quả · Vết · Log | SQL, Chuẩn bị dữ liệu, bước của Pipeline, Kỹ năng |
 | **C. Dựng biểu đồ** | trái: trường dữ liệu · trên: kệ "Hiển thị" và "Theo" · phải: tuỳ chọn dạng accordion · giữa: biểu đồ, xuất | Khám phá |
 | **D. Đồ thị** | canvas nút-cạnh, phóng to, tìm nút · chọn nút mở panel chi tiết với thao tác | Lineage, luồng Pipeline, Semantic models |

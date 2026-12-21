@@ -101,7 +101,7 @@ từ `ingest.outbox`: `ingestion_job.created` và `job_run.backfill_requested` c
 
 **Nguồn tạm dừng, lưu trữ, đã xoá, hoặc có kết nối chưa kiểm tra đạt thì job ngừng:** không có lịch, API trả 409 cho chạy bù, chạy tiếp và nạp lại; worker-ingest
 từ chối lượt đã xếp hàng. `GET /v1/jobs` trả `source_name` và `source_state` (`in_use`, `untested`, `paused`, `archived`,
-`deleted`), màn Job nạp
+`deleted`), màn Lượt nạp
 ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì job chạy lại.
 
 **Xoá job** (`DELETE /v1/jobs/{id}`): xoá mềm, sự kiện `ingestion_job.deleted`; chỉ job nháp, đã tạm dừng, hoặc có nguồn

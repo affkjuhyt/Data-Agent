@@ -136,7 +136,7 @@ export default function SourcesPage() {
     verb: 'xoá',
     noun: 'nguồn',
     name: (source) => source.name,
-    confirm: `Nguồn bị xoá hẳn, không khôi phục được. Job nạp của nguồn vẫn ngừng và xoá được ở màn Job nạp. ${KEPT}`,
+    confirm: `Nguồn bị xoá hẳn, không khôi phục được. Job nạp của nguồn vẫn ngừng và xoá được ở màn Lượt nạp. ${KEPT}`,
     onDone: closeDone,
   });
   const restore = useBulkAction({

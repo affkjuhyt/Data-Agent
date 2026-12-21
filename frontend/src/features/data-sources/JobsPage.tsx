@@ -200,8 +200,8 @@ export default function JobsPage() {
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
-        breadcrumb={['Dữ liệu', 'Job nạp']}
-        title="Job nạp"
+        breadcrumb={['Dữ liệu', 'Lượt nạp']}
+        title="Lượt nạp"
         description={
           jobs.data
             ? `${jobsSummary(items)} · nạp từ kho hoặc tệp số, không nạp văn bản`
