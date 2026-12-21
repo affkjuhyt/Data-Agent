@@ -285,7 +285,11 @@ async def list_secret_refs(
             )
         ).all()
     return Page(
-        items=[SecretRefView(ref=ref, label=str(label)) for ref, label in rows],
+        items=[
+            SecretRefView(ref=ref, label=str(label))
+            for ref, label in rows
+            if not rules.is_stored_account(ref)
+        ],
         next_page_token="",
     )
 

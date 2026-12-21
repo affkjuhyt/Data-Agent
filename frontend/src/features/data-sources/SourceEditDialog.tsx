@@ -1,5 +1,6 @@
 import { Controller } from 'react-hook-form';
 import { z } from 'zod';
+import { AppLink } from '../../components/shell/AppLink';
 import { Dialog } from '../../design-system/Dialog';
 import { FormRow, useSchemaForm } from '../../design-system/Form';
 import { Input } from '../../design-system/Input';
@@ -65,6 +66,7 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
   return (
     <SettingsForm
       source={source}
+      connectionId={now.connection_id ?? null}
       onClose={onClose}
       initial={{
         name: now.name,
@@ -80,10 +82,12 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
 
 function SettingsForm({
   source,
+  connectionId,
   initial,
   onClose,
 }: {
   source: SourceRow;
+  connectionId: string | null;
   initial: Settings;
   onClose: () => void;
 }) {
@@ -112,7 +116,17 @@ function SettingsForm({
     <Dialog
       open
       title={`Sửa ${source.name}`}
-      description="Máy chủ, cơ sở dữ liệu và tài khoản đổi ở trang kết nối, vì phải kiểm tra lại."
+      description={
+        connectionId ? (
+          <>
+            Máy chủ, cơ sở dữ liệu và tài khoản đổi ở{' '}
+            <AppLink area="data" page="CONNECTIONS" id={connectionId} className="underline">
+              kết nối của nguồn
+            </AppLink>
+            .
+          </>
+        ) : undefined
+      }
       onClose={onClose}
       onSubmit={form.handleSubmit((values) => save.run(values))}
       submitLabel="Lưu"

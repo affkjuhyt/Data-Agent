@@ -82,7 +82,7 @@ export interface SourceDetail extends SourceRow {
   tables: SourceTable[];
 }
 
-const CONNECTOR_LABEL: Record<string, string> = {
+export const CONNECTOR_LABEL: Record<string, string> = {
   postgresql: 'PostgreSQL',
   oracle: 'Oracle',
   sqlserver: 'SQL Server',
@@ -118,7 +118,7 @@ const REASON_LABEL: Record<string, string> = {
 };
 
 /** "core-db.noibo:1521/CORE"; empty for a source without a host (files, SharePoint). */
-const endpointOf = (raw: SourceWire) =>
+export const endpointOf = (raw: Pick<SourceWire, 'host' | 'port' | 'database_name'>) =>
   raw.host
     ? `${raw.host}${raw.port ? `:${raw.port}` : ''}${raw.database_name ? `/${raw.database_name}` : ''}`
     : (raw.database_name ?? '');
@@ -667,6 +667,7 @@ type SourceSettings = Pick<
   | 'max_concurrency'
   | 'status'
   | 'conn_options'
+  | 'connection_id'
 >;
 
 export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
@@ -713,7 +714,7 @@ export interface ConnectionTest {
   }[];
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The api answers :test with 202 and writes the result back on the source (status,

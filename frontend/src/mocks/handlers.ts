@@ -59,6 +59,7 @@ import { createReportHandlers } from './reports';
 import { createEntityDatasetHandlers, createSemanticLayerHandlers } from './semanticLayer';
 import { createRuleHandlers } from './rules';
 import { createSessionHandlers } from './sessions';
+import { createConnectionsHandlers } from './connections';
 import { createSourcesHandlers } from './sources';
 
 /*
@@ -118,6 +119,7 @@ export function createHandlers() {
     // Before the agent builder: it answers GET /v1/agents/{id} for its rollout agent only.
     ...createAgentOpsHandlers(),
     ...createAgentBuilderHandlers(),
+    ...createConnectionsHandlers(),
     ...createSourcesHandlers(),
     ...createAdminPlatformHandlers(),
     ...createSessionHandlers(),

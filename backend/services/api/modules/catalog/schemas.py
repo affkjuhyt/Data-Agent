@@ -131,6 +131,7 @@ class ConnectionView(BaseModel):
     db_version: str | None
     last_test: Any = None
     source_count: int = 0
+    created_by: uuid.UUID | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

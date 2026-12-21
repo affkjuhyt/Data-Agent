@@ -74,6 +74,12 @@ và tệp thì không có.
   Space khác.
 - `POST /v1/sources` nhận `connection_id`, hoặc địa chỉ và tài khoản: khi đó api tạo kết nối cùng tên. Đổi tài khoản hay
   TLS từ nguồn chỉ được khi kết nối không dùng chung.
+- **Tài khoản đi theo máy chủ.** Đổi `host` hay `port` thì phải gửi lại `credentials` (422), và bị từ chối (409) khi còn
+  nguồn giữ tài khoản ghi ngược. Đường dẫn api tự lưu (`sources/<id>/account-…`, `writeback-…`) không nhận từ người gọi và
+  không có trong `GET /v1/secret-refs`, nên không gắn được vào máy khác (`rules.is_stored_account`). Đường dẫn do người vận
+  hành tạo trong OpenBao vẫn gắn được.
+- **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, tạo, sửa, kiểm tra, xoá; kết nối dùng chung của Data Space khác
+  chỉ xem.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 
 ## 3. Nạp dữ liệu (worker-ingest)

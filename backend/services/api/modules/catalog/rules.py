@@ -37,6 +37,12 @@ def tls_refused(kind: str, sslmode: str | None) -> str | None:
 # organisation's paths never overlap another's. svc roles read any path the deploy grants, so
 # the org boundary of a reference is enforced here, where the reference enters the system.
 _SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+_UUID = r"[0-9a-fA-F-]{36}"
+# An account the api stored: of a source or connection (vault.account_ref), or of a document
+# source (document/ports.OpenBaoSecrets).
+_STORED_ACCOUNT = re.compile(
+    rf"/sources/(document-source/{_UUID}|{_UUID}/(account|writeback)-{_UUID})$"
+)
 
 
 class SecretRefOutsideOrg(ValueError):
@@ -59,7 +65,14 @@ def check_secret_ref(ref: str, org_id: uuid.UUID) -> str:
     segments = rest.split("/")
     if not rest or any(s in ("", ".", "..") or not _SEGMENT.match(s) for s in segments):
         raise SecretRefOutsideOrg("secret_ref is not a plain path under the organisation")
+    if is_stored_account(ref):
+        raise SecretRefOutsideOrg("an account typed for one connection is not another's to name")
     return ref
+
+
+def is_stored_account(ref: str) -> bool:
+    """Whether the api stored it, for one address: named by a caller, it could be sent to another."""
+    return _STORED_ACCOUNT.search(ref) is not None
 
 
 # --- source status (PATCH /v1/sources/{id}) -----------------------------------------------------

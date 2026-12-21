@@ -99,8 +99,8 @@ async def test_a_write_over_a_changed_connection_is_refused(o: Org) -> None:  # 
         made = await _connection(api, o)
         url = f"/v1/connections/{made['id']}"
         tag = (await api.get(url, headers=h)).headers["ETag"]
-        assert (await _patch(api, h, made["id"], port=5433)).status_code == 200
-        late = await api.patch(url, json={"port": 5434}, headers={**h, "If-Match": tag})
+        assert (await _patch(api, h, made["id"], database_name="core2")).status_code == 200
+        late = await api.patch(url, json={"database_name": "core3"}, headers={**h, "If-Match": tag})
         assert late.status_code == 412
 
 
@@ -195,3 +195,45 @@ async def test_what_cannot_be_a_connection_is_refused(o: Org) -> None:  # noqa: 
         same_name = {"name": "Core DB", "kind": "mysql"}
         assert (await api.post("/v1/connections", json=same_name, headers=h)).status_code == 409
         assert (await api.get("/v1/connections", headers=o.headers("analyst"))).status_code == 403
+
+
+async def test_a_stored_account_never_follows_to_another_server(o: Org) -> None:  # noqa: F811
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _connection(api, o)
+        stored = f"secret/tenants/{o.org}/sources/{uuid.uuid4()}/account-{uuid.uuid4()}"
+        with o.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.connection SET secret_ref = %s WHERE id = %s", (stored, made["id"])
+            )
+        use = {"name": "Core", "connection_id": made["id"]}
+        source = (await api.post("/v1/sources", json=use, headers=h)).json()
+        for moved in ({"host": "mine.example"}, {"port": 6000}):
+            refused = await _patch(api, h, made["id"], **moved)
+            assert refused.status_code == 422, refused.text
+            assert refused.json()["errors"][0]["field"] == "credentials"
+        # The same server: its account stays.
+        same = await _patch(api, h, made["id"], host="core.bank.local", database_name="core2")
+        assert same.status_code == 200, same.text
+
+        # Nor by its path, which is not listed either.
+        assert (await api.get("/v1/secret-refs", headers=h)).json()["items"] == []
+        account = {"credentials": {"secret_ref": stored}}
+        there = {"name": "Mine", "kind": "postgresql", "host": "mine.example", **account}
+        for url in ("/v1/connections", "/v1/sources"):
+            assert (await api.post(url, json=there, headers=h)).status_code == 422
+        moved = await _patch(api, h, made["id"], host="mine.example", **account)
+        assert moved.status_code == 422
+
+        # A write-back account is the server's too, and no route takes it again.
+        with o.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.source SET writeback_secret_ref = 'secret/x' WHERE id = %s",
+                (source["id"],),
+            )
+        writing = await _patch(api, h, made["id"], host="b.example", credentials=_ref(o, "v2"))
+        assert writing.status_code == 409
+        assert writing.json()["errors"][0]["code"] == "writeback_account"
+        assert o.one("SELECT host FROM catalog.connection WHERE id = %s", made["id"]) == (
+            "core.bank.local"
+        )
