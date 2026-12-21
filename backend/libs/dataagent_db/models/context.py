@@ -282,6 +282,84 @@ class MetricVersion(Base):
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True, comment="logic → inbox.proposal"
     )
+    business_condition_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(Text),
+        server_default=sql_text("'{}'"),
+        comment="logic → context.business_condition.code; hạn định nghiệp vụ nối AND khi biên dịch (DF-28)",
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+
+
+class BusinessCondition(Base):
+    """Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business_condition_version. Mã không đổi sau khi phát hành (DF-28). Use case: UC-07-01."""
+
+    __tablename__ = "business_condition"
+    __table_args__ = ({"schema": "context"},)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    data_space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    code: Mapped[str] = mapped_column(Text, comment="Ví dụ KICH_BAN_THUC_TE")
+    display_name: Mapped[str] = mapped_column(Text, comment="Ví dụ Kịch bản: Thực tế")
+    description: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Định nghĩa bằng lời"
+    )
+    current_version: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="Phiên bản đang dùng"
+    )
+    status: Mapped[str] = mapped_column(
+        Text, server_default=sql_text("'draft'"), comment="draft, active, retired"
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class BusinessConditionVersion(Base):
+    """Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận (DF-28). Use case: UC-07-01."""
+
+    __tablename__ = "business_condition_version"
+    __table_args__ = ({"schema": "context"},)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    business_condition_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.business_condition.id"),
+        comment="FK business_condition",
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    display_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tree: Mapped[Any] = mapped_column(
+        JSONB,
+        server_default=sql_text("'{}'"),
+        comment="Cây điều kiện: nút {op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: []}",
+    )
+    status: Mapped[str] = mapped_column(
+        Text,
+        server_default=sql_text("'draft'"),
+        comment="draft, testing, pending_review, certified, superseded, broken",
+    )
+    certified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    certified_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    valid_from: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    valid_to: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, comment="logic → inbox.proposal"
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
