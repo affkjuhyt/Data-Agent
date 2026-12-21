@@ -1,5 +1,7 @@
 # DF-28 Hạn định nghiệp vụ — Plan thực thi
 
+Trạng thái: đang làm
+
 > **Cho người thực thi:** đây là checklist Native (tự làm trong phiên). Spec đi kèm:
 > [`2026-12-21-df-28-business-conditions.md`](2026-12-21-df-28-business-conditions.md). Mỗi task kết thúc
 > bằng một deliverable kiểm được, commit riêng, chạy test mục tiêu của phần đổi.
