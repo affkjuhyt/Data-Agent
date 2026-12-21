@@ -213,3 +213,59 @@ async def test_an_account_that_sees_every_grant_is_judged_on_its_own(
     fix = _row(seed, source)[4]["fix"]["sql"]
     assert "FROM 'root'@'%';" in fix
     assert "'reader'@" not in fix and "mysql." not in fix
+
+
+async def test_an_active_source_is_tested_again_and_a_late_outcome_is_dropped(
+    seed: Seed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = {"kind": "mysql", "host": "old", "conn_options": "{}"}
+    org, admin, source = _source(seed, target, monkeypatch, "reader")
+    moves = [False, True]
+
+    async def check(tested: Any, org_id: uuid.UUID) -> source_tests.Outcome:
+        if moves.pop(0):
+            with seed.conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE catalog.source SET host = 'new', status = 'draft' WHERE id = %s",
+                    (str(source),),
+                )
+        return source_tests.Outcome(False, "Không kết nối được.", None)
+
+    monkeypatch.setattr(source_tests, "_check", check)
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'active' WHERE id = %s", (str(source),))
+    await _test(org, admin, source)
+    assert _row(seed, source)[0] == "needs_fix"
+    # The address changed while the old one was being tested: the outcome is not the new one's.
+    await _test(org, admin, source)
+    assert _row(seed, source)[0] == "draft"
+
+
+async def test_a_connection_is_tested_like_a_source(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    org, admin, source = _source(seed, _postgres(warehouse), monkeypatch, "loans_reader")
+    connection = seed.row(
+        "catalog.connection",
+        org_id=org,
+        data_space_id=uuid.uuid4(),
+        name="Core DB",
+        kind="postgresql",
+        host=warehouse["host"],
+        port=warehouse["port"],
+        database_name=warehouse["database"],
+        config=json.dumps({"sslmode": "disable"}),
+        secret_ref=f"secret/tenants/{org}/sources/core",
+        status="testing",
+    )
+    payload = {"connection_id": str(connection), "requested_by": str(admin)}
+    kind = source_tests.CONNECTION_EVENT_TYPE
+    await source_tests.HANDLERS[kind](Event(uuid7(), org, kind, "connection", connection, payload))
+    status, last_test, version = seed.one(  # type: ignore[misc]
+        "SELECT status, last_test, db_version FROM catalog.connection WHERE id = %s", connection
+    )
+    assert status == "ok" and version
+    assert {"login", "select", "read_only"} <= {c["key"] for c in last_test["checks"]}

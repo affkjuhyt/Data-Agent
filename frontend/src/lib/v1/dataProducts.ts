@@ -718,6 +718,8 @@ export const RULE_KIND: Record<RuleKind, string> = {
   custom_sql: 'SQL tuỳ chỉnh',
   compound_unique: 'Không trùng theo khoá',
   match_regex: 'Đúng mẫu',
+  decimal_precision: 'Số chữ số thập phân',
+  time_order: 'Thứ tự hai cột',
 };
 
 type RuleWire = Schemas['QualityRuleSummary'] & { display?: QualityRule };

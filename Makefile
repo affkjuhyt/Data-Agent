@@ -485,7 +485,7 @@ tlc-tables:  ## enable DS-TLC's scanned tables through POST /v1/sources/{id}:act
 		--org "$(RECONCILE_ORG)" --space DS-TLC --as "$(TLC_DOCUMENTS_AS)"
 
 PURGE_APPLY ?=
-purge-deleted-sources:  ## purge the OpenBao accounts deleted sources left behind (RECONCILE_ORG); a list unless PURGE_APPLY=1
+purge-deleted-sources:  ## purge the OpenBao accounts deleted sources and connections left behind (RECONCILE_ORG); a list unless PURGE_APPLY=1
 	@kubectl -n dataagent-service exec deploy/api -c api -- python -m services.api.modules.catalog.purge_deleted \
 		--org "$(RECONCILE_ORG)" $(if $(filter 1,$(PURGE_APPLY)),--apply)
 

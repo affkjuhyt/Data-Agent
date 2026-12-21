@@ -11,7 +11,6 @@ here, so there is exactly one per history row.
 from __future__ import annotations
 
 import asyncio
-import datetime
 import logging
 import uuid
 from dataclasses import asdict
@@ -46,6 +45,24 @@ from services.api.kernel.pagination import (
 from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.audit import record_self_approval
 from services.api.modules.catalog import rules
+from services.api.modules.catalog.common import (
+    POLL_AFTER_MS,
+    ROLE,
+    PathId,
+    checked_ref,
+    credentials_path,
+    event,
+    refs_in_use,
+    refuse_tls,
+    source_test_requested,
+    utc_now,
+)
+from services.api.modules.catalog.connections import (
+    new_connection,
+    readable_connection,
+    write_endpoint,
+)
+from services.api.modules.catalog.connections import router as connections_router
 from services.api.modules.catalog.public import dataset_visible, working_days
 from services.api.modules.catalog.rest_try import (
     WAIT_SECONDS,
@@ -89,7 +106,6 @@ from services.api.modules.catalog.schemas import (
     ScanRequest,
     ScanRunView,
     ScheduleUpdate,
-    SecretReference,
     SecretRefView,
     SnapshotView,
     SourceCreate,
@@ -104,9 +120,7 @@ from services.api.modules.org import capabilities_of
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-ROLE = "svc_catalog"
-PathId = Annotated[uuid.UUID, Path(alias="id")]
-POLL_AFTER_MS = 2_000
+router.include_router(connections_router)
 NEXT_RUNS = 5
 # A source is scanned while it can be read (UC-04-02 precondition: the source is active).
 SCANNABLE = ("active", "needs_fix")
@@ -151,10 +165,6 @@ CONNECTORS: tuple[ConnectorView, ...] = (
         sample_sql=None,
     ),
 )
-
-
-def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.UTC)
 
 
 @router.get(
@@ -261,11 +271,14 @@ async def list_secret_refs(
         rows = (
             await session.execute(
                 select(source.secret_ref, func.min(source.name))
+                .outerjoin(catalog.Connection, catalog.Connection.id == source.connection_id)
                 .where(
                     source.org_id == principal.org_id,
                     source.data_space_id == space,
                     source.deleted_at.is_(None),
                     source.secret_ref != "",
+                    # A shared connection is used, its account's path stays with its owner.
+                    func.coalesce(catalog.Connection.data_space_id, space) == space,
                 )
                 .group_by(source.secret_ref)
                 .order_by(source.secret_ref)
@@ -275,56 +288,6 @@ async def list_secret_refs(
         items=[SecretRefView(ref=ref, label=str(label)) for ref, label in rows],
         next_page_token="",
     )
-
-
-def _event(
-    principal: Principal,
-    aggregate_type: str,
-    aggregate_id: uuid.UUID,
-    event_type: str,
-    **payload: Any,
-) -> catalog.Outbox:
-    return catalog.Outbox(
-        id=uuid7(),
-        org_id=principal.org_id,
-        aggregate_type=aggregate_type,
-        aggregate_id=aggregate_id,
-        event_type=event_type,
-        payload={k: str(v) if isinstance(v, uuid.UUID) else v for k, v in payload.items()},
-    )
-
-
-def _checked_ref(ref: str, principal: Principal, field: str) -> str:
-    try:
-        return rules.check_secret_ref(ref, principal.org_id)
-    except rules.SecretRefOutsideOrg as exc:
-        raise Problem(
-            422,
-            "validation_failed",
-            "The secret reference is not a path of your organisation in OpenBao (BR-14).",
-            errors=[FieldError(field=f"{field}.secret_ref", code="secret_ref", message=str(exc))],
-        ) from exc
-
-
-async def _credentials_path(
-    cred: SecretReference, principal: Principal, source_id: uuid.UUID, field: str
-) -> str:
-    """The OpenBao path to store. A typed account is written first; a path is only checked."""
-    if cred.secret_ref is not None:
-        return _checked_ref(cred.secret_ref, principal, field)
-    from services.api.modules.catalog.vault import SecretStoreError, put_account
-
-    try:
-        return await asyncio.to_thread(
-            put_account,
-            principal.org_id,
-            source_id,
-            cred.username or "",
-            cred.password or "",
-            writeback=field == "writeback_credentials",
-        )
-    except SecretStoreError as exc:
-        raise Problem(503, "source_unavailable", "The secret store is unavailable.") from exc
 
 
 # --- sources ------------------------------------------------------------------------------------
@@ -513,7 +476,7 @@ async def put_source_api_config(
 async def create_source(
     body: SourceCreate, principal: CurrentPrincipal, space: CurrentDataSpace
 ) -> SourceView:
-    if body.kind not in rules.REGISTRABLE_KINDS:
+    if body.kind is not None and body.kind not in rules.REGISTRABLE_KINDS:
         # DF-12: nothing reads it, so it is not registered (the picker does not offer it).
         raise Problem(
             422,
@@ -523,28 +486,24 @@ async def create_source(
                 FieldError(field="kind", code="unsupported", message="no driver for this kind")
             ],
         )
-    if body.mode == "federated" and body.kind not in rules.QUERYABLE_KINDS:
+    if (
+        body.mode == "federated"
+        and body.kind is not None
+        and body.kind not in rules.QUERYABLE_KINDS
+    ):
         # UC-04-01 step 3: an API, file, document or CDC source is ingest only.
         raise Problem(
             422,
             "business_rule_violated",
             f"A {body.kind} source cannot be queried in place; use mode ingest (UC-04-01).",
         )
-    _refuse_tls(body.kind, body.sslmode)
     source_id = uuid7()
     values: dict[str, Any] = {
         "name": body.name.strip(),
-        "kind": body.kind,
-        "host": body.host,
-        "port": body.port,
-        "database_name": body.database_name,
-        "mode": body.mode or rules.default_mode(body.kind),
         "freshness_sla": body.freshness_sla,
         "scan_window": body.scan_window,
         "work_calendar_id": body.work_calendar_id,
     }
-    if body.sslmode is not None:
-        values["conn_options"] = {"sslmode": body.sslmode}
     # Unset optional columns keep their DDL defaults (BR-99: 4 concurrent queries, …).
     for name in ("authority_level", "max_concurrency", "query_timeout_s", "scan_schemas"):
         value = getattr(body, name)
@@ -554,13 +513,36 @@ async def create_source(
         await _check_calendar(session, principal, body.work_calendar_id)
         # After the calendar check, so a rejected body does not store an account. The path
         # itself is a new version (vault.account_ref), never a path a source already uses.
-        secret_ref = (
-            await _credentials_path(body.credentials, principal, source_id, "credentials")
-            if body.credentials
-            else ""
-        )
+        if body.connection_id is not None:
+            connection = await readable_connection(
+                session, principal, space, body.connection_id, keep=True
+            )
+        elif body.kind in registry.REGISTRY:
+            connection = await new_connection(
+                session,
+                principal,
+                space,
+                **body.model_dump(include={"kind", "host", "port", "database_name", "sslmode"}),
+                name=body.name.strip(),
+                credentials=body.credentials,
+                unique_name=True,
+            )
+        else:
+            connection = None
+            values |= body.model_dump(include={"kind", "host", "port", "database_name"})
+            if body.sslmode is not None:
+                values["conn_options"] = {"sslmode": body.sslmode}
+            if body.credentials:
+                values["secret_ref"] = await credentials_path(
+                    body.credentials, principal, source_id, "credentials"
+                )
+        if connection is not None:
+            values |= {"connection_id": connection.id, "kind": connection.kind}
+        values["mode"] = body.mode or rules.default_mode(values["kind"])
+        # The trigger fills the address and account of a source with a connection.
+        values.setdefault("secret_ref", "")
         writeback_ref = (
-            await _credentials_path(
+            await credentials_path(
                 body.writeback_credentials, principal, source_id, "writeback_credentials"
             )
             if body.writeback_credentials
@@ -572,7 +554,6 @@ async def create_source(
             id=source_id,
             org_id=principal.org_id,
             data_space_id=space,
-            secret_ref=secret_ref,
             writeback_secret_ref=writeback_ref,
             status="draft",
             created_by=principal.user_id,
@@ -581,7 +562,7 @@ async def create_source(
         )
         session.add(row)
         session.add(
-            _event(
+            event(
                 principal,
                 "source",
                 row.id,
@@ -628,26 +609,37 @@ async def update_source(
         raise Problem(422, "validation_failed", "role_mapping cannot be null; send {} to clear it.")
     # A path is only checked. A typed account is stored after _source locks the row, on a new
     # version path, so a caller who cannot see the source never overwrites its account.
-    checked_ref = (
-        _checked_ref(body.credentials.secret_ref, principal, "credentials")
+    checked_path = (
+        checked_ref(body.credentials.secret_ref, principal, "credentials")
         if body.credentials is not None and body.credentials.secret_ref is not None
         else None
     )
     async with transaction(ROLE, principal) as session:
+        connection = (
+            await _own_connection(session, space, source_id, body)
+            if body.credentials is not None or body.sslmode is not None
+            else None
+        )
         row = await _source(session, principal, space, source_id, lock=True)
         still_current(request, row.updated_at)
-        new_ref = checked_ref
+        new_ref = checked_path
         if body.credentials is not None and body.credentials.secret_ref is None:
             if row.status == "archived":
                 raise Problem(409, "invalid_state", "An archived source cannot change account.")
-            new_ref = await _credentials_path(body.credentials, principal, source_id, "credentials")
+            new_ref = await credentials_path(
+                body.credentials,
+                principal,
+                connection.id if connection else source_id,
+                "credentials",
+            )
         previous = row.status
         changed: list[str] = []
         options = row.conn_options if isinstance(row.conn_options, dict) else {}
+        endpoint_values: dict[str, Any] = {}
         tls_changed = body.sslmode is not None and body.sslmode != options.get("sslmode")
         if tls_changed:
-            _refuse_tls(row.kind, body.sslmode)
-            row.conn_options = {**options, "sslmode": body.sslmode}
+            refuse_tls(row.kind, body.sslmode)
+            endpoint_values["config"] = {**options, "sslmode": body.sslmode}
             changed.append("sslmode")
         for name in (
             "name",
@@ -682,7 +674,7 @@ async def update_source(
             row.status = body.status
             changed.append("status")
         if new_ref is not None and new_ref != row.secret_ref:
-            row.secret_ref = new_ref
+            endpoint_values["secret_ref"] = new_ref
             changed.append("credentials")
         restored = previous == "archived" and row.status == "draft"
         if "credentials" in changed or tls_changed or restored:
@@ -701,10 +693,15 @@ async def update_source(
             )
             row.last_checked_at = None
             row.db_version = None
+        if connection is not None:
+            write_endpoint(session, principal, connection, endpoint_values)
+        elif endpoint_values:
+            row.conn_options = endpoint_values.get("config", row.conn_options)
+            row.secret_ref = endpoint_values.get("secret_ref", row.secret_ref)
         if changed:
-            row.updated_at, row.updated_by = _now(), principal.user_id
+            row.updated_at, row.updated_by = utc_now(), principal.user_id
             session.add(
-                _event(
+                event(
                     principal,
                     "source",
                     row.id,
@@ -719,6 +716,43 @@ async def update_source(
         await session.flush()
         await session.refresh(row)
         return SourceView.of(row)
+
+
+async def _own_connection(
+    session: AsyncSession, space: uuid.UUID, source_id: uuid.UUID, body: SourcePatch
+) -> catalog.Connection | None:
+    """The source's connection, locked before the source, for a change of account or TLS sent on
+    the source; refused when that would change another source or another Data Space's connection."""
+    # Ids only: a source loaded here, before its lock, would hide a newer version from
+    # still_current.
+    source = catalog.Source
+    connection_id = await session.scalar(
+        select(source.connection_id).where(
+            source.id == source_id, source.data_space_id == space, source.deleted_at.is_(None)
+        )
+    )
+    if connection_id is None:
+        return None
+    connection = await session.get_one(catalog.Connection, connection_id, with_for_update=True)
+    if body.credentials is None and body.sslmode == connection.config.get("sslmode"):
+        return connection  # sent as it is
+    others = await session.scalar(
+        select(source.id)
+        .where(
+            source.connection_id == connection_id,
+            source.id != source_id,
+            source.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    if others or connection.data_space_id != space:
+        raise Problem(
+            409,
+            "invalid_state",
+            "The connection of this source is shared: change its account or TLS on the connection.",
+            errors=[FieldError(field="connection_id", code="connection_shared", message="Shared.")],
+        )
+    return connection
 
 
 @router.delete(
@@ -738,10 +772,10 @@ async def delete_source(
             raise Problem(
                 409, "invalid_state", "Only an archived source is deleted; archive it first."
             )
-        now = _now()
+        now = utc_now()
         row.deleted_at, row.updated_at, row.updated_by = now, now, principal.user_id
         session.add(
-            _event(
+            event(
                 principal,
                 "source",
                 row.id,
@@ -750,24 +784,18 @@ async def delete_source(
                 data_space_id=row.data_space_id,
             )
         )
-    # After the commit: a store that fails leaves accounts behind, never a source undeleted.
-    from services.api.modules.catalog.vault import SecretStoreError, purge_accounts
+        await session.flush()
+        used = await refs_in_use(session, principal.org_id)
+    # After the commit: a store that fails leaves accounts behind, never a source undeleted. The
+    # account of a connection outlives the source.
+    from services.api.modules.catalog.vault import WRITEBACK, SecretStoreError, purge_accounts
 
+    only = WRITEBACK if row.connection_id else ""
     try:
-        await asyncio.to_thread(purge_accounts, principal.org_id, source_id)
+        await asyncio.to_thread(purge_accounts, principal.org_id, source_id, only=only, keep=used)
     except SecretStoreError as exc:
         logger.warning("source %s deleted; its accounts stay in OpenBao: %s", source_id, exc)
     return Response(status_code=204)
-
-
-def _refuse_tls(kind: str, sslmode: str | None) -> None:
-    if refused := rules.tls_refused(kind, sslmode):
-        raise Problem(
-            422,
-            "validation_failed",
-            refused,
-            errors=[FieldError(field="sslmode", code="unsupported", message=refused)],
-        )
 
 
 async def _role_mapping(
@@ -838,24 +866,11 @@ async def test_source(
         # A source in use stays usable while it is re-checked; one never passed is "testing".
         if row.status in ("draft", "needs_fix"):
             row.status = "testing"
-            row.updated_at, row.updated_by = _now(), principal.user_id
+            row.updated_at, row.updated_by = utc_now(), principal.user_id
         # The connector worker opens the connection with the account at secret_ref and checks
         # TLS, SELECT, no write privilege, latency and version (UC-04-01 step 2); it writes
         # status, status_reason, db_version and last_checked_at back on the source.
-        session.add(
-            _event(
-                principal,
-                "source",
-                row.id,
-                "source.test_requested",
-                source_id=row.id,
-                data_space_id=row.data_space_id,
-                kind=row.kind,
-                status=row.status,
-                previous_status=previous,
-                requested_by=principal.user_id,
-            )
-        )
+        session.add(source_test_requested(principal, row, previous))
     response.headers["Location"] = f"/v1/sources/{row.id}"
     return Accepted(id=row.id, status=row.status, poll_after_ms=POLL_AFTER_MS)
 
@@ -955,9 +970,9 @@ async def activate_source(
                 dataset.updated_by = principal.user_id
         # An empty schedule is none, as PUT /v1/sources/{id}/scan-schedule stores it.
         source.scan_cron, source.profile_cron = scan_cron, profile_cron
-        source.updated_at, source.updated_by = _now(), principal.user_id
+        source.updated_at, source.updated_by = utc_now(), principal.user_id
         session.add(
-            _event(
+            event(
                 principal,
                 "source",
                 source.id,
@@ -1094,10 +1109,10 @@ async def set_scan_schedule(
         row.profile_cron = body.profile_cron or None
         row.scan_window = body.scan_window
         row.work_calendar_id = body.work_calendar_id
-        row.updated_at, row.updated_by = _now(), principal.user_id
+        row.updated_at, row.updated_by = utc_now(), principal.user_id
         # The connector worker turns this into the Temporal schedule (UC-04-05 step 4).
         session.add(
-            _event(
+            event(
                 principal,
                 "source",
                 row.id,
@@ -1114,7 +1129,7 @@ async def set_scan_schedule(
         warnings, split = await _window_fit(session, principal, space, row, window)
         await session.flush()
         await session.refresh(row)
-        now = _now()
+        now = utc_now()
         return SourceSchedule(
             **SourceView.of(row).model_dump(),
             next_scans=cron.next_runs(scan, now, NEXT_RUNS, zone, skip_day=skip) if scan else [],
@@ -1205,7 +1220,7 @@ async def start_scan(
         session.add(run)
         await session.flush()
         session.add(
-            _event(
+            event(
                 principal,
                 "scan_run",
                 run.id,
@@ -1579,7 +1594,7 @@ async def derive_dataset(
         )
         session.add(row)
         session.add(
-            _event(
+            event(
                 principal,
                 "dataset",
                 row.id,
@@ -1641,7 +1656,7 @@ async def create_derived_table(
         )
         session.add(row)
         session.add(
-            _event(
+            event(
                 principal,
                 "dataset",
                 derived_id,
@@ -1745,7 +1760,7 @@ async def update_dataset(
                 # A new label has not been confirmed by anyone yet.
                 column.pii_confirmed = False
             if touched:
-                column.updated_at, column.updated_by = _now(), principal.user_id
+                column.updated_at, column.updated_by = utc_now(), principal.user_id
                 if column.pii_label and not column.pii_confirmed:
                     reopened.append(column.name)
                 if "columns" not in changed:
@@ -1764,10 +1779,10 @@ async def update_dataset(
                     + ", ".join(sorted(unconfirmed)),
                 )
         if changed:
-            row.updated_at, row.updated_by = _now(), principal.user_id
+            row.updated_at, row.updated_by = utc_now(), principal.user_id
             # The context layer adds or drops an enabled table (UC-04-04 step 4, BR-102).
             session.add(
-                _event(
+                event(
                     principal,
                     "dataset",
                     row.id,
@@ -1888,7 +1903,7 @@ async def get_dataset_snapshot(
         raise Problem(503, "source_unavailable", "Snapshot storage is not configured.")
     async with transaction(ROLE, principal) as session:
         session.add(
-            _event(
+            event(
                 principal,
                 "dataset",
                 dataset_id,
@@ -2037,7 +2052,7 @@ async def put_dataset_contract(
     rules = _checked_rules(body.required_rules)
     sla = body.freshness_sla.model_dump() if body.freshness_sla else {}
     expected = (body.schema_hash_expected or "").strip() or None
-    now = _now()
+    now = utc_now()
     async with transaction(ROLE, principal) as session:
         await _dataset(session, principal, space, dataset_id)
         row = await session.scalar(
@@ -2084,7 +2099,7 @@ async def put_dataset_contract(
         row.broken_reason = None
         row.updated_at = now
         session.add(
-            _event(
+            event(
                 principal,
                 "dataset",
                 dataset_id,

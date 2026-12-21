@@ -1376,6 +1376,145 @@
    "errors": [],
    "request_text": "—"
   },
+  "GET /v1/connections": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {},
+   "query": [
+    "status",
+    "kind"
+   ],
+   "returns": "Danh sách Connection: status (untested, testing, ok, failed), last_test, source_count, has_credentials, shared; không có secret_ref",
+   "errors": [],
+   "request_text": "?status, ?kind"
+  },
+  "GET /v1/connections/{id}": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Connection kèm sources (nguồn của Data Space đang mở; nguồn của Data Space khác chỉ tính vào source_count)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/connections": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {
+    "name": true,
+    "kind": true,
+    "host": false,
+    "port": false,
+    "database_name": false,
+    "sslmode": false,
+    "credentials": false,
+    "shared": false
+   },
+   "query": [],
+   "returns": "Connection, status untested. credentials được lưu vào OpenBao, không lưu CSDL (BR-14)",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "name*, kind*, host, port, database_name, sslmode, credentials, shared"
+  },
+  "PATCH /v1/connections/{id}": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {
+    "name": false,
+    "host": false,
+    "port": false,
+    "database_name": false,
+    "sslmode": false,
+    "credentials": false,
+    "shared": false
+   },
+   "query": [],
+   "returns": "Connection. Đổi máy chủ, cơ sở dữ liệu, sslmode hoặc credentials thì các nguồn dùng nó về draft; nguồn đang chạy được tự kiểm tra lại",
+   "errors": [
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     428,
+     "precondition_required"
+    ]
+   ],
+   "request_text": "name, host, port, database_name, sslmode, credentials, shared"
+  },
+  "DELETE /v1/connections/{id}": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204",
+   "errors": [
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/connections/{id}:test": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "202, Location tới connection. Worker mở kết nối và ghi status, status_reason, db_version, last_test, last_checked_at",
+   "errors": [
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
   "GET /v1/sources": {
    "group": "Nguồn và danh mục",
    "groups": [
@@ -1429,7 +1568,8 @@
    ],
    "body": {
     "name": true,
-    "kind": true,
+    "connection_id": false,
+    "kind": false,
     "host": false,
     "port": false,
     "database_name": false,
@@ -1446,8 +1586,12 @@
     "writeback_credentials": false
    },
    "query": [],
-   "returns": "Source. credentials được lưu vào OpenBao, không lưu CSDL (BR-14); sslmode lưu vào conn_options",
+   "returns": "Source. credentials được lưu vào OpenBao, không lưu CSDL (BR-14); sslmode lưu vào conn_options. Có connection_id thì dùng kết nối có sẵn; không có thì loại có driver tự tạo kết nối cùng tên",
    "errors": [
+    [
+     404,
+     "not_found"
+    ],
     [
      409,
      "conflict"
@@ -1461,7 +1605,7 @@
      "validation_failed"
     ]
    ],
-   "request_text": "name*, kind*, host, port, database_name, mode, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, work_calendar_id, sslmode, credentials, writeback_credentials"
+   "request_text": "name*, connection_id hoặc kind*, host, port, database_name, mode, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, work_calendar_id, sslmode, credentials, writeback_credentials"
   },
   "PUT /v1/sources/{id}/api-config": {
    "group": "Nguồn và danh mục",

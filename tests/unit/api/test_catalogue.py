@@ -19,7 +19,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.contract]
 def test_snapshot_holds_all_of_a2() -> None:
     data = catalogue()
     # Every endpoint of the snapshot, in the groups it names; a route added to A2 moves the count.
-    assert len(data["endpoints"]) == 473
+    assert len(data["endpoints"]) == 479
     assert len(data["groups"]) == 20
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

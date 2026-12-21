@@ -676,9 +676,12 @@ async def test_the_chosen_sslmode_is_kept_and_changing_it_needs_a_new_test(o: Or
 
         url = f"/v1/sources/{made['id']}"
         o.seed.conn.cursor().execute(
-            "UPDATE catalog.source SET status = 'active', last_checked_at = now(),"
-            ' conn_options = conn_options || \'{"schema": "credit"}\' WHERE id = %s',
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now() WHERE id = %s",
             (made["id"],),
+        )
+        o.seed.conn.cursor().execute(
+            'UPDATE catalog.connection SET config = config || \'{"schema": "credit"}\' WHERE id = %s',
+            (made["connection_id"],),
         )
         same = await api.patch(url, json={"sslmode": "require"}, headers=h)
         assert same.json()["status"] == "active"

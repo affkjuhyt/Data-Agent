@@ -1,9 +1,9 @@
-"""Connection tests requested by the catalog API.
+"""Connection tests requested by the catalog API, of a source or of a connection.
 
-The API records ``source.test_requested`` and returns 202; this handler opens the source with the
-account at its OpenBao path, runs read-only checks one by one and writes the verdict back. One
-check per kind of the driver registry (``CHECKS``); credentials are never stored, and a stored
-reason is never a driver's own message.
+The API records ``source.test_requested`` or ``connection.test_requested`` and returns 202; the
+handler opens it with the account at its OpenBao path, runs read-only checks one by one and writes
+the verdict back. One check per kind of the driver registry (``CHECKS``); credentials are never
+stored, and a stored reason is never a driver's own message.
 """
 
 from __future__ import annotations
@@ -36,6 +36,9 @@ from services.worker_agent.questions import secrets
 logger = logging.getLogger(__name__)
 
 EVENT_TYPE = "source.test_requested"
+CONNECTION_EVENT_TYPE = "connection.test_requested"
+# Not in use, so a test that comes late leaves it as it is.
+UNTESTED = ("paused", "archived")
 ROLE = "svc_catalog"
 TIMEOUT_SECONDS = 30
 LOGIN = "Kết nối và đăng nhập"
@@ -505,26 +508,40 @@ async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
     return await check(source, org_id)
 
 
+def endpoint_of(source: catalog.Source) -> tuple[Any, ...]:
+    return (
+        source.host,
+        source.port,
+        source.database_name,
+        source.conn_options,
+        source.secret_ref,
+    )
+
+
 async def test_source(event: Event) -> None:
     source_id = uuid.UUID(str(event.payload["source_id"]))
     actor = event.payload.get("requested_by")
-    async with scoped_session(ROLE, event.org_id, actor) as session:
-        source = await session.scalar(
-            select(catalog.Source)
-            .where(catalog.Source.id == source_id, catalog.Source.org_id == event.org_id)
-            .with_for_update()
+    query = (
+        select(catalog.Source)
+        .where(
+            catalog.Source.id == source_id,
+            catalog.Source.org_id == event.org_id,
+            catalog.Source.deleted_at.is_(None),
+            catalog.Source.status.not_in(UNTESTED),
         )
-        if source is None or source.status != "testing":
+        .with_for_update()
+    )
+    async with scoped_session(ROLE, event.org_id, actor) as session:
+        source = await session.scalar(query)
+        if source is None:
             return
+        tested = endpoint_of(source)
 
     outcome = await _check(source, event.org_id)
     async with scoped_session(ROLE, event.org_id, actor) as session:
-        source = await session.scalar(
-            select(catalog.Source)
-            .where(catalog.Source.id == source_id, catalog.Source.org_id == event.org_id)
-            .with_for_update()
-        )
-        if source is None or source.status != "testing":
+        source = await session.scalar(query)
+        # Another address or account since: this outcome says nothing about it.
+        if source is None or endpoint_of(source) != tested:
             return
         source.status = "active" if outcome.passed else "needs_fix"
         source.status_reason = outcome.reason
@@ -533,6 +550,49 @@ async def test_source(event: Event) -> None:
         source.last_checked_at = datetime.datetime.now(datetime.UTC)
         if outcome.passed:
             await _first_scan(session, source, actor)
+
+
+def _as_source(connection: catalog.Connection) -> catalog.Source:
+    """What a check reads of a source, with no schema chosen: the engine's default one."""
+    return catalog.Source(
+        kind=connection.kind,
+        host=connection.host,
+        port=connection.port,
+        database_name=connection.database_name,
+        conn_options=connection.config,
+        secret_ref=connection.secret_ref,
+        scan_schemas=[],
+    )
+
+
+async def test_connection(event: Event) -> None:
+    connection_id = uuid.UUID(str(event.payload["connection_id"]))
+    actor = event.payload.get("requested_by")
+    query = (
+        select(catalog.Connection)
+        .where(
+            catalog.Connection.id == connection_id,
+            catalog.Connection.org_id == event.org_id,
+            catalog.Connection.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    async with scoped_session(ROLE, event.org_id, actor) as session:
+        connection = await session.scalar(query)
+        if connection is None:
+            return
+        tested = _as_source(connection)
+
+    outcome = await _check(tested, event.org_id)
+    async with scoped_session(ROLE, event.org_id, actor) as session:
+        connection = await session.scalar(query)
+        if connection is None or endpoint_of(_as_source(connection)) != endpoint_of(tested):
+            return
+        connection.status = "ok" if outcome.passed else "failed"
+        connection.status_reason = outcome.reason
+        connection.db_version = outcome.version
+        connection.last_test = outcome.test()
+        connection.last_checked_at = datetime.datetime.now(datetime.UTC)
 
 
 async def _first_scan(session: Any, source: catalog.Source, actor: Any) -> None:
@@ -569,4 +629,7 @@ async def _first_scan(session: Any, source: catalog.Source, actor: Any) -> None:
     )
 
 
-HANDLERS: dict[str, Handler] = {EVENT_TYPE: test_source}
+HANDLERS: dict[str, Handler] = {
+    EVENT_TYPE: test_source,
+    CONNECTION_EVENT_TYPE: test_connection,
+}

@@ -54,6 +54,28 @@ Một bảng nguồn có thể là một `catalog.dataset` riêng ở mỗi Data
 (`POST /v1/sources/{id}:activate`) cho Data Space khác một dataset của riêng nó (`catalog/routes._share_table`), tự
 bật, tự che cột, tự mô tả. Quét lại cấu trúc thì các dataset ấy đi theo bảng gốc (`schema_changes.py`).
 
+### 2.4 Kết nối dùng chung
+
+`catalog.connection` giữ cách tới một CSDL: máy chủ, cổng, database, `config` (tham số riêng của loại, như `sslmode`),
+đường dẫn tài khoản trong OpenBao, kết quả kiểm tra gần nhất. Nguồn có driver trỏ tới nó bằng `connection_id`; REST API
+và tệp thì không có.
+
+- **Một nơi ghi, nguồn giữ bản sao.** Địa chỉ và tài khoản chỉ ghi ở kết nối. Trigger `source_connection_copy` và
+  `connection_to_sources` (`routines/catalog.sql`) chép sang các cột cùng nghĩa của `catalog.source`, nên người đọc
+  nguồn không cần biết tới kết nối và không câu ghi nào làm hai bên lệch nhau.
+- **Phạm vi.** Kết nối thuộc một Data Space; `shared` cho Data Space khác trong tổ chức dùng. Sửa, xoá, kiểm tra chỉ ở
+  Data Space sở hữu.
+- **Đổi địa chỉ hay tài khoản** đưa các nguồn dùng nó về `draft` (`testing` vẫn truy vấn được), rồi tự kiểm tra lại
+  nguồn đang chạy. Worker bỏ kết quả của lượt kiểm tra hay quét schema chạy trên địa chỉ cũ; nguồn còn `draft` thì
+  không quét, không nạp, lịch nạp của nó dừng tới khi kiểm tra đạt.
+- **Tài khoản** nằm ở `tenants/<org>/sources/<id kết nối>/account-…`, tài khoản ghi ngược ở thư mục của nguồn
+  (`writeback-…`). Xoá nguồn giữ lại kết nối và tài khoản của nó; xoá kết nối, chỉ khi không còn nguồn nào dùng, mới dọn,
+  trừ đường dẫn mà nguồn hay kết nối khác còn dùng. `GET /v1/secret-refs` không đưa đường dẫn của kết nối thuộc Data
+  Space khác.
+- `POST /v1/sources` nhận `connection_id`, hoặc địa chỉ và tài khoản: khi đó api tạo kết nối cùng tên. Đổi tài khoản hay
+  TLS từ nguồn chỉ được khi kết nối không dùng chung.
+- **Khoá:** kết nối trước, rồi các nguồn theo id.
+
 ## 3. Nạp dữ liệu (worker-ingest)
 
 ### 3.1 Kích hoạt

@@ -29,6 +29,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import Base, uuid7
 
 __all__ = [
+    "Connection",
     "Source",
     "ScanRun",
     "Dataset",
@@ -40,6 +41,72 @@ __all__ = [
     "ColumnProfile",
     "Outbox",
 ]
+
+
+class Connection(Base):
+    """Cách kết nối tới một CSDL: máy chủ, tài khoản, kết quả kiểm tra. Nơi duy nhất được ghi; nguồn dùng nó giữ bản sao để đọc (trigger source_connection_copy). Use case: UC-04-01."""
+
+    __tablename__ = "connection"
+    __table_args__ = ({"schema": "catalog"},)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    data_space_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), comment="Data Space sở hữu; logic → org.data_space"
+    )
+    shared: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=sql_text("false"),
+        comment="true: Data Space khác trong tổ chức cũng chọn được; sửa và xoá vẫn ở Data Space sở hữu",
+    )
+    name: Mapped[str] = mapped_column(Text, comment="Tên kết nối, ví dụ MySQL bán lẻ")
+    kind: Mapped[str] = mapped_column(
+        Text,
+        comment="Loại có driver (libs/source_drivers/registry.py); api kiểm tra, không có CHECK để thêm loại không cần migration",
+    )
+    host: Mapped[str | None] = mapped_column(Text, nullable=True)
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    database_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config: Mapped[Any] = mapped_column(
+        JSONB,
+        server_default=sql_text("'{}'"),
+        comment="Tham số riêng của từng loại, ví dụ sslmode; không có bí mật",
+    )
+    secret_ref: Mapped[str] = mapped_column(
+        Text,
+        server_default=sql_text("''"),
+        comment="Đường dẫn OpenBao (BR-14); không lưu mật khẩu; rỗng là chưa có tài khoản",
+    )
+    status: Mapped[str] = mapped_column(
+        Text, server_default=sql_text("'untested'"), comment="untested, testing, ok, failed"
+    )
+    status_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Lý do của lần kiểm tra gần nhất; không có thông báo của driver",
+    )
+    last_checked_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    db_version: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Phiên bản CSDL đọc được khi kiểm tra"
+    )
+    last_test: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Kết quả lần kiểm tra gần nhất, cùng dạng với source.last_test",
+    )
+    deleted_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="Xoá mềm"
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class Source(Base):
@@ -57,6 +124,12 @@ class Source(Base):
     kind: Mapped[str] = mapped_column(
         Text,
         comment="postgresql, oracle, sqlserver, mysql, snowflake, bigquery, databricks, clickhouse, kafka_cdc, object_store, file, sftp, sharepoint, rest_api, other",
+    )
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("catalog.connection.id"),
+        nullable=True,
+        comment="Kết nối nguồn dùng; các cột kind, host, port, database_name, conn_options, secret_ref là bản sao của nó; null với REST API và tệp",
     )
     connector_icon: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Mã biểu tượng ConnectorIcon trên giao diện"
