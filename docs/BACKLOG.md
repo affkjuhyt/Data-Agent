@@ -36,6 +36,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
 | AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
 | AE-31 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | agent | | todo | Trang, `has_children` và kiểm đích đã có (UI-13); thiếu runtime ghi và kích trigger |
+| AE-32 | Validate SQL người nhập (câu đã duyệt, writeback) bằng AST tĩnh trong `sql_guard` | agent | | todo | Tham chiếu qData (`docs/research/qdata/data-quality.md`, `data-assets-api.md`: jsqlparser/Druid AST); bổ sung bên cạnh parse theo dialect (AUD-12) |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
@@ -52,6 +53,12 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-26 | Job nạp ghi lý do sao chép dữ liệu | data | | todo | Bất biến 15 |
 | DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
+| DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
+| DF-28 | "Hạn định nghiệp vụ" first-class: bộ lọc có tên, phiên bản, tổ hợp AND/OR/NOT, dùng lại qua nhiều metric | data | | todo | Tham chiếu qData (`warehouse-modeling.md`); nay điều kiện lọc nằm rải trong từng định nghĩa metric |
+| DF-29 | Thêm loại luật chất lượng `decimal_precision` và `time_order` (so cột ↔ cột) | data | | todo | `design/data.md` §8; tham chiếu qData (`data-quality.md`) — qData có 8 loại, ta thiếu hai loại này |
+| DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
+| DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
+| DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |
 | AN-08 | Kiểm chất lượng giá trị chiều: sai chính tả, trùng gần đúng, đề xuất gộp vào Review Inbox | data | | todo | |
 | KB-03 | Crawler áp `value_rules` của schema; `outlier`, `new_category` vào phát hiện drift | data | | todo | `value_rules` có trong API, crawler chưa đọc |
 | RES-20 | Agent soạn nháp request và mapping nguồn REST từ tài liệu API, người duyệt | data | | todo | Nguồn REST và nút thử đã có |
