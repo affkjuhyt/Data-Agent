@@ -9,14 +9,14 @@ keeps GX's result shape as an extension (libs/quality_vocab, docs/design/data.md
 Fresh installs get the same from the generated dataagent.sql; every statement is idempotent.
 
 Revision ID: v3_0101
-Revises: v3_0099
+Revises: v3_0100
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "v3_0101"
-down_revision = "v3_0099"
+down_revision = "v3_0100"
 branch_labels = None
 depends_on = None
 
