@@ -141,6 +141,8 @@ engine `router` (every question to the agent since wave 1).
 | e057108f | 49 | 40 | 24 979 | 17.5 | members hint, periods, G scoring |
 | 7f8d92c9 (+ model profile 368ba8a1) | 45 | 39 | 28 775 | 18.1 | partial-cover rule asked back the resellers' 2013 |
 | 4d7c17a7 (20/12, D74 d0f08d40 live) | 58 | 45 | 27 571 | 51.9 | concurrency 2; 61/61 answered, so D74 (exploratory SQL at ≤ 2/6 asks back) moved no item to asked back. Misses: Internet by quarter 2013 (three quarters summed), reseller margin by type 2013 (11 months read), reseller cumulative by quarter 2012 (empty answer) |
+| bf87a678, Qwen3.6-35B-A3B-AWQ (20/12, same image as the next row) | 57 | 47 | 33 603 | 44.6 | p50 20.8 s, p90 129.5 s, max 381 s: the responder's thinking outran its 120 s timeout and was retried |
+| bf87a678, Qwen4-35B-A3B AWQ-INT4 (20/12, `make vllm-main VLLM_MAIN=qwen4-35b-a3b`) | 54 | 45 | 27 668 | 13.7 | p50 10.2 s, p90 23.0 s, max 71.3 s. Lost 5, won 2 (Internet by quarter; churn refused). Three of the five carry Qwen3.6's numbers (two comparisons worded otherwise, reseller by category through SQL); the two inventory items took the verified query "Tồn kho theo nhóm hàng" over TON_KHO, and the total's responder JSON failed validation |
 
 What the traces showed, and where it was fixed:
 
