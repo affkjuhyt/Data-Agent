@@ -54,6 +54,39 @@ Một bảng nguồn có thể là một `catalog.dataset` riêng ở mỗi Data
 (`POST /v1/sources/{id}:activate`) cho Data Space khác một dataset của riêng nó (`catalog/routes._share_table`), tự
 bật, tự che cột, tự mô tả. Quét lại cấu trúc thì các dataset ấy đi theo bảng gốc (`schema_changes.py`).
 
+### 2.4 Kết nối dùng chung
+
+`catalog.connection` giữ cách tới một CSDL: máy chủ, cổng, database, `config` (tham số riêng của loại, như `sslmode`),
+đường dẫn tài khoản trong OpenBao, kết quả kiểm tra gần nhất. Nguồn có driver trỏ tới nó bằng `connection_id`; REST API
+và tệp thì không có.
+
+- **Một nơi ghi, nguồn giữ bản sao.** Địa chỉ và tài khoản chỉ ghi ở kết nối. Trigger `source_connection_copy` và
+  `connection_to_sources` (`routines/catalog.sql`) chép sang các cột cùng nghĩa của `catalog.source`, nên người đọc
+  nguồn không cần biết tới kết nối và không câu ghi nào làm hai bên lệch nhau.
+- **Phạm vi.** Kết nối thuộc một Data Space; `shared` cho Data Space khác trong tổ chức dùng. Sửa, xoá, kiểm tra chỉ ở
+  Data Space sở hữu.
+- **Đổi địa chỉ hay tài khoản** đưa các nguồn dùng nó về `draft` (`testing` vẫn truy vấn được), rồi tự kiểm tra lại
+  nguồn đang chạy. Worker bỏ kết quả của lượt kiểm tra hay quét schema chạy trên địa chỉ cũ; nguồn còn `draft` thì
+  không quét, không nạp, lịch nạp của nó dừng tới khi kiểm tra đạt.
+- **Tài khoản** nằm ở `tenants/<org>/sources/<id kết nối>/account-…`, tài khoản ghi ngược ở thư mục của nguồn
+  (`writeback-…`). Xoá nguồn giữ lại kết nối và tài khoản của nó; xoá kết nối, chỉ khi không còn nguồn nào dùng, mới dọn,
+  trừ đường dẫn mà nguồn hay kết nối khác còn dùng. `GET /v1/secret-refs` không đưa đường dẫn của kết nối thuộc Data
+  Space khác.
+- `POST /v1/sources` nhận `connection_id`, hoặc địa chỉ và tài khoản: khi đó api tạo kết nối cùng tên. Đổi tài khoản hay
+  TLS từ nguồn chỉ được khi kết nối không dùng chung.
+- **Tài khoản đi theo máy chủ.** Đổi `host` hay `port` thì phải gửi lại `credentials` (422), và bị từ chối (409) khi còn
+  nguồn giữ tài khoản ghi ngược. Đường dẫn api tự lưu (`sources/<id>/account-…`, `writeback-…`) không nhận từ người gọi và
+  không có trong `GET /v1/secret-refs`, nên không gắn được vào máy khác (`rules.is_stored_account`). Đường dẫn do người vận
+  hành tạo trong OpenBao gắn với máy chủ đầu tiên dùng nó: kết nối hay nguồn nào còn ghi đường dẫn ấy, kể cả đã xoá, thì
+  gắn nó vào `host` khác bị từ chối (422 `other_server`, `common._refuse_other_server`); cổng và database khác trên cùng
+  máy thì được. Đường dẫn chưa ai dùng, hoặc đã được thay bằng đường dẫn khác ở mọi kết nối, thì chưa gắn với máy nào.
+- **Lý do kiểm tra không đạt** là một câu chỉ chỗ cần xem (`source_tests._login_reason`): sai tài khoản, không mở được
+  database, không tìm thấy máy chủ, không tới được máy chủ, TLS. Câu của driver không được lưu vì có thể chứa tên tài khoản.
+  SQL Server không phân biệt được sai mật khẩu với sai tên database.
+- **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, tạo, sửa, kiểm tra, xoá; kết nối dùng chung của Data Space khác
+  chỉ xem.
+- **Khoá:** kết nối trước, rồi các nguồn theo id.
+
 ## 3. Nạp dữ liệu (worker-ingest)
 
 ### 3.1 Kích hoạt

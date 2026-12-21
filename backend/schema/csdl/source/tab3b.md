@@ -528,6 +528,30 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (org\_id, principal\
 
 ### D4.4 Schema catalog
 
+#### catalog.connection
+
+Cách kết nối tới một CSDL: máy chủ, tài khoản, kết quả kiểm tra. Nơi duy nhất được ghi; nguồn dùng nó giữ bản sao để đọc (trigger source\_connection\_copy). Use case: UC-04-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| data\_space\_id | uuid, bắt buộc | Data Space sở hữu; logic → org.data\_space |
+| shared | boolean, bắt buộc, mặc định false | true: Data Space khác trong tổ chức cũng chọn được; sửa và xoá vẫn ở Data Space sở hữu |
+| name | text, bắt buộc | Tên kết nối, ví dụ MySQL bán lẻ |
+| kind | text, bắt buộc | Loại có driver (libs/source\_drivers/registry.py); api kiểm tra, không có CHECK để thêm loại không cần migration |
+| host | text |  |
+| port | integer |  |
+| database\_name | text |  |
+| config | jsonb, bắt buộc, mặc định '{}' | Tham số riêng của từng loại, ví dụ sslmode; không có bí mật |
+| secret\_ref | text, bắt buộc, mặc định '' | Đường dẫn OpenBao (BR-14); không lưu mật khẩu; rỗng là chưa có tài khoản |
+| status | text, bắt buộc, mặc định 'untested' | untested, testing, ok, failed |
+| status\_reason | text | Lý do của lần kiểm tra gần nhất; không có thông báo của driver |
+| last\_checked\_at | timestamptz |  |
+| db\_version | text | Phiên bản CSDL đọc được khi kiểm tra |
+| last\_test | jsonb | Kết quả lần kiểm tra gần nhất, cùng dạng với source.last\_test |
+| deleted\_at | timestamptz | Xoá mềm |
+
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (status IN ('untested','testing','ok','failed')). Chỉ mục: duy nhất (data\_space\_id, name) WHERE deleted\_at IS NULL, để tên của kết nối đã xoá dùng lại được.
+
 #### catalog.source
 
 Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ liệu, API, tệp, CDC). Use case: UC-04-01, UC-04-04, UC-04-05, UC-07-05.
@@ -537,6 +561,7 @@ Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ li
 | data\_space\_id | uuid, bắt buộc | Data Space sở hữu; logic → org.data\_space |
 | name | text, bắt buộc | Ví dụ Core banking, DWH bán lẻ |
 | kind | text, bắt buộc | postgresql, oracle, sqlserver, mysql, snowflake, bigquery, databricks, clickhouse, kafka\_cdc, object\_store, file, sftp, sharepoint, rest\_api, other |
+| connection\_id | uuid | Kết nối nguồn dùng; các cột kind, host, port, database\_name, conn\_options, secret\_ref là bản sao của nó; null với REST API và tệp |
 | connector\_icon | text | Mã biểu tượng ConnectorIcon trên giao diện |
 | host | text |  |
 | port | integer |  |
@@ -562,7 +587,7 @@ Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ li
 | db\_version | text | Phiên bản CSDL nguồn đọc được khi kiểm tra |
 | deleted\_at | timestamptz | Xoá mềm |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse','kafka\_cdc','object\_store','file','sftp','sharepoint','rest\_api','other')); CHECK (mode IN ('federated','ingest')); CHECK (mode = 'ingest' OR kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse')); CHECK (authority\_level IN ('level\_1','level\_2','level\_3','reference')); CHECK (status IN ('draft','testing','active','needs\_fix','paused','archived')); CHECK (max\_concurrency BETWEEN 1 AND 64 AND query\_timeout\_s BETWEEN 5 AND 3600). Chỉ mục: (data\_space\_id) WHERE deleted\_at IS NULL; duy nhất (data\_space\_id, name) WHERE deleted\_at IS NULL, để tên của nguồn đã xoá dùng lại được.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse','kafka\_cdc','object\_store','file','sftp','sharepoint','rest\_api','other')); CHECK (mode IN ('federated','ingest')); CHECK (mode = 'ingest' OR kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse')); CHECK (authority\_level IN ('level\_1','level\_2','level\_3','reference')); CHECK (status IN ('draft','testing','active','needs\_fix','paused','archived')); CHECK (max\_concurrency BETWEEN 1 AND 64 AND query\_timeout\_s BETWEEN 5 AND 3600); FOREIGN KEY (connection\_id) REFERENCES catalog.connection(id). Chỉ mục: (connection\_id) WHERE deleted\_at IS NULL; (data\_space\_id) WHERE deleted\_at IS NULL; duy nhất (data\_space\_id, name) WHERE deleted\_at IS NULL, để tên của nguồn đã xoá dùng lại được.
 
 #### catalog.scan\_run
 

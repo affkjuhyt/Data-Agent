@@ -76,6 +76,7 @@ function row(
   return {
     // The catalog.source columns the list does not draw.
     data_space_id: 'ds-rui-ro-tin-dung',
+    connection_id: null,
     has_credentials: true,
     has_writeback_credentials: false,
     authority_level: 'level_1',

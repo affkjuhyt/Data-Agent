@@ -1,0 +1,20 @@
+# Qwen4-35B-A3B trial (docs/RUNBOOK.md §11): the only 4-bit build measured on an A100 40G. Its 19 GiB
+# FP8 n-gram table stays in host RAM. vLLM 0.28 has no Qwen4, hence the qwen4 image (04/12/2026).
+# The build has no chat template of its own: its Jinja one writes Qwen3's <think> tags, hence the
+# qwen3 reasoning parser, as the build's card serves it. No --kv-cache-dtype nvfp4 as in vLLM's recipe: NVFP4 needs Blackwell, the A100 is Ampere.
+vllm/vllm-openai@sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae
+env VLLM_USE_DEEP_GEMM=0
+--model Brian6145/Qwen4-35B-A3B-AWQ-INT4
+--revision 0263a46e68b020fc4b6f2ebe6699a3ff3c9571e0
+--served-model-name agent-main
+--chat-template /root/.cache/huggingface/hub/models--Brian6145--Qwen4-35B-A3B-AWQ-INT4/snapshots/0263a46e68b020fc4b6f2ebe6699a3ff3c9571e0/tokenizer-compat/chat_template.jinja
+--limit-mm-per-prompt {"image": 1}
+--enable-prefix-caching
+--enable-chunked-prefill
+--max-model-len 32768
+--gpu-memory-utilization 0.82
+--max-num-batched-tokens 4096
+--max-num-seqs 16
+--reasoning-parser qwen3
+--speculative-config {"method":"mtp","num_speculative_tokens":1}
+--trust-remote-code

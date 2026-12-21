@@ -161,8 +161,8 @@ FORBIDDEN_ATTRS = {
 TIMEOUT_S = 20
 CPU_S = 15
 MEMORY_BYTES = 1024 * 1024 * 1024
-# AL-05: DuckDB reserves address space it does not use (duckdb 2.0.0: it aborts when opened under
-# 3 GiB, and segfaulted 7 runs in 20 under 4 GiB; none in 40 under 6 or 8). Code that calls sql()
+# AL-05: DuckDB reserves address space it does not use, more with each thread (duck.CONNECT holds
+# them to one of each kind; with its defaults, 32 cores need 12 GiB). Code that calls sql()
 # runs with this much address space, and with RLIMIT_DATA, which counts the writable memory a
 # process maps (the reservation is not), held to SQL_DATA_BYTES: whatever the code allocates, in
 # pandas or numpy, stays under the pod's limit, so naming sql() buys no memory (security review of
@@ -344,7 +344,7 @@ if duckdb is not None and DUCK["enabled"]:
                 raise PermissionError("sandbox: SQL may not use " + hit.group(0).strip())
             return con.sql(query).df()
         return sql
-    connection = duckdb.connect(":memory:")
+    connection = duckdb.connect(":memory:", config=DUCK["connect"])
     for statement in DUCK["settings"]:
         connection.execute(statement)
     for name in payload["datasets"]:
@@ -539,6 +539,7 @@ async def run(
                 {
                     "enabled": with_sql,
                     "stats": uses_stats(code),
+                    "connect": duck.CONNECT,
                     "settings": list(duck.SETTINGS),
                     "forbidden": duck.FORBIDDEN_SQL.pattern,
                 }

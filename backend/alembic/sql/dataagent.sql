@@ -1167,12 +1167,51 @@ CREATE INDEX usage_counter_api_client_id_minute_idx ON integration.usage_counter
 CREATE INDEX idempotency_key_expires_at_idx ON integration.idempotency_key (expires_at);
 
 -- ═══ schema catalog ═══
+CREATE TABLE catalog.connection (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  data_space_id uuid NOT NULL,
+  shared boolean NOT NULL DEFAULT false,
+  name text NOT NULL,
+  kind text NOT NULL,
+  host text,
+  port integer,
+  database_name text,
+  config jsonb NOT NULL DEFAULT '{}',
+  secret_ref text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'untested',
+  status_reason text,
+  last_checked_at timestamptz,
+  db_version text,
+  last_test jsonb,
+  deleted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT connection_pkey PRIMARY KEY (id),
+  CHECK (status IN ('untested','testing','ok','failed'))
+);
+COMMENT ON TABLE catalog.connection IS 'Cách kết nối tới một CSDL: máy chủ, tài khoản, kết quả kiểm tra. Nơi duy nhất được ghi; nguồn dùng nó giữ bản sao để đọc (trigger source_connection_copy). Use case: UC-04-01.';
+COMMENT ON COLUMN catalog.connection.data_space_id IS 'Data Space sở hữu; logic → org.data_space';
+COMMENT ON COLUMN catalog.connection.shared IS 'true: Data Space khác trong tổ chức cũng chọn được; sửa và xoá vẫn ở Data Space sở hữu';
+COMMENT ON COLUMN catalog.connection.name IS 'Tên kết nối, ví dụ MySQL bán lẻ';
+COMMENT ON COLUMN catalog.connection.kind IS 'Loại có driver (libs/source_drivers/registry.py); api kiểm tra, không có CHECK để thêm loại không cần migration';
+COMMENT ON COLUMN catalog.connection.config IS 'Tham số riêng của từng loại, ví dụ sslmode; không có bí mật';
+COMMENT ON COLUMN catalog.connection.secret_ref IS 'Đường dẫn OpenBao (BR-14); không lưu mật khẩu; rỗng là chưa có tài khoản';
+COMMENT ON COLUMN catalog.connection.status IS 'untested, testing, ok, failed';
+COMMENT ON COLUMN catalog.connection.status_reason IS 'Lý do của lần kiểm tra gần nhất; không có thông báo của driver';
+COMMENT ON COLUMN catalog.connection.db_version IS 'Phiên bản CSDL đọc được khi kiểm tra';
+COMMENT ON COLUMN catalog.connection.last_test IS 'Kết quả lần kiểm tra gần nhất, cùng dạng với source.last_test';
+COMMENT ON COLUMN catalog.connection.deleted_at IS 'Xoá mềm';
+
 CREATE TABLE catalog.source (
   id uuid NOT NULL,
   org_id uuid NOT NULL,
   data_space_id uuid NOT NULL,
   name text NOT NULL,
   kind text NOT NULL,
+  connection_id uuid,
   connector_icon text,
   host text,
   port integer,
@@ -1214,6 +1253,7 @@ COMMENT ON TABLE catalog.source IS 'Kết nối tới một nguồn dữ liệu 
 COMMENT ON COLUMN catalog.source.data_space_id IS 'Data Space sở hữu; logic → org.data_space';
 COMMENT ON COLUMN catalog.source.name IS 'Ví dụ Core banking, DWH bán lẻ';
 COMMENT ON COLUMN catalog.source.kind IS 'postgresql, oracle, sqlserver, mysql, snowflake, bigquery, databricks, clickhouse, kafka_cdc, object_store, file, sftp, sharepoint, rest_api, other';
+COMMENT ON COLUMN catalog.source.connection_id IS 'Kết nối nguồn dùng; các cột kind, host, port, database_name, conn_options, secret_ref là bản sao của nó; null với REST API và tệp';
 COMMENT ON COLUMN catalog.source.connector_icon IS 'Mã biểu tượng ConnectorIcon trên giao diện';
 COMMENT ON COLUMN catalog.source.conn_options IS 'TLS, schema mặc định, tham số riêng của từng loại';
 COMMENT ON COLUMN catalog.source.secret_ref IS 'Đường dẫn OpenBao (BR-14); không lưu mật khẩu';
@@ -1542,8 +1582,10 @@ GRANT SELECT, UPDATE (published_at, attempts, last_error, next_attempt_at, dead_
 CREATE POLICY outbox_relay_read ON catalog.outbox FOR SELECT TO svc_outbox_relay USING (true);
 CREATE POLICY outbox_relay_publish ON catalog.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON catalog.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
+CREATE UNIQUE INDEX connection_data_space_id_name_key ON catalog.connection (data_space_id, name) WHERE deleted_at IS NULL;
 CREATE INDEX source_data_space_id_idx ON catalog.source (data_space_id) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX source_data_space_id_name_key ON catalog.source (data_space_id, name) WHERE deleted_at IS NULL;
+CREATE INDEX source_connection_id_idx ON catalog.source (connection_id) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX scan_run_source_id_kind_key ON catalog.scan_run (source_id, kind) WHERE status = 'running';
 CREATE INDEX dataset_data_space_id_idx ON catalog.dataset (data_space_id) WHERE enabled AND deleted_at IS NULL;
 CREATE INDEX dataset_expires_at_idx ON catalog.dataset (expires_at) WHERE origin = 'upload';
@@ -7032,6 +7074,7 @@ ALTER TABLE governance.model_usage ADD CONSTRAINT model_usage_provider_id_fkey F
 ALTER TABLE governance.model_route_decision ADD CONSTRAINT model_route_decision_candidate_provider_id_fkey FOREIGN KEY (candidate_provider_id) REFERENCES governance.model_provider(id);
 ALTER TABLE governance.model_route_decision ADD CONSTRAINT model_route_decision_chosen_provider_id_fkey FOREIGN KEY (chosen_provider_id) REFERENCES governance.model_provider(id);
 ALTER TABLE integration.webhook_subscription ADD CONSTRAINT webhook_subscription_api_client_id_fkey FOREIGN KEY (api_client_id) REFERENCES integration.api_client(id);
+ALTER TABLE catalog.source ADD CONSTRAINT source_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES catalog.connection(id);
 ALTER TABLE catalog.scan_run ADD CONSTRAINT scan_run_source_id_fkey FOREIGN KEY (source_id) REFERENCES catalog.source(id);
 ALTER TABLE catalog.dataset ADD CONSTRAINT dataset_source_id_fkey FOREIGN KEY (source_id) REFERENCES catalog.source(id);
 ALTER TABLE catalog.dataset_version ADD CONSTRAINT dataset_version_dataset_id_fkey FOREIGN KEY (dataset_id) REFERENCES catalog.dataset(id);
@@ -7249,6 +7292,8 @@ ALTER TABLE integration.usage_counter ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON integration.usage_counter USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE integration.idempotency_key ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON integration.idempotency_key USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE catalog.connection ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON catalog.connection USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE catalog.source ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON catalog.source USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE catalog.scan_run ENABLE ROW LEVEL SECURITY;
@@ -7618,6 +7663,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON integration.idempotency_key TO svc_integ
 GRANT SELECT ON integration.idempotency_key TO integration_read;
 GRANT USAGE ON SCHEMA catalog TO svc_catalog, catalog_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON catalog.outbox TO svc_catalog;
+GRANT SELECT, INSERT, UPDATE, DELETE ON catalog.connection TO svc_catalog;
+GRANT SELECT ON catalog.connection TO catalog_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON catalog.source TO svc_catalog;
 GRANT SELECT ON catalog.source TO catalog_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON catalog.scan_run TO svc_catalog;
@@ -8361,6 +8408,41 @@ CREATE TRIGGER dataset_version_certification_apply AFTER INSERT ON catalog.datas
 
 -- D5.2 (BR-156): the history is append only for svc_catalog.
 REVOKE UPDATE, DELETE ON catalog.dataset_version_certification FROM svc_catalog;
+
+-- A source with a connection reads that connection's address and account: whatever a statement
+-- writes to the copied columns, the connection's values win, so no writer can make them differ.
+CREATE FUNCTION catalog.source_connection_copy() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  c catalog.connection%ROWTYPE;
+BEGIN
+  SELECT * INTO c FROM catalog.connection WHERE id = NEW.connection_id;
+  IF NOT FOUND OR c.org_id <> NEW.org_id THEN
+    RAISE EXCEPTION 'Không tìm thấy kết nối trong tổ chức' USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  NEW.kind := c.kind;
+  NEW.host := c.host;
+  NEW.port := c.port;
+  NEW.database_name := c.database_name;
+  NEW.conn_options := c.config;
+  NEW.secret_ref := c.secret_ref;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER source_connection_copy
+  BEFORE INSERT OR UPDATE OF connection_id, kind, host, port, database_name, conn_options, secret_ref
+  ON catalog.source FOR EACH ROW WHEN (NEW.connection_id IS NOT NULL)
+  EXECUTE FUNCTION catalog.source_connection_copy();
+
+CREATE FUNCTION catalog.connection_to_sources() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE catalog.source SET connection_id = NEW.id
+   WHERE connection_id = NEW.id AND deleted_at IS NULL;
+  RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_to_sources
+  AFTER UPDATE OF kind, host, port, database_name, config, secret_ref ON catalog.connection
+  FOR EACH ROW EXECUTE FUNCTION catalog.connection_to_sources();
 
 -- ─── routines/context.sql ───
 -- Hand-written part of schema context: the knowledge layer (knowledge_page … knowledge_lint_finding,

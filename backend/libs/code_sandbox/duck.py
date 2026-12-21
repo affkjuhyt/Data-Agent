@@ -23,11 +23,12 @@ from typing import Any
 
 # Small: the child runs under RLIMIT_AS (local.MEMORY_BYTES), pandas and the datasets included.
 MEMORY_LIMIT = "256MB"
-THREADS = 1
+# Given to connect(), which starts the threads: DuckDB opens four async ones per host core, and on 32
+# cores their stacks and heaps outgrow the child's address space (it dies with no message).
+CONNECT = {"threads": 1, "async_threads": 1}
 
 SETTINGS: tuple[str, ...] = (
     f"SET memory_limit='{MEMORY_LIMIT}'",
-    f"SET threads={THREADS}",
     "SET max_temp_directory_size='0B'",
     "SET enable_external_access=false",
     "SET disabled_filesystems='LocalFileSystem'",
@@ -58,7 +59,7 @@ def open_locked(tables: dict[str, Any] | None = None) -> Any:
     """An in-memory connection with SETTINGS applied and locked, the tables registered."""
     import duckdb
 
-    con = duckdb.connect(":memory:")
+    con = duckdb.connect(":memory:", config=CONNECT)
     for statement in SETTINGS:
         con.execute(statement)
     for name, frame in (tables or {}).items():

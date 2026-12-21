@@ -115,7 +115,7 @@ export default function SourcesPage() {
   };
   const archive = useBulkAction({
     act: (source: SourceRow) => patchSource(source.id, { status: 'archived' }),
-    invalidates: [['listSourceRows']],
+    invalidates: [['listSourceRows'], ['railCounts']],
     verb: 'lưu trữ',
     noun: 'nguồn',
     name: (source) => source.name,
@@ -125,7 +125,7 @@ export default function SourcesPage() {
   });
   const remove = useBulkAction({
     act: (source: SourceRow) => deleteSource(source.id),
-    invalidates: [['listSourceRows']],
+    invalidates: [['listSourceRows'], ['railCounts']],
     verb: 'xoá',
     noun: 'nguồn',
     name: (source) => source.name,
@@ -135,7 +135,7 @@ export default function SourcesPage() {
   });
   const restore = useBulkAction({
     act: (source: SourceRow) => patchSource(source.id, { status: 'draft' }),
-    invalidates: [['listSourceRows'], ['getSource']],
+    invalidates: [['listSourceRows'], ['getSource'], ['railCounts']],
     verb: 'khôi phục',
     noun: 'nguồn',
     name: (source) => source.name,

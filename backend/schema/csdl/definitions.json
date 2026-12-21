@@ -4547,6 +4547,208 @@
   },
   {
    "schema": "catalog",
+   "name": "connection",
+   "qualified": "catalog.connection",
+   "description": "Cách kết nối tới một CSDL: máy chủ, tài khoản, kết quả kiểm tra. Nơi duy nhất được ghi; nguồn dùng nó giữ bản sao để đọc (trigger source_connection_copy). Use case: UC-04-01.",
+   "use_cases": [
+    "UC-04-01"
+   ],
+   "columns": [
+    {
+     "name": "data_space_id",
+     "type": "uuid",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Data Space sở hữu; logic → org.data_space",
+     "fk": null,
+     "logic_ref": "org.data_space",
+     "pii": false
+    },
+    {
+     "name": "shared",
+     "type": "boolean",
+     "not_null": true,
+     "default": "false",
+     "unique": false,
+     "comment": "true: Data Space khác trong tổ chức cũng chọn được; sửa và xoá vẫn ở Data Space sở hữu",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Tên kết nối, ví dụ MySQL bán lẻ",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Loại có driver (libs/source_drivers/registry.py); api kiểm tra, không có CHECK để thêm loại không cần migration",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "host",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "port",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "database_name",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "config",
+     "type": "jsonb",
+     "not_null": true,
+     "default": "'{}'",
+     "unique": false,
+     "comment": "Tham số riêng của từng loại, ví dụ sslmode; không có bí mật",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "secret_ref",
+     "type": "text",
+     "not_null": true,
+     "default": "''",
+     "unique": false,
+     "comment": "Đường dẫn OpenBao (BR-14); không lưu mật khẩu; rỗng là chưa có tài khoản",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "not_null": true,
+     "default": "'untested'",
+     "unique": false,
+     "comment": "untested, testing, ok, failed",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "status_reason",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Lý do của lần kiểm tra gần nhất; không có thông báo của driver",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "last_checked_at",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "db_version",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Phiên bản CSDL đọc được khi kiểm tra",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "last_test",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Kết quả lần kiểm tra gần nhất, cùng dạng với source.last_test",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "deleted_at",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Xoá mềm",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by"
+   ],
+   "constraints": [
+    {
+     "kind": "check",
+     "sql": "CHECK (status IN ('untested','testing','ok','failed'))"
+    }
+   ],
+   "indexes": [
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "data_space_id, name",
+     "where": "deleted_at IS NULL",
+     "comment": "để tên của kết nối đã xoá dùng lại được"
+    }
+   ],
+   "partition": null,
+   "immutable": false,
+   "notes": []
+  },
+  {
+   "schema": "catalog",
    "name": "source",
    "qualified": "catalog.source",
    "description": "Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ liệu, API, tệp, CDC). Use case: UC-04-01, UC-04-04, UC-04-05, UC-07-05.",
@@ -4587,6 +4789,17 @@
      "unique": false,
      "comment": "postgresql, oracle, sqlserver, mysql, snowflake, bigquery, databricks, clickhouse, kafka_cdc, object_store, file, sftp, sharepoint, rest_api, other",
      "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "connection_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Kết nối nguồn dùng; các cột kind, host, port, database_name, conn_options, secret_ref là bản sao của nó; null với REST API và tệp",
+     "fk": "connection",
      "logic_ref": null,
      "pii": false
     },
@@ -4898,6 +5111,10 @@
     {
      "kind": "check",
      "sql": "CHECK (max_concurrency BETWEEN 1 AND 64 AND query_timeout_s BETWEEN 5 AND 3600)"
+    },
+    {
+     "kind": "fk",
+     "sql": "FOREIGN KEY (connection_id) REFERENCES catalog.connection(id)"
     }
    ],
    "indexes": [
@@ -4914,6 +5131,13 @@
      "expr": "data_space_id, name",
      "where": "deleted_at IS NULL",
      "comment": "để tên của nguồn đã xoá dùng lại được"
+    },
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "connection_id",
+     "where": "deleted_at IS NULL",
+     "comment": null
     }
    ],
    "partition": null,

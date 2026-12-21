@@ -82,7 +82,7 @@ export interface SourceDetail extends SourceRow {
   tables: SourceTable[];
 }
 
-const CONNECTOR_LABEL: Record<string, string> = {
+export const CONNECTOR_LABEL: Record<string, string> = {
   postgresql: 'PostgreSQL',
   oracle: 'Oracle',
   sqlserver: 'SQL Server',
@@ -112,12 +112,13 @@ const STATUS_LABEL: Record<Source['status'], string> = {
 /** The api's reason codes for a source sent back to draft; a test's reason is already a sentence. */
 const REASON_LABEL: Record<string, string> = {
   credentials_changed: 'đổi tài khoản, cần kiểm tra lại',
+  connection_changed: 'kết nối đã đổi, cần kiểm tra lại',
   tls_changed: 'đổi mã hoá TLS, cần kiểm tra lại',
   restored: 'vừa khôi phục, cần kiểm tra lại',
 };
 
 /** "core-db.noibo:1521/CORE"; empty for a source without a host (files, SharePoint). */
-const endpointOf = (raw: SourceWire) =>
+export const endpointOf = (raw: Pick<SourceWire, 'host' | 'port' | 'database_name'>) =>
   raw.host
     ? `${raw.host}${raw.port ? `:${raw.port}` : ''}${raw.database_name ? `/${raw.database_name}` : ''}`
     : (raw.database_name ?? '');
@@ -597,6 +598,21 @@ const nameTaken = async <T>(name: string | undefined, send: () => Promise<T>): P
   }
 };
 
+/** An account or TLS that several sources share is not changed from one of them. */
+const connectionShared = async <T>(send: () => Promise<T>): Promise<T> => {
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof V1Error && error.status === 409 && error.field === 'connection_id'))
+      throw error;
+    throw new V1Error(
+      409,
+      error.code,
+      'Kết nối của nguồn này đang dùng chung với nguồn khác, nên không đổi tài khoản hay TLS từ đây.',
+    );
+  }
+};
+
 /** POST /v1/sources creates the source as draft; nothing is read before :test passes. */
 export const createSource = async (body: NewSource) =>
   readSourceRow(
@@ -624,12 +640,14 @@ export const updateSource = async (id: string, body: Partial<NewSource>) => {
   };
   return readSourceRow(
     await nameTaken(name, () =>
-      ok<SourceWire>(
-        api.PATCH('/v1/sources/{id}', {
-          params: { path: { id } },
-          // No credentials keeps the stored account; the api refuses null.
-          body: { name, credentials: credentials ?? undefined, sslmode },
-        }),
+      connectionShared(() =>
+        ok<SourceWire>(
+          api.PATCH('/v1/sources/{id}', {
+            params: { path: { id } },
+            // No credentials keeps the stored account; the api refuses null.
+            body: { name, credentials: credentials ?? undefined, sslmode },
+          }),
+        ),
       ),
     ),
     [],
@@ -649,6 +667,7 @@ type SourceSettings = Pick<
   | 'max_concurrency'
   | 'status'
   | 'conn_options'
+  | 'connection_id'
 >;
 
 export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
@@ -656,7 +675,9 @@ export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
 
 /** PATCH /v1/sources/{id}: settings, pause or resume, and archive (the delete of a source). */
 export const patchSource = async (id: string, body: SourcePatch) =>
-  ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body }));
+  connectionShared(() =>
+    ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body })),
+  );
 
 /** DELETE /v1/sources/{id}: an archived source leaves for good; its tables and history stay. */
 export const deleteSource = (id: string) =>
@@ -693,7 +714,7 @@ export interface ConnectionTest {
   }[];
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The api answers :test with 202 and writes the result back on the source (status,
