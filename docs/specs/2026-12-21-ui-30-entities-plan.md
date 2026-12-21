@@ -1,5 +1,7 @@
 # UI-30 Entities Through Review — Implementation Plan
 
+Trạng thái: đang làm
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A steward creates, edits and retires a semantic entity on the Semantic models screen, every change taking effect only after a second person accepts its proposal.

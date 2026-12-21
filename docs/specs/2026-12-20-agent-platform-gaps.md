@@ -34,8 +34,8 @@ Trạng thái đo trên main 163927506. "Spec đang chạy" = đã có spec ở 
 | **Agent chat** |  |  |
 | Khung chat, luồng, lịch sử (ghim/đổi tên/xoá/khôi phục), hàng đợi, huỷ | **Đã có, mạnh** | `features/ask/`, `qa` module; [ui.md §5](../design/ui.md) |
 | `@` chỉ số/chiều, `/` lệnh, Nhanh/Kỹ | **Đã có** | `chat/ChatComposer.tsx`, `chatCommands.ts` |
-| Menu "+" (độ sâu, dạng trả lời, chỉ số, cách đọc) | **Spec đang chạy** | [`composer-plus`](2026-12-20-composer-plus.md) (chờ duyệt) |
-| Chọn agent trong chat + câu gợi ý của agent | **Spec đang chạy** | [`ui-29`](2026-12-20-ui-29-ask-an-agent.md) + plan (đang làm) |
+| Menu "+" (độ sâu, dạng trả lời, chỉ số, cách đọc) | **Xong** | `composer-plus` (đã gộp vào `design/ui.md` §5) |
+| Chọn agent trong chat + câu gợi ý của agent | **Xong** | `ui-29` (đã gộp vào `design/agent.md` §19, `design/ui.md` §5) |
 | Đính kèm tệp / "From Local Computer" | **Khoảng trống (§5)** | composer-plus §2 đẩy ra ngoài: cần kho tài liệu tạm |
 | Chọn tool/skill/server trong ô hỏi | **Bỏ** (của người dựng agent, không phải người hỏi) | — |
 | Micro/giọng nói, đổi model trong chat | **Cân nhắc, thấp** | — |
