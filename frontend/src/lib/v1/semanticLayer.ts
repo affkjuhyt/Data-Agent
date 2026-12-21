@@ -310,6 +310,29 @@ export const retireRelationship = async (id: string, reason: string) =>
     }),
   );
 
+/* ─── Chuẩn kiểu dữ liệu nghiệp vụ (DF-36) ──────────────────────────── */
+
+export type DataElementWire = components['schemas']['DataElementView'];
+
+export const listDataElements = async (query?: { status?: string }) =>
+  ok<Page<DataElementWire>>(
+    api.GET('/v1/data-elements', { params: { query: { page_size: 500, ...query } } }),
+  );
+
+export const createDataElement = async (body: components['schemas']['DataElementCreate']) =>
+  ok<DataElementWire>(api.POST('/v1/data-elements', { body }));
+
+export const updateDataElement = async (
+  id: string,
+  patch: components['schemas']['DataElementPatch'],
+) =>
+  ok<DataElementWire>(
+    api.PATCH('/v1/data-elements/{id}', { params: { path: { id } }, body: patch }),
+  );
+
+export const retireDataElement = async (id: string) =>
+  ok<DataElementWire>(api.POST('/v1/data-elements/{id}:retire', { params: { path: { id } } }));
+
 /* ─── Từ điển nghiệp vụ ─────────────────────────────────────────────── */
 
 /** A2: GlossaryTerm; `view=glossary` asks for the reading shape (PROPOSAL). */
