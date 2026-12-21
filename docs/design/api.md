@@ -368,6 +368,19 @@ Người giữ `approve` của Data Space:
 `qa.question`: `answer_depth`, `knowledge_mode`, `knowledge_at`. Màn Hỏi đáp mở lại một cuộc trò chuyện từ đây
 ([ui](ui.md) §5.3).
 
+### 7.11 Xuất câu trả lời
+
+`POST /v1/answers/{id}/exports` (`format`, `include_detail_rows`) tạo một `qa.export_job` và trả 202 với `{id,
+status}`: `queued`, hoặc `waiting_approval` khi có dòng chi tiết hay quá `EXPORT_APPROVAL_ROWS` dòng (BR-85); quá
+`EXPORT_MAX_ROWS` thì 422. `GET /v1/answers/{id}/exports` trả `ExportList {items: ExportView[]}`: các lần xuất câu trả
+lời đó do chính người gọi yêu cầu, mới nhất trước, tối đa 20 (`EXPORT_LIST_LIMIT`); câu trả lời người gọi không đọc
+được thì 404. `GET /v1/exports/{id}` trả một job của người gọi. Cả hai route đọc job qua `qa/routes._export_view`: job
+quá `expires_at` có `status: expired`; route đơn trả 410 cho job đó (BR-86).
+
+Chỉ `GET /v1/exports/{id}` ký `download_url` (15 phút, job `ready` có `object_key` trong tổ chức của người gọi) và ghi
+audit `export.download_link_issued` cho mỗi link (AC-01-06-05). Danh sách không kèm link, nên nút Tải của màn hình đi
+qua route đơn ([ui](ui.md) §5.7).
+
 ## 8. Sự kiện outbox
 
 Module ghi sự kiện vào `<schema>.outbox` trong giao dịch đổi dữ liệu; worker nhận và gọi handler
