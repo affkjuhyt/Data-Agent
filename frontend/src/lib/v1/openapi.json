@@ -30893,6 +30893,20 @@
       ],
       "title": "Allowed Dimensions"
      },
+     "business_condition_codes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Condition Codes"
+     },
      "change_note": {
       "anyOf": [
        {
@@ -31080,6 +31094,20 @@
        }
       ],
       "title": "Allowed Dimensions"
+     },
+     "business_condition_codes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Condition Codes"
      },
      "change_note": {
       "anyOf": [
@@ -31326,6 +31354,13 @@
       "title": "Allowed Dimensions",
       "type": "array"
      },
+     "business_condition_codes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Business Condition Codes",
+      "type": "array"
+     },
      "certified_at": {
       "anyOf": [
        {
@@ -31511,6 +31546,7 @@
      "additivity",
      "legal_basis",
      "change_note",
+     "business_condition_codes",
      "status",
      "certified_by",
      "certified_at",

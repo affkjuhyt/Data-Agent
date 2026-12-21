@@ -17725,6 +17725,8 @@ export interface components {
             additivity?: ("full" | "semi" | "none") | null;
             /** Allowed Dimensions */
             allowed_dimensions?: string[] | null;
+            /** Business Condition Codes */
+            business_condition_codes?: string[] | null;
             /** Change Note */
             change_note?: string | null;
             /** Decimals */
@@ -17764,6 +17766,8 @@ export interface components {
             additivity?: ("full" | "semi" | "none") | null;
             /** Allowed Dimensions */
             allowed_dimensions?: string[] | null;
+            /** Business Condition Codes */
+            business_condition_codes?: string[] | null;
             /** Change Note */
             change_note?: string | null;
             /** Decimals */
@@ -17820,6 +17824,8 @@ export interface components {
             additivity: string;
             /** Allowed Dimensions */
             allowed_dimensions: string[];
+            /** Business Condition Codes */
+            business_condition_codes: string[];
             /** Certified At */
             certified_at: string | null;
             /** Certified By */
