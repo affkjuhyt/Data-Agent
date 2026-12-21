@@ -25,8 +25,10 @@ def test_every_kind_is_one_gx_expectation() -> None:
     assert names["compound_unique"] == "expect_compound_columns_to_be_unique"
     assert names["match_regex"] == "expect_column_values_to_match_regex"
     assert names["custom_sql"] == "expect_query_to_return_no_rows"
-    # The CHECK on ingest.quality_rule.kind lists the same nine.
-    assert len(quality_vocab.KINDS) == 9
+    assert names["decimal_precision"] == "expect_column_values_decimal_places_to_be_at_most"
+    assert names["time_order"] == "expect_column_pair_values_a_to_be_greater_than_b"
+    # The CHECK on ingest.quality_rule.kind lists the same eleven (DF-29 added the last two).
+    assert len(quality_vocab.KINDS) == 11
 
 
 @pytest.mark.parametrize(
@@ -132,6 +134,16 @@ def test_a_regex_is_a_literal_in_every_dialect() -> None:
         ("match_regex", None, {"regex": "^a"}),
         ("not_null", "c", {"row_condition": "a = 1 OR b = 2"}),
         ("nope", "c", {}),
+        # DF-29
+        ("decimal_precision", None, {"scale": 2}),
+        ("decimal_precision", "c", {}),
+        ("decimal_precision", "c", {"scale": -1}),
+        ("decimal_precision", "c", {"scale": 2.5}),
+        ("decimal_precision", "c", {"scale": True}),
+        ("time_order", None, {"other": "d"}),
+        ("time_order", "c", {}),
+        ("time_order", "c", {"other": "c"}),
+        ("time_order", "c", {"other": "d", "op": "=="}),
     ],
 )
 def test_the_api_refuses_a_rule_that_is_no_check(
@@ -139,6 +151,13 @@ def test_the_api_refuses_a_rule_that_is_no_check(
 ) -> None:
     with pytest.raises(quality_vocab.RuleInvalid):
         quality_vocab.validate(kind, column, params)
+
+
+def test_df29_kinds_accept_a_well_formed_rule() -> None:
+    quality_vocab.validate("decimal_precision", "gia", {"scale": 2})
+    quality_vocab.validate("decimal_precision", "gia", {"scale": 0, "mostly": 0.99})
+    quality_vocab.validate("time_order", "ngay_ket", {"other": "ngay_bat_dau"})
+    quality_vocab.validate("time_order", "ngay_ket", {"other": "ngay_bat_dau", "op": "<="})
 
 
 def test_an_older_kind_written_incomplete_is_still_accepted() -> None:

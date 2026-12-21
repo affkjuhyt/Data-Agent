@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from libs.dataagent_db.models import ingest
+from libs.sql_guard import check_read_only
 from services.worker_agent.quality import violation_sql
 
 pytestmark = [pytest.mark.unit]
@@ -70,3 +71,47 @@ def test_a_custom_rule_runs_as_its_author_wrote_it() -> None:
         violation_sql(rule, "t", "mysql")
         == "SELECT count(*) AS n FROM (SELECT 1 FROM `t` WHERE x = 1) v"
     )
+
+
+def test_decimal_precision_counts_values_past_its_scale() -> None:
+    # DF-29: a value with more than 2 decimal places breaks a scale-2 rule.
+    sql = violation_sql(_rule("decimal_precision", "gia", {"scale": 2}), '"ws"."t"')
+    assert sql == (
+        'SELECT count(*) AS n FROM "ws"."t" WHERE ("gia" IS NOT NULL'
+        ' AND CAST("gia" AS numeric) <> round(CAST("gia" AS numeric), 2))'
+    )
+    # mostly adds the total it looks at, and the same broken condition.
+    counted = violation_sql(_rule("decimal_precision", "gia", {"scale": 0, "mostly": 0.99}), "t")
+    assert 'count("gia") AS total' in counted
+    assert 'round(CAST("gia" AS numeric), 0)' in counted
+
+
+def test_time_order_compares_two_columns() -> None:
+    # DF-29: end_date >= start_date by default; a row with end < start breaks it.
+    sql = violation_sql(_rule("time_order", "ngay_ket", {"other": "ngay_bat_dau"}), '"ws"."t"')
+    assert sql == (
+        'SELECT count(*) AS n FROM "ws"."t" WHERE ("ngay_ket" IS NOT NULL'
+        ' AND "ngay_bat_dau" IS NOT NULL AND "ngay_ket" < "ngay_bat_dau")'
+    )
+    # op "<=" means the column must be the earlier one: it breaks when it is the later.
+    le = violation_sql(_rule("time_order", "a", {"other": "b", "op": "<="}), "t")
+    assert '"a" > "b"' in le
+
+
+@pytest.mark.parametrize(
+    ("kind", "column", "params"),
+    [
+        ("decimal_precision", "gia", {"scale": 2}),
+        ("decimal_precision", "gia", {"scale": 2, "mostly": 0.9}),
+        ("decimal_precision", "gia", {"scale": 2, "row_condition": "loai = 'A'"}),
+        ("time_order", "ket", {"other": "bat_dau"}),
+        ("time_order", "ket", {"other": "bat_dau", "op": ">", "mostly": 0.95}),
+    ],
+)
+def test_df29_checks_stay_one_read_only_query_in_each_dialect(
+    kind: str, column: str, params: dict[str, object]
+) -> None:
+    for dialect in ("postgres", "mysql", "tsql"):
+        sql = violation_sql(_rule(kind, column, params), '"ws"."t"', dialect)
+        # The guard parses it the way the engine does: it must stay one read-only query.
+        check_read_only(sql, dialect)

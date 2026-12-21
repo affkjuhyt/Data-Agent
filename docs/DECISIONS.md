@@ -115,6 +115,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D105 | 20/12/2026 | 👍/👎 trên mọi câu trả lời; mỗi người một đánh giá hiện hành; báo sai không bị thay; phản hồi đã xác nhận vào bộ eval được chấm ngay. Lệch bản yêu cầu: báo sai, và lượt 👎 chạm ngưỡng, bắt đầu ở `in_review` chứ không `open` (AC-01-05-01), vì đó là dòng người duyệt quyết | Phản hồi người dùng là nguồn ca eval thật | hiệu lực |
 | D106 | 20/12/2026 | Mẫu agent là bản chụp, không chứa `data_scope`; mẫu builtin nằm trong code, không ghi vào bảng | Mẫu không được mang dữ liệu ra khỏi Data Space hay đổi theo agent gốc; tổ chức mới tạo dưới `svc_org` không ghi được schema `agent` (ADR-28) | hiệu lực: [agent](design/agent.md) §18 |
 | D107 | 20/12/2026 | Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người | Câu gợi ý không đổi cách agent làm việc nên không cần phiên bản, đánh giá hay triển khai; phạm vi của agent chỉ giao với quyền người hỏi (bất biến 13) | hiệu lực: [agent](design/agent.md) §19 |
+| D108 | 21/12/2026 | DF-29 thêm hai loại luật chất lượng. `time_order` mượn tên expectation so-cặp-cột của GX; `decimal_precision` **không có** trong GX Core 1.x nên giữ hình dạng kết quả GX như một mở rộng (bất biến §8.1 nới từ "GX Core" sang "GX Core cộng hai kind trong hình dạng GX") | qData có 8 loại, ta thiếu hai; so cột↔cột và số chữ số thập phân là kiểm thật, GX Core không phủ hết | hiệu lực: [data](design/data.md) §8.1 |
 
 ## 2. Họ ID cũ
 

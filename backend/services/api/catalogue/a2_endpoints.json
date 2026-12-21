@@ -2827,6 +2827,54 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities",
+   "summary": "Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/entities/{key}",
+   "summary": "Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities/{key}:submit",
+   "summary": "Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities/{key}:retire",
+   "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "GET",
    "path": "/v1/examples",
    "summary": "Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026)",

@@ -1563,6 +1563,8 @@ CREATE TABLE context.semantic_entity (
   primary_dataset_id uuid NOT NULL,
   key_columns text[] NOT NULL,
   status text NOT NULL DEFAULT 'active',
+  check_result jsonb,
+  pending_change jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -1575,6 +1577,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,
@@ -3646,7 +3650,7 @@ CREATE TABLE inbox.proposal (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT proposal_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary')),
+  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity')),
   CHECK (impact_level IN ('low','medium','high')),
   CHECK (status IN ('open','evaluating','pending_review','accepted','applied','apply_failed','rejected','expired','withdrawn'))
 );
@@ -3719,7 +3723,7 @@ CREATE TABLE inbox.hitl_request (
   CHECK (status IN ('open','answered','approved','rejected','changes_requested','reassigned','expired','cancelled')),
   CHECK (status IN ('open','reassigned') OR resolved_at IS NOT NULL),
   CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL),
-  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback')),
+  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback','entity')),
   CHECK ((subject_kind IS NULL) = (subject_id IS NULL))
 );
 COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
@@ -5942,7 +5946,7 @@ CREATE TABLE ingest.quality_rule (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT quality_rule_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex')),
+  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex','decimal_precision','time_order')),
   CHECK (severity IN ('high','medium','low')),
   CHECK (origin IN ('manual','agent_suggested')),
   CHECK (status IN ('draft','active','disabled'))

@@ -4118,6 +4118,115 @@
    ],
    "request_text": "—"
   },
+  "POST /v1/entities": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "name": true,
+    "description": false,
+    "primary_dataset_id": true,
+    "key_columns": true
+   },
+   "query": [],
+   "returns": "201, Entity ở draft kèm pending_change (create); phát entity.created",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "code*, name*, description, primary_dataset_id*, key_columns*"
+  },
+  "PATCH /v1/entities/{key}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "name": false,
+    "description": false,
+    "primary_dataset_id": false,
+    "key_columns": false
+   },
+   "query": [],
+   "returns": "Bản draft: 200, sửa thẳng và gửi duyệt lại (entity.created). Bản active: 202, dòng giữ nguyên, pending_change (update), phát entity.change_requested kèm before, after, base_updated_at. Chỉ trường gửi lên được tính; description null là xoá. If-Match (ETag của GET) bắt buộc",
+   "errors": [
+    [
+     428,
+     "precondition_required"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     409,
+     "pending_change"
+    ],
+    [
+     409,
+     "in_use"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "name, description, primary_dataset_id, key_columns"
+  },
+  "POST /v1/entities/{key}:submit": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "202, Entity kèm pending_change (create); phát entity.created",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     409,
+     "pending_change"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/entities/{key}:retire": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "reason": true
+   },
+   "query": [],
+   "returns": "202, Entity (vẫn active cho tới khi đề xuất được chấp nhận) kèm pending_change (retire); phát entity.retire_requested",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     409,
+     "pending_change"
+    ],
+    [
+     409,
+     "in_use"
+    ]
+   ],
+   "request_text": "reason*"
+  },
   "GET /v1/examples": {
    "group": "Lớp ngữ cảnh",
    "groups": [

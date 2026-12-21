@@ -241,10 +241,13 @@ là một expectation của Great Expectations Core 1.x, **chỉ lấy tên và 
 | `range` | `…_values_to_be_between` | `compound_unique` | `expect_compound_columns_to_be_unique` (≥ 2 cột) |
 | `unique` | `…_values_to_be_unique` | `sum_matches` | `…_sum_to_be_between` |
 | `in_list` | `…_values_to_be_in_set` | `freshness` | `…_max_to_be_between` (cận `now − max_age_hours`) |
-| `custom_sql` | `expect_query_to_return_no_rows` | | |
+| `custom_sql` | `expect_query_to_return_no_rows` | `decimal_precision` | `…_values_decimal_places_to_be_at_most` (DF-29, ngoài GX Core) |
+| `time_order` | `expect_column_pair_values_a_to_be_greater_than_b` (DF-29, so hai cột theo `op`/`other`) | | |
 
-`…` là `expect_column`. Sáu kind đếm dòng (bốn đầu cột trái, `match_regex`, `compound_unique`) nhận `mostly` và
-`row_condition`. `mostly` (0 < mostly ≤ 1): luật đạt khi tỉ lệ dòng vi phạm ≤ 1 − mostly; không có thì một vi phạm là
+`…` là `expect_column`. GX Core 1.x **cộng** hai kind DF-29 giữ hình dạng kết quả GX mà Core chưa có: `decimal_precision`
+(`{scale}`, giá trị vi phạm khi có hơn `scale` chữ số thập phân) và `time_order` (`{other, op}` mặc định `>=`, vi phạm
+khi hai cột sai thứ tự). Tám kind đếm dòng (bốn đầu cột trái, `match_regex`, `compound_unique`, `decimal_precision`,
+`time_order`) nhận `mostly` và `row_condition`. `mostly` (0 < mostly ≤ 1): luật đạt khi tỉ lệ dòng vi phạm ≤ 1 − mostly; không có thì một vi phạm là
 trượt. `row_condition`: chỉ so sánh cột trần với hằng (`=`, `<>`, `<`, `<=`, `>`, `>=`, `IN` danh sách hằng,
 `IS [NOT] NULL`) nối bằng `AND`, sqlglot phân tích và dựng lại, không dán chuỗi. Kết quả theo hình dạng GX trong
 `quality_result.result`: `expectation`, `success`, `element_count`, `unexpected_count`, `unexpected_percent`,

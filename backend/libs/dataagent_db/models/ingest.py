@@ -301,7 +301,7 @@ class QualityRule(Base):
     column_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     kind: Mapped[str] = mapped_column(
         Text,
-        comment="not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex (DF-07: mỗi kind một expectation GX, libs/quality_vocab)",
+        comment="not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex, decimal_precision, time_order (mỗi kind một expectation GX, libs/quality_vocab; DF-29 thêm hai kind cuối)",
     )
     params: Mapped[Any] = mapped_column(
         JSONB,
