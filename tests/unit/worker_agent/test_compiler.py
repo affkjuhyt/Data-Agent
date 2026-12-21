@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import uuid
 
@@ -19,6 +20,7 @@ from services.worker_agent.semantic.compiler import (
     Request,
     Table,
     compile_metric,
+    condition_of,
 )
 
 pytestmark = [pytest.mark.unit]
@@ -227,3 +229,59 @@ def test_a_filter_on_another_tables_dimension_joins_it() -> None:
         Request(metric(), filters={"vung": ["Miền Bắc"]}), LAYER, dialect="postgres"
     )
     assert 'LEFT JOIN "dw"."branch" AS t1' in out.sql and "t1.region_name IN" in out.sql
+
+
+# DF-28: a metric references named business conditions, ANDed into the WHERE at compile time.
+
+
+def _layer_with(**conditions: object) -> Layer:
+    return dataclasses.replace(LAYER, business_conditions=conditions)
+
+
+def test_business_condition_is_anded_into_where() -> None:
+    layer = _layer_with(
+        chi_hang_tieu=condition_of(
+            {"op": "leaf", "leaf": {"dimension": "san_pham", "op": "=", "values": ["TIEU"]}}
+        )
+    )
+    out = compile_metric(
+        Request(
+            metric(filters=(), business_condition_codes=("chi_hang_tieu",)),
+            group_by=["vung"],
+            period=Period(datetime.date(2026, 9, 1), datetime.date(2026, 10, 1)),
+        ),
+        layer,
+        dialect="postgres",
+    )
+    assert "'TIEU'" in out.sql and "product_code" in out.sql
+
+
+def test_unknown_business_condition_code_breaks_compile() -> None:
+    with pytest.raises(CompileError) as e:
+        compile_metric(
+            Request(
+                metric(filters=(), business_condition_codes=("khong_co",)),
+                period=Period(datetime.date(2026, 9, 1), datetime.date(2026, 10, 1)),
+            ),
+            LAYER,
+            dialect="postgres",
+        )
+    assert e.value.code == "CONTRACT_MISMATCH"
+
+
+def test_business_condition_on_unknown_dimension_breaks_compile() -> None:
+    layer = _layer_with(
+        bad=condition_of(
+            {"op": "leaf", "leaf": {"dimension": "khong_ton_tai", "op": "=", "values": ["x"]}}
+        )
+    )
+    with pytest.raises(CompileError) as e:
+        compile_metric(
+            Request(
+                metric(filters=(), business_condition_codes=("bad",)),
+                period=Period(datetime.date(2026, 9, 1), datetime.date(2026, 10, 1)),
+            ),
+            layer,
+            dialect="postgres",
+        )
+    assert e.value.code == "CONTRACT_MISMATCH"

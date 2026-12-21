@@ -130,6 +130,8 @@ class MetricVersion:
     time_grain: str = "day"
     # The time it is read along (metric_version.time_dimension_id); None: its table's own.
     time_dimension_id: uuid.UUID | None = None
+    # Named business conditions this metric applies (DF-28); each is ANDed in at compile time.
+    business_condition_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,8 @@ class Layer:
     calendar: clock.Calendar = clock.DEFAULT
     # The earlier versions of a dataset kept in a table of their own, by dataset (AC-04-03-06).
     history: Mapping[uuid.UUID, tuple[TableVersion, ...]] = field(default_factory=dict)
+    # Named business conditions in force for the Data Space, by code (DF-28, loaded in loader.py).
+    business_conditions: Mapping[str, ConditionNode] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -289,6 +293,17 @@ def compile_condition(node: ConditionNode, leaf_to_expr: Callable[[Filter], exp.
     if node.op == "not":
         return exp.not_(parts[0])
     return exp.and_(*parts) if node.op == "and" else exp.or_(*parts)
+
+
+def _condition_dimensions(node: ConditionNode) -> set[str]:
+    """Every dimension code the tree's leaves name."""
+    if node.op == "leaf":
+        assert node.leaf is not None
+        return {node.leaf.dimension}
+    out: set[str] = set()
+    for child in node.children:
+        out |= _condition_dimensions(child)
+    return out
 
 
 @dataclass(frozen=True)
@@ -817,6 +832,27 @@ def _side(
         if filter_dim is None:
             raise CompileError("CONTRACT_MISMATCH", f"filter on an unknown dimension {f.dimension}")
         conditions.append(_condition(_qualify(filter_dim.expression, alias_for(filter_dim)), f))
+
+    # The metric's named business conditions (DF-28): each a typed-filter tree, ANDed in. A leaf on
+    # a dimension missing from the layer (unknown, or withheld from this asker) breaks the compile
+    # rather than silently narrowing differently. On a shared side, a condition this side's table
+    # cannot reach is skipped, so its scope holds on the side that owns those dimensions.
+    def _condition_leaf(leaf: Filter) -> exp.Expr:
+        leaf_dim = layer.dimensions.get(leaf.dimension)
+        if leaf_dim is None:
+            raise CompileError(
+                "CONTRACT_MISMATCH",
+                f"business condition uses an unknown dimension {leaf.dimension}",
+            )
+        return _condition(_qualify(leaf_dim.expression, alias_for(leaf_dim)), leaf)
+
+    for code in metric.business_condition_codes:
+        node = layer.business_conditions.get(code)
+        if node is None:
+            raise CompileError("CONTRACT_MISMATCH", f"unknown business condition {code}")
+        if shared and not all(_reaches(layer, entity, d) for d in _condition_dimensions(node)):
+            continue
+        conditions.append(compile_condition(node, _condition_leaf))
 
     cut_by_day = time_cut is not None and grain == "day"
     # The last-day subquery reads the base table again ("l"), joined to the time's table the way
