@@ -218,6 +218,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     CRAWL_DRIFT: { render: () => <CrawlDriftPage /> },
     CRAWL_RUN: { render: () => <CrawlReviewPage /> },
     CRAWL_MERGE: { render: () => <CrawlConsolidationPage /> },
+    // /data/entities/<id> opens the model on that entity (an inbox request about it).
     ENTITIES: { render: () => <EntityModelPage /> },
     METRIC_CATALOG: { render: () => <MetricCatalogPage /> },
     GLOSSARY: { render: () => <GlossaryPage /> },

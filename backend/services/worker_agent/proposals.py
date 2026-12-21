@@ -91,6 +91,7 @@ SUBJECT_OF_PROPOSAL: dict[str, tuple[SubjectKind, str | None]] = {
     "skill_publish": ("skill", "skill_id"),
     "pipeline_steps": ("pipeline", None),
     "forecast_model": ("forecast_model", "model_id"),
+    "entity": ("entity", None),
 }
 
 

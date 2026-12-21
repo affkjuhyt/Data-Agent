@@ -6,7 +6,8 @@ import type { components } from './schema';
 /*
  * The semantic layer screens of P07 (UC-07-02, UC-07-06, UC-07-09): the entity model and its
  * relationships, the business glossary with the questions the agent did not understand, and the
- * context-layer evaluation. A2: GET /v1/entities and /v1/entities/{key}, GET/POST /v1/terms,
+ * context-layer evaluation. A2: GET/POST /v1/entities, GET/PATCH /v1/entities/{key} and its
+ * :submit and :retire, GET/POST /v1/terms,
  * GET /v1/unmapped-phrases, GET /v1/eval-sets and /v1/eval-sets/{id}, POST /v1/eval-sets/{id}/runs.
  * The screen-only fields (the diagram's layout, an entity's facts in words, a term's reading
  * fields) are not in the api's views: the mock sends them under `display` and the screens do
@@ -16,6 +17,7 @@ import type { components } from './schema';
 /* ─── Mô hình thực thể ──────────────────────────────────────────────── */
 
 export interface EntityNode {
+  id: string;
   key: string;
   name: string;
   /** "Core · customers" */
@@ -23,6 +25,10 @@ export interface EntityNode {
   columns: string[];
   /** The primary table: what a new relationship joins on; null for an entity with none. */
   dataset_id: string | null;
+  /** Not yet accepted: the compiler and the agent do not read it. */
+  draft: boolean;
+  /** A change of it waits for review. */
+  pending: boolean;
   /** A mock frame may still send these. The diagram ignores them and lays nodes out from relationships. */
   x: number;
   y: number;
@@ -42,6 +48,22 @@ export interface EntityDetail {
   /** The joins of the entity's table, one row each: the diagram draws one line per pair of
    * entities, so roles of the same calendar (order, ship, due date) only part here. */
   relationships: EntityRelationshipRow[];
+}
+
+/** What the screen needs to change an entity, read from the api alone (never from `display`). */
+export interface EntityReview {
+  id: string;
+  status: string;
+  dataset_id: string | null;
+  key_columns: string[];
+  /** The description as stored: an edit compares with it. */
+  stored_description: string | null;
+  /** "tên, cột khoá" or "ngừng dùng": what waits for review; null when nothing does. */
+  pending: string | null;
+  /** Why the last key check failed; null when it passed or never ran. */
+  check_failed: string | null;
+  /** Why table and key cannot change and the entity cannot be retired; null when nothing uses it. */
+  in_use: string | null;
 }
 
 export interface EntityRelationshipRow {
@@ -89,7 +111,8 @@ const CARDINALITY: Record<string, string> = {
 };
 
 export function readEntityModel(raw: EntityPageWire): EntityModel {
-  const entities = raw.items;
+  // A retired entity is gone from the model; a code is never reused, so its row stays.
+  const entities = raw.items.filter((entity) => entity.status !== 'retired');
   const relationships = new Map<string, EntityModel['relationships'][number]>();
   entities.forEach((entity) =>
     (entity.relationships ?? []).forEach((relation) => {
@@ -109,11 +132,14 @@ export function readEntityModel(raw: EntityPageWire): EntityModel {
   return {
     title: raw.display?.title ?? 'Mô hình thực thể',
     entities: entities.map((entity) => ({
+      id: entity.id,
       key: entity.key,
       name: entity.name,
       source_text: entity.primary_dataset?.name ?? 'Chưa gắn bảng',
       columns: entity.key_columns,
       dataset_id: entity.primary_dataset?.id ?? null,
+      draft: entity.status === 'draft',
+      pending: Boolean(entity.pending_change),
       x: 0,
       y: 0,
       ...entity.display,
@@ -123,8 +149,46 @@ export function readEntityModel(raw: EntityPageWire): EntityModel {
   };
 }
 
+const FIELD_NAMES: Record<string, string> = {
+  name: 'tên',
+  description: 'mô tả',
+  primary_dataset_id: 'bảng',
+  key_columns: 'cột khoá',
+};
+
+function pendingText(change: EntityDetailWire['pending_change']): string | null {
+  if (!change) return null;
+  if (change.action === 'create') return 'thực thể mới';
+  if (change.action === 'retire') return 'ngừng dùng';
+  return Object.keys(change.fields)
+    .map((field) => FIELD_NAMES[field] ?? field)
+    .join(', ');
+}
+
+function inUseText(raw: EntityDetailWire): string | null {
+  const [dimensions, measures, metrics] = [raw.dimensions, raw.measures, raw.metrics].map(
+    (list) => list?.length ?? 0,
+  );
+  if (raw.status !== 'active' || dimensions + measures + metrics === 0) return null;
+  return `Đang có ${dimensions} chiều, ${measures} measure và ${metrics} chỉ số dùng thực thể này; muốn đổi bảng hoặc khoá thì khai báo thực thể mới.`;
+}
+
+function readReview(raw: EntityDetailWire): EntityReview {
+  const check = raw.check_result as { passed?: unknown; reason?: unknown } | null | undefined;
+  return {
+    id: raw.id,
+    status: raw.status,
+    dataset_id: raw.primary_dataset?.id ?? null,
+    key_columns: raw.key_columns,
+    stored_description: raw.description,
+    pending: pendingText(raw.pending_change),
+    check_failed: check?.passed === false && typeof check.reason === 'string' ? check.reason : null,
+    in_use: inUseText(raw),
+  };
+}
+
 /** Without `display`: the keys, the primary table and the metrics; the api has no synonyms here. */
-export function readEntityDetail(raw: EntityDetailWire): EntityDetail {
+export function readEntityDetail(raw: EntityDetailWire): EntityDetail & EntityReview {
   return {
     key: raw.key,
     name: raw.name,
@@ -145,6 +209,7 @@ export function readEntityDetail(raw: EntityDetailWire): EntityDetail {
       active: r.status === 'active',
     })),
     ...raw.display,
+    ...readReview(raw),
   };
 }
 
@@ -172,6 +237,29 @@ export const getEntity = async (key: string) => {
   const synonyms = await activeSynonyms({ target_kind: 'entity', target_id: raw.id });
   return { ...entity, synonyms: synonyms.map((s) => s.phrase) };
 };
+
+/** POST /v1/entities (steward): a draft whose key the worker checks before it is proposed. */
+export const createEntity = async (body: components['schemas']['EntityCreate']) =>
+  ok<components['schemas']['EntityView']>(api.POST('/v1/entities', { body }));
+
+/** PATCH /v1/entities/{key} with only the changed fields. A draft is edited and checked again; an
+ * active entity is left as it is until the proposal is accepted. If-Match comes from client.ts. */
+export const updateEntity = async (key: string, patch: components['schemas']['EntityPatch']) =>
+  ok<components['schemas']['EntityView']>(
+    api.PATCH('/v1/entities/{key}', { params: { path: { key } }, body: patch }),
+  );
+
+/** A draft whose key check failed, sent again once its data is fixed. */
+export const submitEntity = async (key: string) =>
+  ok<components['schemas']['EntityView']>(
+    api.POST('/v1/entities/{key}:submit', { params: { path: { key } } }),
+  );
+
+/** Asks for the entity to go: it stays active until someone else accepts the proposal. */
+export const retireEntity = async (key: string, reason: string) =>
+  ok<components['schemas']['EntityView']>(
+    api.POST('/v1/entities/{key}:retire', { params: { path: { key } }, body: { reason } }),
+  );
 
 /** POST /v1/relationships (steward): the join is declared and waits for review (BR-100). */
 export const createRelationship = async (body: components['schemas']['RelationshipCreate']) =>

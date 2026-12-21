@@ -11,6 +11,9 @@ the standard set run with it in place through evaluate_overlay here); the rest a
 - example_query.created / updated (back to draft): its SQL is run read-only on the Data Space
   workspace; one that fails stays a draft, one that runs becomes pending_review with a proposal.
 - glossary_term.created: a glossary proposal.
+- entity.created / change_requested / retire_requested: an entity proposal once its table and key
+  pass their check (one live entity per table, the key repeats no value); the change waiting is on
+  the row (pending_change), cleared when the check fails or the proposal is decided.
 
 proposal.decided (proposals.decided routes these kinds here): accepted, the item becomes active;
 rejected, it goes back to draft or rejected.
@@ -24,7 +27,7 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 
 from libs import clock
 from libs.dataagent_db import scoped_session
@@ -48,7 +51,10 @@ RELATIONSHIP_RETIRE = "relationship.retire_requested"
 EXAMPLE_CREATED = "example_query.created"
 EXAMPLE_UPDATED = "example_query.updated"
 TERM = "glossary_term.created"
-KINDS = ("synonym", "relationship", "example", "glossary")
+ENTITY_CREATED = "entity.created"
+ENTITY_CHANGE = "entity.change_requested"
+ENTITY_RETIRE = "entity.retire_requested"
+KINDS = ("synonym", "relationship", "example", "glossary", "entity")
 THEN = "semantic_proposal"
 
 
@@ -449,7 +455,7 @@ async def _unique_keys(
             if source is not None:
                 session.expunge(source)
         if dataset is None or source is None or not columns:
-            return _failed("Không đọc được bảng của quan hệ để kiểm khoá.")
+            return _failed("Không đọc được bảng để kiểm khoá.")
         keys = [exp.column(c, quoted=True) for c in columns]
         grouped = (
             exp.select(*keys)
@@ -479,7 +485,7 @@ async def _unique_keys(
         if duplicated:
             return _failed(
                 f"Khoá {dataset.display_name or dataset.table_name}({', '.join(columns)}) có"
-                f" {duplicated} giá trị lặp: nối theo quan hệ này sẽ nhân dòng."
+                f" {duplicated} giá trị lặp: nối theo khoá này sẽ nhân dòng."
             )
     return _passed()
 
@@ -594,6 +600,192 @@ async def term_created(event: Event) -> None:
     )
 
 
+def _table_holder(row: context.SemanticEntity, dataset_id: uuid.UUID) -> Any:
+    """The code of another live entity on the table: one entity per table."""
+    e = context.SemanticEntity
+    return (
+        select(e.code)
+        .where(
+            e.data_space_id == row.data_space_id,
+            e.primary_dataset_id == dataset_id,
+            e.status != "retired",
+            e.id != row.id,
+        )
+        .limit(1)
+    )
+
+
+async def _in_use(session: Any, row: context.SemanticEntity) -> bool:
+    """A dimension, a measure or a non-retired metric on its table uses the entity (the api's
+    `in_use`: a metric broken down by one of its dimensions implies a dimension)."""
+    metric = context.Metric
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(context.SemanticDimension.entity_id == row.id)
+                | exists().where(context.SemanticMeasure.entity_id == row.id)
+                | exists().where(
+                    metric.data_space_id == row.data_space_id,
+                    metric.canonical_dataset_id == row.primary_dataset_id,
+                    metric.status != "retired",
+                )
+            )
+        )
+    )
+
+
+async def _entity_checked(
+    event: Event,
+    row: context.SemanticEntity,
+    actor: uuid.UUID,
+    dataset_id: uuid.UUID,
+    keys: list[str],
+) -> bool:
+    """The table is of the Data Space and no other live entity's, and the key repeats no value.
+    The result is kept on the row; a failed one ends the change waiting, with no proposal."""
+    async with scoped_session(ROLE, event.org_id) as session:
+        in_space = await session.scalar(
+            select(catalog.Dataset.id).where(
+                catalog.Dataset.id == dataset_id,
+                catalog.Dataset.data_space_id == row.data_space_id,
+            )
+        )
+        holder = await session.scalar(_table_holder(row, dataset_id))
+    if in_space is None:
+        check = _failed("Bảng không thuộc Data Space này.")
+    elif holder is not None:
+        check = _failed(f"Bảng đã là của thực thể {holder}.")
+    else:
+        check = await _unique_keys(event, row.data_space_id, actor, [(dataset_id, keys)])
+    passed = bool(check["passed"])
+    async with scoped_session(ROLE, event.org_id) as session:
+        await session.execute(
+            update(context.SemanticEntity)
+            .where(context.SemanticEntity.id == row.id)
+            .values(check_result=check, **({} if passed else {"pending_change": None}))
+        )
+    if not passed:
+        logger.info("worker-agent | entity %s fails its check: %s", row.id, check["reason"])
+    return passed
+
+
+async def _pending_entity(
+    event: Event, status: str, action: str
+) -> tuple[context.SemanticEntity, uuid.UUID] | None:
+    """The entity of the event and who asked, if it still waits for this change."""
+    async with scoped_session(ROLE, event.org_id) as session:
+        row = await session.get(context.SemanticEntity, uuid.UUID(str(event.payload["entity_id"])))
+        pending = (row.pending_change if row is not None else None) or {}
+        if row is None or row.status != status or pending.get("action") != action:
+            return None
+        session.expunge(row)
+    return row, uuid.UUID(str(pending["requested_by"]))
+
+
+async def _open_entity(
+    event: Event, row: context.SemanticEntity, actor: uuid.UUID, title: str, diff: dict[str, Any]
+) -> None:
+    await _open(
+        event,
+        space_id=row.data_space_id,
+        kind="entity",
+        target_ref=row.id,
+        title=f"{title} {row.name}",
+        diff={**diff, "code": row.code},
+        proposed_by=actor,
+        eval_run_id=None,
+    )
+
+
+async def entity_created(event: Event) -> None:
+    """A draft sent to review. No standard set is run: an entity with no dimension or measure yet
+    changes no answer."""
+    pending = await _pending_entity(event, "draft", "create")
+    if pending is None:
+        return
+    row, actor = pending
+    if await _entity_checked(event, row, actor, row.primary_dataset_id, list(row.key_columns)):
+        await _open_entity(
+            event,
+            row,
+            actor,
+            "Thực thể mới",
+            {
+                "action": "create",
+                "name": row.name,
+                "description": row.description,
+                "primary_dataset_id": str(row.primary_dataset_id),
+                "key_columns": list(row.key_columns),
+            },
+        )
+
+
+async def entity_change_requested(event: Event) -> None:
+    """An edit of an active entity; its table and key are checked again when it changes them (the
+    api checks neither on an edit)."""
+    p = event.payload
+    pending = await _pending_entity(event, "active", "update")
+    if pending is None:
+        return
+    (row, actor), after = pending, p["after"]
+    if {"primary_dataset_id", "key_columns"} & after.keys() and not await _entity_checked(
+        event,
+        row,
+        actor,
+        uuid.UUID(str(after.get("primary_dataset_id", row.primary_dataset_id))),
+        list(after.get("key_columns", row.key_columns)),
+    ):
+        return
+    diff = {
+        "action": "update",
+        "before": p["before"],
+        "after": after,
+        "base_updated_at": p["base_updated_at"],
+    }
+    await _open_entity(event, row, actor, "Sửa thực thể", diff)
+
+
+async def entity_retire_requested(event: Event) -> None:
+    pending = await _pending_entity(event, "active", "retire")
+    if pending is not None:
+        diff = {"action": "retire", "reason": event.payload.get("reason")}
+        await _open_entity(event, *pending, "Ngừng dùng thực thể", diff)
+
+
+async def _apply_entity(
+    session: Any, row: context.SemanticEntity, requested: dict[str, Any], accepted: bool
+) -> bool:
+    """The decided change of a locked entity; False when the row moved on or the change no longer
+    holds. Whatever the outcome, nothing waits any more."""
+    row.pending_change = None
+    action = requested.get("action")
+    if row.status != ("draft" if action == "create" else "active"):
+        return False
+    if not accepted:
+        return True
+    if action == "create":
+        if await session.scalar(_table_holder(row, row.primary_dataset_id)) is not None:
+            return False
+        row.status = "active"
+    elif action == "retire":
+        if await _in_use(session, row):
+            return False
+        row.status = "retired"
+    else:
+        after = requested["after"]
+        if row.updated_at != datetime.datetime.fromisoformat(requested["base_updated_at"]):
+            return False
+        if {"primary_dataset_id", "key_columns"} & after.keys() and await _in_use(session, row):
+            return False
+        if "primary_dataset_id" in after:
+            after = {**after, "primary_dataset_id": uuid.UUID(str(after["primary_dataset_id"]))}
+            if await session.scalar(_table_holder(row, after["primary_dataset_id"])) is not None:
+                return False
+        for field, value in after.items():
+            setattr(row, field, value)
+    return True
+
+
 def _requested(proposal: dict[str, Any]) -> dict[str, Any]:
     """The diff the module asked for (proposals keep it as evidence[0].requested)."""
     evidence = proposal.get("evidence")
@@ -612,6 +804,15 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     kind = proposal["kind"]
     now = _now()
     async with scoped_session(ROLE, event.org_id, reviewer) as session:
+        if kind == "entity":
+            entity = await session.get(context.SemanticEntity, ref, with_for_update=True)
+            if entity is None:
+                return False
+            if not await _apply_entity(session, entity, _requested(proposal), accepted):
+                return False
+            if accepted:
+                entity.updated_by, entity.updated_at = reviewer, now
+            return True
         model: Any
         model, waiting, yes, no = {
             "synonym": (context.Synonym, "pending_review", "active", "rejected"),
@@ -641,4 +842,7 @@ HANDLERS: dict[str, Handler] = {
     EXAMPLE_CREATED: example_changed,
     EXAMPLE_UPDATED: example_changed,
     TERM: term_created,
+    ENTITY_CREATED: entity_created,
+    ENTITY_CHANGE: entity_change_requested,
+    ENTITY_RETIRE: entity_retire_requested,
 }

@@ -515,6 +515,58 @@ async def _relationship(d: dict[str, Any], ask: _Ask) -> Described:
     return f"Nối bảng {joined}.", fields
 
 
+# semantic_entity's fields a change may carry (api context EntityPatch), in the form's order.
+ENTITY_FIELDS = {
+    "name": "Tên",
+    "description": "Mô tả",
+    "primary_dataset_id": "Bảng",
+    "key_columns": "Cột khoá",
+}
+
+
+async def _entity(d: dict[str, Any], ask: _Ask) -> Described:
+    """worker_agent semantic_review._open_entity: create, update (before/after) or retire."""
+    code, action = _str(d.get("code")), d.get("action")
+    sides = [_record(d.get(side)) for side in ("before", "after")] if action == "update" else [d]
+    names = await ask.names(
+        {
+            "entity": [ask.target_ref],
+            "dataset": [side.get("primary_dataset_id") for side in sides],
+        }
+    )
+
+    def shown(field: str, value: Any) -> str | None:
+        if field == "primary_dataset_id":
+            return _label(_named(names, "dataset", value), with_code=True) if value else None
+        if field == "key_columns" and isinstance(value, list):
+            return ", ".join(str(c) for c in value)
+        return _text(value)
+
+    if action == "create":
+        name = _str(d.get("name"))
+        fields = [_field("Mã", code)] + [
+            _field(label, shown(key, d.get(key))) for key, label in ENTITY_FIELDS.items()
+        ]
+        table, keys = shown("primary_dataset_id", d.get("primary_dataset_id")), fields[-1].after
+        return f"Thêm thực thể {name} ({code}) trên bảng {table}, khoá {keys}.", fields
+    entity = _named(names, "entity", ask.target_ref)
+    called = f"{entity.name} ({code})" if entity is not None and entity.name != code else code
+    if action == "retire":
+        return f"Ngừng dùng thực thể {called}.", [_field("Lý do", d.get("reason"))]
+    if action != "update":
+        raise _Shape
+    before, after = sides
+    changed = [key for key in ENTITY_FIELDS if key in after]
+    if not changed:
+        raise _Shape
+    fields = [
+        _field(ENTITY_FIELDS[key], shown(key, after[key]), shown(key, before.get(key)))
+        for key in changed
+    ]
+    said = ", ".join(ENTITY_FIELDS[key].lower() for key in changed)
+    return f"Sửa thực thể {called}: {said}.", fields
+
+
 async def _example(d: dict[str, Any], ask: _Ask) -> Described:
     question = _str(d.get("question"))
     fields = [_field("Câu hỏi", question), _field("SQL", d.get("sql"))]
@@ -756,6 +808,7 @@ DESCRIBERS: dict[str, Callable[[dict[str, Any], _Ask], Awaitable[Described]]] = 
     "synonym": _synonym,
     "metric_change": _metric_change,
     "relationship": _relationship,
+    "entity": _entity,
     "example": _example,
     "glossary": _glossary,
     "data_product": _data_product,

@@ -343,9 +343,15 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   với onboarding), gửi `template_ref` là id mẫu.
 - **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
   /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
-- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ, tạo quan hệ cho `steward`
-  (cột chọn từ `GET /v1/datasets/{id}`, quan hệ vào `pending_review`) và quyết định entity link cho `admin_data`
-  hoặc `steward` (xác nhận cần `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
+- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ. `steward` tạo thực thể
+  ("Tạo thực thể": mã, tên, mô tả, bảng từ `GET /v1/datasets`, cột khoá chọn từ `GET /v1/datasets/{id}`), sửa
+  ("Sửa", chỉ gửi trường đổi; bảng và khoá tắt kèm lý do khi đã có chiều, measure hay chỉ số dùng) và ngừng dùng
+  (bắt buộc lý do), mọi thay đổi chờ duyệt ([api](api.md) §8.1). Thực thể `draft` vẽ viền đứt, nhãn "nháp · chờ
+  duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi duyệt lại"; `retired` không vẽ. Khi
+  có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể (`SubjectRequests`), hai nút tắt;
+  `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
+  quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
+  `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
   không có bộ lọc domain; chỉ số đã lưu trữ vẫn liệt kê.
 - **Phản hồi câu trả lời** (`data/FEEDBACK`, `features/feedback/FeedbackPage`, mẫu A; cửa vào dưới Chỉ số, cạnh Error Book,
   chỉ cho người giữ `approve`, người khác nhận `AccessDenied`): `GET /v1/feedback` ([api](api.md) §7.9). Thanh số đếm

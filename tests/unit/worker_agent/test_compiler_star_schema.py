@@ -3,6 +3,7 @@ and a fact read along a date table, run on SQLite with rows whose answers are kn
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import sqlite3
 import uuid
@@ -22,6 +23,7 @@ from services.worker_agent.semantic.compiler import (
     Request,
     Table,
     compile_metric,
+    condition_of,
     filter_of,
     time_dimension_of,
 )
@@ -177,3 +179,28 @@ def test_a_balance_read_along_a_date_table_takes_its_last_day(db: sqlite3.Connec
     # The fact's last day with data, through the date table: the 20th (one order of 1 billion).
     closing = metric("doanh_thu", period_semantics="end_of_period")
     assert run(db, Request(closing, period=JAN)) == [(1_000_000_000,)]
+
+
+def test_a_shared_metric_fails_closed_on_an_unreachable_business_condition() -> None:
+    # DF-28 Finding A: a ratio over two tables must not silently drop a named condition whose
+    # dimension no side reaches — it fails closed, like the inline-filter guard.
+    orphan = Dimension(uuid.uuid4(), "orphan", "Orphan", "x", uuid.uuid4())
+    layer = dataclasses.replace(
+        STAR,
+        dimensions={**STAR.dimensions, "orphan": orphan},
+        business_conditions={
+            "c": condition_of(
+                {"op": "leaf", "leaf": {"dimension": "orphan", "op": "=", "values": ["z"]}}
+            )
+        },
+    )
+    with pytest.raises(CompileError) as e:
+        compile_metric(
+            Request(
+                metric("doanh_thu / ton_kho", business_condition_codes=("c",)),
+                period=JAN,
+            ),
+            layer,
+            dialect="postgres",
+        )
+    assert e.value.code == "CONTRACT_MISMATCH"

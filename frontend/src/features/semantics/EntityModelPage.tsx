@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { useCapabilities } from '../../components/shell/useCapabilities';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -13,6 +14,8 @@ import { getEntity, getEntityModel, type EntityModel } from '../../lib/v1/semant
 import { useV1 } from '../../lib/v1/useV1';
 import { NODE_W, layoutEntities } from './entityLayout';
 import { CreateRelationshipDialog } from './CreateRelationshipDialog';
+import { EntityChanges } from './EntityChanges';
+import { EntityDialog } from './EntityDialog';
 import { EntityLinks } from './EntityLinks';
 import { RelationshipList } from './RelationshipList';
 
@@ -22,29 +25,34 @@ import { RelationshipList } from './RelationshipList';
  * relationship cardinalities, and on the right the selected entity: its key and grain, the sources
  * it maps to, its synonyms and the metrics built on it. Nodes sit in columns by relationship
  * (entityLayout); a relationship the agent infers arrives pending review (BR-100) and is drawn
- * dashed, marked "chờ duyệt". The canvas zooms and finds a node by name; "Tạo quan hệ" (steward) declares
- * one that waits for review, and a steward or admin_data decides the entity links waiting on a
- * person. "Thêm thực thể" and "Nhờ agent đề xuất quan hệ" (2095:9259) have no endpoint, so neither
- * is drawn.
+ * dashed, marked "chờ duyệt"; so is an entity not yet accepted. The canvas zooms and finds a node
+ * by name. A steward creates, edits and retires entities and declares relationships, each waiting
+ * for review (EntityChanges); a steward or admin_data decides the entity links waiting on a person.
+ * /data/entities/<id> opens on that entity. "Nhờ agent đề xuất quan hệ" (2095:9259) has no
+ * endpoint, so it is not drawn.
  */
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5];
 
 export default function EntityModelPage() {
   const model = useV1(['getEntityModel'], getEntityModel);
+  const { routeId } = useAppState();
   return (
     <AsyncRegion state={model} what="mô hình thực thể">
-      {(m) => <ModelBody model={m} />}
+      {(m) => <ModelBody key={routeId} model={m} routeId={routeId} />}
     </AsyncRegion>
   );
 }
 
-function ModelBody({ model }: { model: EntityModel }) {
+function ModelBody({ model, routeId }: { model: EntityModel; routeId?: string }) {
   const caps = useCapabilities();
-  const [focus, setFocus] = useState(model.focus);
+  const [focus, setFocus] = useState(
+    model.entities.find((e) => routeId && e.id === routeId)?.key ?? model.focus,
+  );
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  const [creatingEntity, setCreatingEntity] = useState(false);
   const detail = useV1(['getEntity', focus], () => getEntity(focus));
   const layout = useMemo(
     () => layoutEntities(model.entities, model.relationships),
@@ -93,6 +101,11 @@ function ModelBody({ model }: { model: EntityModel }) {
             </span>
           )}
           <div className="ml-auto flex items-center gap-da-xs">
+            {caps.has('steward') && (
+              <Button size="sm" icon="plus" onClick={() => setCreatingEntity(true)}>
+                Tạo thực thể
+              </Button>
+            )}
             <Button
               kind="ghost"
               size="sm"
@@ -164,6 +177,7 @@ function ModelBody({ model }: { model: EntityModel }) {
                     onClick={() => setFocus(e.key)}
                     className={cn(
                       'absolute h-auto flex-col overflow-hidden rounded-md border bg-card p-0 text-left',
+                      e.draft && 'border-dashed',
                       !matches(e) && 'opacity-30',
                       e.key === focus
                         ? 'border-primary'
@@ -181,6 +195,11 @@ function ModelBody({ model }: { model: EntityModel }) {
                         {e.name}
                       </span>
                       <span className="text-muted-foreground da-caption">{e.source_text}</span>
+                      {e.draft && (
+                        <span className="text-muted-foreground da-caption">
+                          {e.pending ? 'nháp · chờ duyệt' : 'nháp'}
+                        </span>
+                      )}
                     </span>
                     {e.columns.map((c) => (
                       <span key={c} className="px-da-sm py-[3px] text-foreground da-mono">
@@ -195,6 +214,7 @@ function ModelBody({ model }: { model: EntityModel }) {
         </div>
         {(caps.has('admin_data') || caps.has('steward')) && <EntityLinks />}
       </div>
+      {creatingEntity && <EntityDialog mode="create" onClose={() => setCreatingEntity(false)} />}
       {creating && (
         <CreateRelationshipDialog
           entities={model.entities}
@@ -215,6 +235,7 @@ function ModelBody({ model }: { model: EntityModel }) {
                 )}
               </div>
               <p className="text-muted-foreground da-body-small">{d.description}</p>
+              {caps.has('steward') && <EntityChanges entity={d} />}
               <dl className="flex flex-col gap-da-sm da-body-small">
                 {d.facts.map((f) => (
                   <div key={f.label} className="flex gap-da-md">

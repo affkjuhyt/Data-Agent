@@ -452,3 +452,84 @@ async def test_a_glossary_default_outside_its_meanings_is_refused(seed: Seed) ->
             " meanings: [{label: a}], default_meaning: 1}\n"
         )
     assert "default_meaning" in str(problem.value)
+
+
+MODEL_BC = """
+version: 1
+semantic_models:
+  - name: khoan_vay
+    label: Khoản vay
+    model: silver.loan
+    primary_key: [loan_id]
+    dimensions:
+      - {name: san_pham, label: Sản phẩm, type: categorical, expr: product_code}
+    measures:
+      - {name: du_no, label: Dư nợ, agg: sum, expr: balance, additivity: semi}
+business_conditions:
+  - code: CHI_BAN_LE
+    label: Chỉ bán lẻ
+    tree: {op: leaf, leaf: {dimension: san_pham, op: "=", values: [RETAIL]}}
+metrics:
+  - name: DU_NO_BL
+    label: Dư nợ bán lẻ
+    expr: du_no
+    period_semantics: end_of_period
+    dimensions: [san_pham]
+    business_conditions: [CHI_BAN_LE]
+"""
+
+
+async def test_a_business_condition_imports_as_draft_and_a_metric_references_it(seed: Seed) -> None:
+    space = Space(seed)
+    report = await space.load(MODEL_BC)
+    assert report.created.get("business_condition") == 1
+    assert space.all(
+        "SELECT bc.code, bc.status, v.status, v.tree FROM context.business_condition bc"
+        " JOIN context.business_condition_version v ON v.business_condition_id = bc.id"
+        " WHERE bc.data_space_id = %s"
+    ) == [
+        (
+            "CHI_BAN_LE",
+            "active",
+            "draft",
+            {"op": "leaf", "leaf": {"dimension": "san_pham", "op": "=", "values": ["RETAIL"]}},
+        )
+    ]
+    # The metric's version carries the condition code; nothing is approved by the import.
+    assert space.all(
+        "SELECT v.business_condition_codes FROM context.metric_version v"
+        " JOIN context.metric m ON m.id = v.metric_id"
+        " WHERE m.data_space_id = %s AND m.code = 'DU_NO_BL'"
+    ) == [(["CHI_BAN_LE"],)]
+    events = [
+        e
+        for (e,) in space.all(
+            "SELECT event_type FROM context.outbox WHERE event_type LIKE 'business_condition%%'"
+            " AND org_id IN (SELECT org_id FROM org.data_space WHERE id = %s)"
+        )
+    ]
+    assert events == ["business_condition.created"]
+    # Importing the same file again adds no version.
+    again = await space.load(MODEL_BC)
+    assert again.unchanged.get("business_condition") == 1
+    # It exports back, condition and reference both.
+    exported = await space.export()
+    assert exported.get("business_conditions") == [
+        {
+            "code": "CHI_BAN_LE",
+            "label": "Chỉ bán lẻ",
+            "tree": {
+                "op": "leaf",
+                "leaf": {"dimension": "san_pham", "op": "=", "values": ["RETAIL"]},
+            },
+        }
+    ]
+    metric = next(m for m in exported["metrics"] if m["name"] == "DU_NO_BL")
+    assert metric["business_conditions"] == ["CHI_BAN_LE"]
+
+
+async def test_a_metric_naming_an_undefined_business_condition_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    bad = MODEL_BC.replace("business_conditions: [CHI_BAN_LE]", "business_conditions: [KHONG_CO]")
+    with pytest.raises(sy.ImportProblem):
+        await space.load(bad)

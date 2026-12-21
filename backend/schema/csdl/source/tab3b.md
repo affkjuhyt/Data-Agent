@@ -858,8 +858,43 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 | valid\_from | timestamptz |  |
 | valid\_to | timestamptz |  |
 | proposal\_id | uuid | logic → inbox.proposal |
+| business\_condition\_codes | text\[\], bắt buộc, mặc định '{}' | logic → context.business\_condition.code; hạn định nghiệp vụ nối AND khi biên dịch (DF-28) |
 
 Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (metric\_id, version); CHECK (direction IN ('higher\_better','lower\_better','neutral')); CHECK (period\_semantics IN ('end\_of\_period','sum\_over\_period','average\_over\_period')); CHECK (time\_grain IN ('day','week','month','quarter','year','fiscal\_quarter','fiscal\_year')); CHECK (additivity IN ('full','semi','none')); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (metric\_id) REFERENCES context.metric(id). Chỉ mục: duy nhất (metric\_id) WHERE status = 'certified', để mỗi chỉ số chỉ có một phiên bản đang dùng.
+
+#### context.business\_condition
+
+Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business\_condition\_version. Mã không đổi sau khi phát hành. Use case: UC-07-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| data\_space\_id | uuid, bắt buộc |  |
+| code | text, bắt buộc | Ví dụ KICH\_BAN\_THUC\_TE |
+| display\_name | text, bắt buộc | Ví dụ Kịch bản: Thực tế |
+| description | text | Định nghĩa bằng lời |
+| current\_version | integer | Phiên bản đang dùng |
+| status | text, bắt buộc, mặc định 'draft' | draft, active, retired |
+
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (status IN ('draft','active','retired')).
+
+#### context.business\_condition\_version
+
+Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận. Use case: UC-07-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| business\_condition\_id | uuid, bắt buộc | FK business\_condition |
+| version | integer, bắt buộc |  |
+| display\_name | text |  |
+| tree | jsonb, bắt buộc, mặc định '{}' | Cây điều kiện: nút {op: and\|or\|not\|leaf, leaf?: {dimension, op, values}, children?: \[\]} |
+| status | text, bắt buộc, mặc định 'draft' | draft, testing, pending\_review, certified, superseded, broken |
+| certified\_by | uuid |  |
+| certified\_at | timestamptz |  |
+| valid\_from | timestamptz |  |
+| valid\_to | timestamptz |  |
+| proposal\_id | uuid | logic → inbox.proposal |
+
+Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (business\_condition\_id, version); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (business\_condition\_id) REFERENCES context.business\_condition(id). Chỉ mục: duy nhất (business\_condition\_id) WHERE status = 'certified', để mỗi hạn định chỉ có một phiên bản đang dùng.
 
 #### context.relationship
 

@@ -1726,6 +1726,7 @@ CREATE TABLE context.metric_version (
   valid_from timestamptz,
   valid_to timestamptz,
   proposal_id uuid,
+  business_condition_codes text[] NOT NULL DEFAULT '{}',
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT metric_version_pkey PRIMARY KEY (id),
   UNIQUE (metric_id, version),
@@ -1753,6 +1754,57 @@ COMMENT ON COLUMN context.metric_version.change_note IS 'Ví dụ Loại vay n�
 COMMENT ON COLUMN context.metric_version.status IS 'draft, testing, pending_review, certified, superseded, broken';
 COMMENT ON COLUMN context.metric_version.broken_reason IS 'Vì sao phiên bản không chạy được khi status broken (cột bị xoá chưa có cột thay); câu trả lời nêu lại (UC-04-03, thêm 12/12/2026)';
 COMMENT ON COLUMN context.metric_version.proposal_id IS 'logic → inbox.proposal';
+COMMENT ON COLUMN context.metric_version.business_condition_codes IS 'logic → context.business_condition.code; hạn định nghiệp vụ nối AND khi biên dịch (DF-28)';
+
+CREATE TABLE context.business_condition (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  data_space_id uuid NOT NULL,
+  code text NOT NULL,
+  display_name text NOT NULL,
+  description text,
+  current_version integer,
+  status text NOT NULL DEFAULT 'draft',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT business_condition_pkey PRIMARY KEY (id),
+  UNIQUE (data_space_id, code),
+  CHECK (status IN ('draft','active','retired'))
+);
+COMMENT ON TABLE context.business_condition IS 'Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business_condition_version. Mã không đổi sau khi phát hành (DF-28). Use case: UC-07-01.';
+COMMENT ON COLUMN context.business_condition.code IS 'Ví dụ KICH_BAN_THUC_TE';
+COMMENT ON COLUMN context.business_condition.display_name IS 'Ví dụ Kịch bản: Thực tế';
+COMMENT ON COLUMN context.business_condition.description IS 'Định nghĩa bằng lời';
+COMMENT ON COLUMN context.business_condition.current_version IS 'Phiên bản đang dùng';
+COMMENT ON COLUMN context.business_condition.status IS 'draft, active, retired';
+
+CREATE TABLE context.business_condition_version (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  business_condition_id uuid NOT NULL,
+  version integer NOT NULL,
+  display_name text,
+  tree jsonb NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'draft',
+  certified_by uuid,
+  certified_at timestamptz,
+  valid_from timestamptz,
+  valid_to timestamptz,
+  proposal_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT business_condition_version_pkey PRIMARY KEY (id),
+  UNIQUE (business_condition_id, version),
+  CHECK (status IN ('draft','testing','pending_review','certified','superseded','broken')),
+  CHECK (status NOT IN ('certified','superseded') OR (certified_by IS NOT NULL AND certified_at IS NOT NULL AND valid_from IS NOT NULL)),
+  FOREIGN KEY (business_condition_id) REFERENCES context.business_condition(id)
+);
+COMMENT ON TABLE context.business_condition_version IS 'Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận (DF-28). Use case: UC-07-01.';
+COMMENT ON COLUMN context.business_condition_version.business_condition_id IS 'FK business_condition';
+COMMENT ON COLUMN context.business_condition_version.tree IS 'Cây điều kiện: nút {op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: []}';
+COMMENT ON COLUMN context.business_condition_version.status IS 'draft, testing, pending_review, certified, superseded, broken';
+COMMENT ON COLUMN context.business_condition_version.proposal_id IS 'logic → inbox.proposal';
 
 CREATE TABLE context.relationship (
   id uuid NOT NULL,
@@ -2387,6 +2439,7 @@ CREATE POLICY outbox_relay_read ON context.outbox FOR SELECT TO svc_outbox_relay
 CREATE POLICY outbox_relay_publish ON context.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON context.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
 CREATE UNIQUE INDEX metric_version_metric_id_key ON context.metric_version (metric_id) WHERE status = 'certified';
+CREATE UNIQUE INDEX business_condition_version_business_condition_id_key ON context.business_condition_version (business_condition_id) WHERE status = 'certified';
 CREATE UNIQUE INDEX synonym_data_space_id_phrase_norm_target_kind_ta_key ON context.synonym (data_space_id, phrase_norm, target_kind, target_id) WHERE status = 'active';
 CREATE INDEX value_index_data_space_id_label_norm_idx ON context.value_index (data_space_id, label_norm);
 CREATE UNIQUE INDEX knowledge_page_data_space_id_kind_subject_ref_key ON context.knowledge_page (data_space_id, kind, subject_ref) WHERE subject_ref IS NOT NULL AND status <> 'retired';
@@ -7269,6 +7322,10 @@ ALTER TABLE context.metric ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.metric USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.metric_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.metric_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE context.business_condition ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON context.business_condition USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE context.business_condition_version ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON context.business_condition_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.relationship ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.relationship USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.synonym ENABLE ROW LEVEL SECURITY;
@@ -7638,6 +7695,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON context.metric TO svc_context;
 GRANT SELECT ON context.metric TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.metric_version TO svc_context;
 GRANT SELECT ON context.metric_version TO context_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition TO svc_context;
+GRANT SELECT ON context.business_condition TO context_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition_version TO svc_context;
+GRANT SELECT ON context.business_condition_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.relationship TO svc_context;
 GRANT SELECT ON context.relationship TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.synonym TO svc_context;

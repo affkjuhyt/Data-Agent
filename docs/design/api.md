@@ -182,7 +182,7 @@ không có Redis; manifest đặt `false`) bỏ qua header và nhả khoá.
 trình, cùng `Authorization`, `X-Data-Space`, `Accept-Language`); lệch: 412 `precondition_failed` trước khi handler
 chạy. Ghi không có GET tương ứng hoặc không gửi `If-Match` thì không kiểm ở đây.
 
-PATCH của `pipelines`, `data-products`, `datasets`, `metrics`, `workspaces`, `sources`, `collections` (`REQUIRED`)
+PATCH của `pipelines`, `data-products`, `datasets`, `metrics`, `entities`, `workspaces`, `sources`, `collections` (`REQUIRED`)
 bắt buộc `If-Match`: thiếu thì 428 `precondition_required`, chỉ khi người gọi đọc được tài nguyên đó (người không
 đọc được nhận 404/403 của route). Phép so không phải khoá: route của các tài nguyên này khoá hàng `FOR UPDATE` rồi
 gọi `still_current(request, row.updated_at)`, nên hai người sửa cùng một bản đọc thì người sau nhận 412. Route tự
@@ -399,6 +399,7 @@ qua ranh giới khối:
 | `dataset.version_created` | `libs/dataagent_db/versioning.announce` (`catalog.outbox`) | `worker_agent/snapshots.py` |
 | `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`): `dataset_id`, `version`, `snapshot_id`, `sha256` | chưa có handler (PL-28) |
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
+| `entity.created`, `entity.change_requested`, `entity.retire_requested` | api `context/routes_semantic.py` (`context.outbox`) | `worker_agent/semantic_review.py`: kiểm khoá, mở đề xuất `entity` (§8.1) |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
 | `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler (PL-28) |
 | `feedback.sent_to_eval` | api `qa/routes.py` (`qa.outbox`): `feedback_id`, `eval_item_id`, `eval_set_id`, `question_id`, `conversation_id`, `expected`, `expected_action` | `worker_agent/feedback_to_eval.py`: tạo mục eval ([evaluation](evaluation.md) §10) |
@@ -415,6 +416,37 @@ Payload `hitl.requested` mang `subject {kind, id}`, đối tượng mà yêu c�
 khi có thì trả yêu cầu của mọi người được giao, trừ yêu cầu toàn tổ chức), `source_ref` (cho link cũ, cùng kiểm
 quyền) và `status` (mặc định các trạng thái còn chờ, một trạng thái, hoặc `any`). Mỗi `HitlView` mang
 `can_decide`: người xem qua được cổng `_hitl_gate` mà các route quyết định dùng (`inbox/routes.py`).
+
+### 8.1 Thay đổi thực thể
+
+Thực thể (`context.semantic_entity`) chỉ đổi qua duyệt; agent và trình biên dịch chỉ đọc thực thể `active`. Bốn
+route của module `context`, năng lực `steward`:
+
+- `POST /v1/entities` (201): `{code, name, description?, primary_dataset_id, key_columns}`; dòng mới ở `draft`.
+  Mã khớp `^[A-Za-z][A-Za-z0-9_]{1,63}$` và không bao giờ dùng lại (cả mã đã ngừng dùng); 1–8 cột khoá khác nhau
+  của bảng; mỗi bảng một thực thể chưa `retired`.
+- `PATCH /v1/entities/{key}` (`If-Match` bắt buộc): chỉ các trường gửi lên; `description: null` là xoá mô tả.
+  Bản nháp được sửa ngay (200) và gửi kiểm lại; thực thể `active` giữ nguyên dòng, cả `updated_at` (202), thay
+  đổi chờ trong đề xuất.
+- `POST /v1/entities/{key}:submit` (202): gửi lại bản nháp có lần kiểm khoá trượt, khi dữ liệu đã sửa.
+- `POST /v1/entities/{key}:retire` (202): `{reason}` 1–500 ký tự; thực thể vẫn `active` tới khi đề xuất được nhận.
+
+Thay đổi đang chờ nằm trên dòng, `pending_change {action, fields, requested_by, requested_at}`, đặt trong giao
+dịch phát sự kiện; mỗi thực thể một thay đổi một lúc (thêm nữa: 409 `pending_change`). Hàng bị khoá `FOR UPDATE`
+trước khi đọc nó, nên hai người sửa cùng lúc thì người sau nhận 409 hoặc 412. Bảng và cột khoá của thực thể
+`active` có chiều, measure hay chỉ số chưa `retired` dùng thì không đổi được, và thực thể đó không ngừng dùng
+được: 409 `in_use`, kèm số mỗi loại.
+
+Worker (`semantic_review.py`) kiểm bảng thuộc Data Space, không thực thể nào khác giữ bảng và khoá không lặp giá
+trị, ghi kết quả vào `check_result {passed, reason, checked_at}`; trượt thì xoá `pending_change` và không mở đề
+xuất. Qua thì mở đề xuất `entity` (`target_ref` là id thực thể, yêu cầu HITL `subject_kind='entity'`), diff
+`{action: "create" | "update" | "retire", code, …}`; bản `update` mang `before`, `after`, `base_updated_at`. Khi
+quyết định, `apply` luôn xoá `pending_change`; bản `update` không áp nếu `updated_at` đã khác `base_updated_at`.
+Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng và cột khoá, sửa nêu từng trường trước và
+sau, ngừng dùng nêu lý do.
+
+Nạp YAML (`semantic_yaml.import_model`, `make semantic-import`) vẫn ghi thẳng, trừ thực thể có `pending_change`:
+nó bị bỏ qua cùng chiều và measure của nó, báo cáo đếm `semantic_model: skipped_pending` và nêu mã.
 
 ## 9. Mã lỗi nghiệp vụ
 

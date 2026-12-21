@@ -51,7 +51,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sqlglot import exp, parse_one
@@ -130,6 +130,8 @@ class MetricVersion:
     time_grain: str = "day"
     # The time it is read along (metric_version.time_dimension_id); None: its table's own.
     time_dimension_id: uuid.UUID | None = None
+    # Named business conditions this metric applies (DF-28); each is ANDed in at compile time.
+    business_condition_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,8 @@ class Layer:
     calendar: clock.Calendar = clock.DEFAULT
     # The earlier versions of a dataset kept in a table of their own, by dataset (AC-04-03-06).
     history: Mapping[uuid.UUID, tuple[TableVersion, ...]] = field(default_factory=dict)
+    # Named business conditions in force for the Data Space, by code (DF-28, loaded in loader.py).
+    business_conditions: Mapping[str, ConditionNode] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -238,6 +242,68 @@ def _condition(expr: exp.Expr, f: Filter) -> exp.Expr:
         null = exp.Is(this=expr, expression=exp.Null())
         return exp.not_(null) if f.op == "is_not_null" else null
     return _COMPARISONS[f.op](this=expr, expression=_literal(f.values[0]))
+
+
+MAX_CONDITION_DEPTH = 6
+
+
+@dataclass(frozen=True)
+class ConditionNode:
+    """A business condition as a tree (DF-28): a typed-filter leaf, or AND/OR/NOT of children."""
+
+    op: str  # "and" | "or" | "not" | "leaf"
+    leaf: Filter | None = None
+    children: tuple[ConditionNode, ...] = ()
+
+
+def condition_of(raw: Mapping[str, object], _depth: int = 0) -> ConditionNode:
+    """A stored condition tree as a ConditionNode. Leaves go through filter_of/check_filter; a
+    malformed tree (unknown op, a `not` without one child, an empty branch, too deep) is refused
+    rather than ignored — dropping a condition changes the figure without saying so."""
+    if _depth > MAX_CONDITION_DEPTH:
+        raise CompileError("CONTRACT_MISMATCH", "business condition nested too deep")
+    op = str(raw.get("op") or "").lower()
+    if op == "leaf":
+        leaf = raw.get("leaf")
+        if not isinstance(leaf, Mapping):
+            raise CompileError("CONTRACT_MISMATCH", "a condition leaf has no filter")
+        return ConditionNode("leaf", leaf=filter_of(leaf))
+    if op in ("and", "or", "not"):
+        raw_children = raw.get("children")
+        if not isinstance(raw_children, list | tuple) or not raw_children:
+            raise CompileError("CONTRACT_MISMATCH", f"condition {op} needs children")
+        if op == "not" and len(raw_children) != 1:
+            raise CompileError("CONTRACT_MISMATCH", "condition not takes exactly one child")
+        children = []
+        for c in raw_children:
+            if not isinstance(c, Mapping):
+                raise CompileError("CONTRACT_MISMATCH", "a condition child is not an object")
+            children.append(condition_of(c, _depth + 1))
+        return ConditionNode(op, children=tuple(children))
+    raise CompileError("CONTRACT_MISMATCH", f"unknown condition op {op!r}")
+
+
+def compile_condition(node: ConditionNode, leaf_to_expr: Callable[[Filter], exp.Expr]) -> exp.Expr:
+    """The tree as one boolean expression; `leaf_to_expr` turns a leaf Filter into its WHERE term
+    (the caller qualifies the dimension and reuses `_condition`)."""
+    if node.op == "leaf":
+        assert node.leaf is not None  # condition_of guarantees it
+        return leaf_to_expr(node.leaf)
+    parts = [compile_condition(c, leaf_to_expr) for c in node.children]
+    if node.op == "not":
+        return exp.not_(parts[0])
+    return exp.and_(*parts) if node.op == "and" else exp.or_(*parts)
+
+
+def condition_dimensions(node: ConditionNode) -> set[str]:
+    """Every dimension code the tree's leaves name."""
+    if node.op == "leaf":
+        assert node.leaf is not None
+        return {node.leaf.dimension}
+    out: set[str] = set()
+    for child in node.children:
+        out |= condition_dimensions(child)
+    return out
 
 
 @dataclass(frozen=True)
@@ -767,6 +833,27 @@ def _side(
             raise CompileError("CONTRACT_MISMATCH", f"filter on an unknown dimension {f.dimension}")
         conditions.append(_condition(_qualify(filter_dim.expression, alias_for(filter_dim)), f))
 
+    # The metric's named business conditions (DF-28): each a typed-filter tree, ANDed in. A leaf on
+    # a dimension missing from the layer (unknown, or withheld from this asker) breaks the compile
+    # rather than silently narrowing differently. On a shared side, a condition this side's table
+    # cannot reach is skipped, so its scope holds on the side that owns those dimensions.
+    def _condition_leaf(leaf: Filter) -> exp.Expr:
+        leaf_dim = layer.dimensions.get(leaf.dimension)
+        if leaf_dim is None:
+            raise CompileError(
+                "CONTRACT_MISMATCH",
+                f"business condition uses an unknown dimension {leaf.dimension}",
+            )
+        return _condition(_qualify(leaf_dim.expression, alias_for(leaf_dim)), leaf)
+
+    for code in metric.business_condition_codes:
+        node = layer.business_conditions.get(code)
+        if node is None:
+            raise CompileError("CONTRACT_MISMATCH", f"unknown business condition {code}")
+        if shared and not all(_reaches(layer, entity, d) for d in condition_dimensions(node)):
+            continue
+        conditions.append(compile_condition(node, _condition_leaf))
+
     cut_by_day = time_cut is not None and grain == "day"
     # The last-day subquery reads the base table again ("l"), joined to the time's table the way
     # the main query is when the time is on a date table.
@@ -966,6 +1053,18 @@ def compile_metric(request: Request, layer: Layer, *, dialect: str) -> Compiled:
             code = filter_of(raw).dimension
             if not any(_reaches(layer, entity, code) for entity in by_entity):
                 raise CompileError("CONTRACT_MISMATCH", f"filter on an unknown dimension {code}")
+        # A named business condition (DF-28) must be applicable whole on at least one side; else the
+        # per-side skip in _side would drop it from every side silently (fail open). Fail closed.
+        for bc_code in metric.business_condition_codes:
+            node = layer.business_conditions.get(bc_code)
+            if node is None:
+                raise CompileError("CONTRACT_MISMATCH", f"unknown business condition {bc_code}")
+            node_dims = condition_dimensions(node)
+            if not any(all(_reaches(layer, entity, d) for d in node_dims) for entity in by_entity):
+                raise CompileError(
+                    "CONTRACT_MISMATCH",
+                    f"business condition {bc_code} filters on a dimension no side reaches",
+                )
         parts: list[exp.Select] = []
         for entity, balance, entity_codes in groups:
             side = _side(
