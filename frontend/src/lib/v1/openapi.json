@@ -16135,6 +16135,122 @@
     "title": "DigestPut",
     "type": "object"
    },
+   "DimensionOp": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DimensionValues"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "expression": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expression"
+     },
+     "is_time": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is Time"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "op": {
+      "enum": [
+       "add",
+       "update",
+       "remove"
+      ],
+      "title": "Op",
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "code"
+    ],
+    "title": "DimensionOp",
+    "type": "object"
+   },
+   "DimensionValues": {
+    "additionalProperties": false,
+    "properties": {
+     "expression": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expression"
+     },
+     "is_time": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is Time"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "DimensionValues",
+    "type": "object"
+   },
    "DirectorySyncAccepted": {
     "properties": {
      "status": {
@@ -18780,6 +18896,11 @@
       "title": "Id",
       "type": "string"
      },
+     "in_use": {
+      "default": false,
+      "title": "In Use",
+      "type": "boolean"
+     },
      "is_time": {
       "title": "Is Time",
       "type": "boolean"
@@ -18799,6 +18920,18 @@
        }
       ],
       "title": "Parent Dimension Id"
+     },
+     "removable": {
+      "default": true,
+      "title": "Removable",
+      "type": "boolean"
+     },
+     "used_by": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Used By",
+      "type": "array"
      }
     },
     "required": [
@@ -18961,14 +19094,28 @@
       "title": "Code",
       "type": "string"
      },
+     "expression": {
+      "title": "Expression",
+      "type": "string"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
      },
+     "in_use": {
+      "default": false,
+      "title": "In Use",
+      "type": "boolean"
+     },
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "removable": {
+      "default": true,
+      "title": "Removable",
+      "type": "boolean"
      },
      "unit": {
       "anyOf": [
@@ -18980,12 +19127,20 @@
        }
       ],
       "title": "Unit"
+     },
+     "used_by": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Used By",
+      "type": "array"
      }
     },
     "required": [
      "id",
      "code",
      "name",
+     "expression",
      "aggregation",
      "unit",
      "additivity"
@@ -19027,6 +19182,29 @@
      "status"
     ],
     "title": "EntityMetric",
+    "type": "object"
+   },
+   "EntityParts": {
+    "description": "One change of the entity: at most one op per code across both lists, so their order does\nnot matter.",
+    "properties": {
+     "dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/DimensionOp"
+      },
+      "maxItems": 100,
+      "title": "Dimensions",
+      "type": "array"
+     },
+     "measures": {
+      "items": {
+       "$ref": "#/components/schemas/MeasureOp"
+      },
+      "maxItems": 100,
+      "title": "Measures",
+      "type": "array"
+     }
+    },
+    "title": "EntityParts",
     "type": "object"
    },
    "EntityPatch": {
@@ -19095,7 +19273,8 @@
       "enum": [
        "create",
        "update",
-       "retire"
+       "retire",
+       "parts"
       ],
       "title": "Action",
       "type": "string"
@@ -29960,6 +30139,196 @@
      "capabilities"
     ],
     "title": "Me",
+    "type": "object"
+   },
+   "MeasureOp": {
+    "additionalProperties": false,
+    "properties": {
+     "additivity": {
+      "anyOf": [
+       {
+        "enum": [
+         "full",
+         "semi",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Additivity"
+     },
+     "aggregation": {
+      "anyOf": [
+       {
+        "enum": [
+         "sum",
+         "count",
+         "count_distinct",
+         "avg",
+         "min",
+         "max",
+         "last"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aggregation"
+     },
+     "before": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MeasureValues"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "expression": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expression"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "op": {
+      "enum": [
+       "add",
+       "update",
+       "remove"
+      ],
+      "title": "Op",
+      "type": "string"
+     },
+     "unit": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unit"
+     }
+    },
+    "required": [
+     "op",
+     "code"
+    ],
+    "title": "MeasureOp",
+    "type": "object"
+   },
+   "MeasureValues": {
+    "additionalProperties": false,
+    "properties": {
+     "additivity": {
+      "anyOf": [
+       {
+        "enum": [
+         "full",
+         "semi",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Additivity"
+     },
+     "aggregation": {
+      "anyOf": [
+       {
+        "enum": [
+         "sum",
+         "count",
+         "count_distinct",
+         "avg",
+         "min",
+         "max",
+         "last"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aggregation"
+     },
+     "expression": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expression"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "unit": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unit"
+     }
+    },
+    "title": "MeasureValues",
     "type": "object"
    },
    "MemberCreate": {
@@ -85548,6 +85917,181 @@
      }
     ],
     "summary": "Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026)",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "steward"
+    ],
+    "x-use-cases": [
+     "UC-07-02"
+    ]
+   }
+  },
+  "/v1/entities/{key}/parts": {
+   "post": {
+    "description": "Add, change and remove an entity's dimensions and measures as one change of the entity\n(the Aggregate root). A draft's are written at once (200): the agent reads only an active\nentity's parts. An active entity's wait for review in pending_change (202).",
+    "operationId": "updateEntityParts",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityParts"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityDetail"
+        }
+       }
+      },
+      "description": "A draft, written at once"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "428": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "precondition_required"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Thêm, sửa, bỏ chiều và measure của thực thể trong một thay đổi: bản nháp ghi thẳng, bản đang dùng chờ duyệt (thêm 21/12/2026)",
     "tags": [
      "Lớp ngữ cảnh"
     ],

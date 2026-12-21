@@ -89,7 +89,9 @@ from libs.dataagent_db.models import org as org_models
 from libs.sql_guard import expression_columns, has_aggregate
 from services.api.kernel.auth import Principal
 from services.api.modules.context.common import (
+    AGGREGATE_SQL,
     ROLE,
+    aggregate,
     audit,
     emit,
     normalize,
@@ -99,7 +101,6 @@ from services.api.modules.context.common import (
 
 FORMAT_VERSION = 1
 _CODE = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
-_AGGS = {"sum": "SUM", "count": "COUNT", "avg": "AVG", "min": "MIN", "max": "MAX"}
 
 
 class _Item(BaseModel):
@@ -298,22 +299,15 @@ def parse(text: str) -> SemanticFile:
 def measure_expression(m: MeasureDef) -> str:
     """The stored aggregate: `agg(expr)`, or `expr` as written when it aggregates already."""
     try:
-        aggregated = has_aggregate(m.expr)
+        return aggregate(m.expr, m.agg)
     except ValueError as exc:
-        raise ImportProblem([f"measure {m.name}: expr không phải một biểu thức SQL"]) from exc
-    if aggregated:
-        return m.expr
-    if m.agg == "count_distinct":
-        return f"COUNT(DISTINCT {m.expr})"
-    if m.agg == "last":
-        raise ImportProblem([f"measure {m.name}: agg last needs its own expression"])
-    return f"{_AGGS[m.agg]}({m.expr})"
+        raise ImportProblem([f"measure {m.name}: {exc}"]) from exc
 
 
 def _measure_def(
     row: context.SemanticMeasure, de_code: dict[uuid.UUID, str] | None = None
 ) -> dict[str, Any]:
-    agg = _AGGS.get(row.aggregation)
+    agg = AGGREGATE_SQL.get(row.aggregation)
     simple = (
         re.fullmatch(rf"\s*{agg}\s*\((.+)\)\s*", row.expression, re.IGNORECASE) if agg else None
     )

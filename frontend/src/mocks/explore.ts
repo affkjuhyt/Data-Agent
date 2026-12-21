@@ -271,6 +271,8 @@ const entityDetail = (e: (typeof ENTITIES)[number]): Schemas['EntityDetail'] => 
     expression: d.code,
     parent_dimension_id: d.parent,
     is_time: d.is_time,
+    in_use: false,
+    removable: true,
   })),
   measures: [],
   metrics: [],

@@ -253,7 +253,12 @@ def expression_columns(expression: str, dialect: str = "postgres") -> set[str]:
     """The columns an expression reads: its column references, by name. Function names, keywords
     (NULLIF, CASE … END) and the words inside its string literals are not columns, as a pattern
     over the text would take them to be."""
-    return {column.name for column in _expression(expression, dialect).find_all(exp.Column)}
+    return {name for _, name in column_refs(expression, dialect)}
+
+
+def column_refs(expression: str, dialect: str = "postgres") -> set[tuple[str, str]]:
+    """The columns an expression reads as (table, name); table is "" when it is not qualified."""
+    return {(c.table, c.name) for c in _expression(expression, dialect).find_all(exp.Column)}
 
 
 def has_aggregate(expression: str, dialect: str = "postgres") -> bool:

@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
-from sqlalchemy import Select, delete, exists, func, literal, or_, select
+from sqlalchemy import Select, delete, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -22,19 +22,21 @@ from sqlalchemy.orm import aliased
 from libs import metric_tree
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, context
-from libs.sql_guard import read_only_problem
+from libs.sql_guard import DIALECTS, column_refs, has_aggregate, read_only_problem
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
-from services.api.kernel.etag import still_current
+from services.api.kernel.etag import STALE, still_current
 from services.api.kernel.pagination import Page, encode_page_token, invalid_page_token
 from services.api.kernel.problems import Problem
 from services.api.modules.audit import record_self_approval
 from services.api.modules.context.common import (
     ROLE,
     ContextPage,
+    InUse,
     accepted,
+    aggregate,
     audit,
     emit,
     field_error,
@@ -42,17 +44,21 @@ from services.api.modules.context.common import (
     keyset_page,
     normalize,
     now,
+    parts_in_use,
     require_active_users,
     waiting_change,
 )
 from services.api.modules.context.schemas import (
     Accepted,
     DatasetRef,
+    DimensionOp,
     EntityCreate,
     EntityDetail,
     EntityDimension,
     EntityMeasure,
     EntityMetric,
+    EntityPart,
+    EntityParts,
     EntityPatch,
     EntityRelationship,
     EntityRetire,
@@ -60,6 +66,7 @@ from services.api.modules.context.schemas import (
     ExampleCreate,
     ExamplePatch,
     ExampleView,
+    MeasureOp,
     MetricCreate,
     MetricDetail,
     MetricIdentityView,
@@ -892,6 +899,48 @@ def _metrics_using(entity: context.SemanticEntity, dimension_ids: list[uuid.UUID
     )
 
 
+async def _entity_detail(
+    session: AsyncSession, row: context.SemanticEntity, data_space: uuid.UUID
+) -> EntityDetail:
+    (view,) = await _entity_views(session, [row], data_space)
+    dimensions = (
+        await session.scalars(
+            select(context.SemanticDimension)
+            .where(context.SemanticDimension.entity_id == row.id)
+            .order_by(context.SemanticDimension.code)
+        )
+    ).all()
+    measures = (
+        await session.scalars(
+            select(context.SemanticMeasure)
+            .where(context.SemanticMeasure.entity_id == row.id)
+            .order_by(context.SemanticMeasure.code)
+        )
+    ).all()
+    metrics = (
+        await session.execute(
+            _metrics_using(row, [d.id for d in dimensions]).order_by(context.Metric.code)
+        )
+    ).all()
+    uses = await parts_in_use(session, row)
+
+    def part(model: type[EntityPart], item: Any) -> Any:
+        use = uses.get(item.code, InUse())
+        return model.model_validate(item, from_attributes=True).model_copy(
+            update={"in_use": use.locked, "removable": use.removable, "used_by": use.reasons}
+        )
+
+    return EntityDetail(
+        **view.model_dump(),
+        dimensions=[part(EntityDimension, d) for d in dimensions],
+        measures=[part(EntityMeasure, m) for m in measures],
+        metrics=[
+            EntityMetric(id=m_id, code=code, display_name=name, status=status)
+            for m_id, code, name, status in metrics
+        ],
+    )
+
+
 @router.get(
     "/v1/entities/{key}",
     response_model=EntityDetail,
@@ -904,35 +953,7 @@ async def get_entity(
 ) -> EntityDetail:
     async with transaction(ROLE, principal) as session:
         row = await _entity(session, principal, data_space, key)
-        (view,) = await _entity_views(session, [row], data_space)
-        dimensions = (
-            await session.scalars(
-                select(context.SemanticDimension)
-                .where(context.SemanticDimension.entity_id == row.id)
-                .order_by(context.SemanticDimension.code)
-            )
-        ).all()
-        measures = (
-            await session.scalars(
-                select(context.SemanticMeasure)
-                .where(context.SemanticMeasure.entity_id == row.id)
-                .order_by(context.SemanticMeasure.code)
-            )
-        ).all()
-        metrics = (
-            await session.execute(
-                _metrics_using(row, [d.id for d in dimensions]).order_by(context.Metric.code)
-            )
-        ).all()
-    return EntityDetail(
-        **view.model_dump(),
-        dimensions=[EntityDimension.model_validate(d, from_attributes=True) for d in dimensions],
-        measures=[EntityMeasure.model_validate(m, from_attributes=True) for m in measures],
-        metrics=[
-            EntityMetric(id=m_id, code=code, display_name=name, status=status)
-            for m_id, code, name, status in metrics
-        ],
-    )
+        return await _entity_detail(session, row, data_space)
 
 
 _GRAIN = {"primary_dataset_id", "key_columns"}
@@ -1018,6 +1039,7 @@ def _propose(
     action: str,
     event: str,
     fields: dict[str, Any],
+    /,
     **payload: Any,
 ) -> None:
     """The pending change on the row and its event, in one transaction, named by one request_id
@@ -1145,6 +1167,215 @@ async def update_entity(
                 base_updated_at=row.updated_at.isoformat(),
             )
         return await _entity_view(session, row)
+
+
+# What an in-use part may still change (approach A): the rest would move a figure under a
+# certified metric; a measure's additivity changes through its own proposal.
+_OPEN_WHEN_USED = {"dimensions": {"name"}, "measures": {"name", "unit"}}
+_PART_TABLES: dict[str, Any] = {
+    "dimensions": context.SemanticDimension,
+    "measures": context.SemanticMeasure,
+}
+_PART_DEFAULTS: dict[str, dict[str, Any]] = {
+    "dimensions": {"is_time": False},
+    "measures": {"additivity": "full", "unit": None},
+}
+
+
+async def _checked_parts(
+    session: AsyncSession, row: context.SemanticEntity, body: EntityParts
+) -> dict[str, list[dict[str, Any]]]:
+    """The ops as they will be written: codes free in the Data Space, the parts updated or removed
+    of this entity and as read (`before`), expressions reading only the primary table's columns,
+    measure expressions aggregated; in-use parts keep what approach A locks."""
+    table = await session.get(catalog.Dataset, row.primary_dataset_id)
+    if table is None:
+        raise Problem(409, "invalid_state", "The entity's table is gone.")
+    source = await session.get(catalog.Source, table.source_id) if table.source_id else None
+    dialect = DIALECTS.get(source.kind, "postgres") if source else "postgres"
+    columns = {
+        c.lower()
+        for c in (
+            await session.scalars(
+                select(catalog.ColumnMeta.name).where(
+                    catalog.ColumnMeta.dataset_id == table.id,
+                    catalog.ColumnMeta.removed_in_version.is_(None),
+                )
+            )
+        ).all()
+    }
+    ops: dict[str, Sequence[DimensionOp | MeasureOp]] = {
+        "dimensions": body.dimensions,
+        "measures": body.measures,
+    }
+    added = [o.code for o in body.dimensions if o.op == "add"]
+    added += [o.code for o in body.measures if o.op == "add"]
+    taken = set()
+    for model in _PART_TABLES.values():
+        taken |= set(
+            (
+                await session.scalars(
+                    select(model.code).where(
+                        model.data_space_id == row.data_space_id, model.code.in_(added)
+                    )
+                )
+            ).all()
+        )
+    uses = await parts_in_use(session, row)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for kind, model in _PART_TABLES.items():
+        parts = {
+            p.code: p
+            for p in (await session.scalars(select(model).where(model.entity_id == row.id))).all()
+        }
+        out[kind] = []
+        for op in ops[kind]:
+            sent = op.model_dump(include=op.model_fields_set - {"op", "code", "before"})
+            current = parts.get(op.code)
+            if op.op == "add" and op.code in taken:
+                raise field_error(kind, f"The code {op.code} is taken in this Data Space.")
+            if op.op != "add" and current is None:
+                raise field_error(kind, f"The entity has no {kind[:-1]} {op.code}.")
+            use = uses.get(op.code, InUse())
+            if op.op == "update" and op.before is not None:
+                before = op.before.model_dump(include=op.before.model_fields_set)
+                if any(getattr(current, k) != v for k, v in before.items()):
+                    raise Problem(412, "precondition_failed", STALE)
+                if use.locked and sent.keys() - _OPEN_WHEN_USED[kind]:
+                    raise Problem(
+                        409,
+                        "in_use",
+                        f"{op.code} is in use ({'; '.join(use.reasons)}): only"
+                        f" {', '.join(sorted(_OPEN_WHEN_USED[kind]))} change.",
+                    )
+            if op.op == "remove" and not use.removable:
+                raise Problem(
+                    409, "in_use", f"{op.code} cannot be removed: {'; '.join(use.reasons)}."
+                )
+            if "expression" in sent:
+                sent["expression"] = _part_expression(
+                    kind, op.code, sent, current, dialect, table.table_name, columns
+                )
+            elif "aggregation" in sent:
+                raise field_error(kind, f"{op.code}: send the expression with its aggregation.")
+            if op.op == "add":
+                sent = {**_PART_DEFAULTS[kind], **sent}
+            elif op.op == "update" and op.before is not None:
+                sent["before"] = before
+            out[kind].append({"op": op.op, "code": op.code, **sent})
+    return out
+
+
+def _part_expression(
+    kind: str,
+    code: str,
+    sent: dict[str, Any],
+    current: Any,
+    dialect: str,
+    table: str,
+    columns: set[str],
+) -> str:
+    expression: str = sent["expression"]
+    try:
+        refs = column_refs(expression, dialect)
+        aggregates = has_aggregate(expression, dialect)
+        if kind == "measures":
+            expression = aggregate(
+                expression, sent.get("aggregation") or current.aggregation, dialect
+            )
+    except ValueError as exc:
+        raise field_error(kind, f"{code}: {exc}") from exc
+    if kind == "dimensions" and aggregates:
+        raise field_error(kind, f"{code}: a dimension does not aggregate.")
+    if other := sorted({t for t, _ in refs if t and t.lower() != table.lower()}):
+        raise field_error(kind, f"{code}: reads only {table}, not {', '.join(other)}.")
+    if unknown := sorted({c for _, c in refs if c.lower() not in columns}):
+        raise field_error(kind, f"{code}: not columns of {table}: {', '.join(unknown)}.")
+    return expression
+
+
+async def _write_parts(
+    session: AsyncSession,
+    principal: Principal,
+    row: context.SemanticEntity,
+    fields: dict[str, list[dict[str, Any]]],
+) -> None:
+    for kind, model in _PART_TABLES.items():
+        for op in fields[kind]:
+            values = {k: v for k, v in op.items() if k not in ("op", "code", "before")}
+            where = (model.entity_id == row.id, model.code == op["code"])
+            if op["op"] == "add":
+                session.add(
+                    model(
+                        id=uuid7(),
+                        org_id=row.org_id,
+                        data_space_id=row.data_space_id,
+                        entity_id=row.id,
+                        code=op["code"],
+                        created_by=principal.user_id,
+                        updated_by=principal.user_id,
+                        **values,
+                    )
+                )
+            elif op["op"] == "update":
+                await session.execute(
+                    update(model)
+                    .where(*where)
+                    .values(**values, updated_by=principal.user_id, updated_at=now())
+                )
+            else:
+                await session.execute(delete(model).where(*where))
+
+
+@router.post(
+    "/v1/entities/{key}/parts",
+    status_code=202,
+    response_model=EntityDetail,
+    **endpoint(
+        "POST",
+        "/v1/entities/{key}/parts",
+        operation_id="updateEntityParts",
+        answers={200: {"model": EntityDetail, "description": "A draft, written at once"}},
+    ),
+)
+async def update_entity_parts(
+    body: EntityParts,
+    key: Annotated[str, Path(max_length=200)],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    request: Request,
+    response: Response,
+) -> EntityDetail:
+    """Add, change and remove an entity's dimensions and measures as one change of the entity
+    (the Aggregate root). A draft's are written at once (200): the agent reads only an active
+    entity's parts. An active entity's wait for review in pending_change (202)."""
+    async with transaction(ROLE, principal) as session:
+        row = await _entity(session, principal, data_space, key, lock=True)
+        still_current(request, row.updated_at)
+        if row.status == "retired":
+            raise Problem(409, "invalid_state", "A retired entity is not edited.")
+        _refuse_pending(row)
+        fields = await _checked_parts(session, row, body)
+        if row.status == "draft":
+            await _write_parts(session, principal, row, fields)
+            row.updated_by, row.updated_at = principal.user_id, now()
+            response.status_code = 200
+        else:
+            _propose(
+                session,
+                principal,
+                row,
+                "parts",
+                "entity.change_requested",
+                fields,
+                action="parts",
+                fields=fields,
+                requested_by=principal.user_id,
+                base_updated_at=row.updated_at.isoformat(),
+            )
+        await session.flush()
+        await session.refresh(row)
+        return await _entity_detail(session, row, data_space)
 
 
 @router.post(

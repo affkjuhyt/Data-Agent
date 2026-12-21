@@ -4592,6 +4592,45 @@
    ],
    "request_text": "—"
   },
+  "POST /v1/entities/{key}/parts": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "dimensions": false,
+    "measures": false
+   },
+   "query": [],
+   "returns": "Bản draft: 200, EntityDetail, ghi thẳng, không phát sự kiện. Bản active: 202, EntityDetail, bảng giữ nguyên, pending_change (parts, fields {dimensions, measures}), phát entity.change_requested (action parts). Mỗi op {op add|update|remove, code, các trường, before khi update}; mỗi mã một op. If-Match (ETag của GET thực thể) bắt buộc",
+   "errors": [
+    [
+     428,
+     "precondition_required"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     409,
+     "pending_change"
+    ],
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     409,
+     "in_use"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "dimensions, measures"
+  },
   "POST /v1/entities/{key}:retire": {
    "group": "Lớp ngữ cảnh",
    "groups": [
