@@ -31,7 +31,7 @@ hiệu của họ.
 | Toast | `sonner` (`design-system/Toast.tsx`): thẻ sáng góc dưới phải, 2,5 giây, 5 giây khi có "Hoàn tác" |
 | Form | `react-hook-form` + `zod` (`design-system/Form.tsx`, §4.3) |
 | Biểu đồ | `recharts` |
-| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`) |
+| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`): một câu trả lời còn mới 30 giây (mở lại màn trong khoảng đó không gọi API), mọi lần ghi thành công đánh dấu cả cache là cũ (`onWrite`, `lib/v1/queryClient.ts`); số đếm trên sidebar mới 5 phút |
 
 Không có UI kit nào khác (HeroUI đã gỡ).
 

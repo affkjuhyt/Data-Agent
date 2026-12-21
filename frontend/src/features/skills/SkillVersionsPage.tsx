@@ -72,11 +72,15 @@ export default function SkillVersionsPage() {
   const { routeId } = useAppState();
   // Opened from the rail, the skill found first stays on screen after it is published.
   const shown = useRef<string | undefined>(undefined);
-  const state = useV1(['SkillVersionsPage.load', routeId], () =>
-    load(routeId || shown.current).then((data) => {
-      shown.current = data?.skill.id;
-      return data;
-    }),
+  // The answer depends on `shown`, which the key cannot hold: read again whenever the page opens.
+  const state = useV1(
+    ['SkillVersionsPage.load', routeId],
+    () =>
+      load(routeId || shown.current).then((data) => {
+        shown.current = data?.skill.id;
+        return data;
+      }),
+    { freshFor: 0 },
   );
   return (
     <AsyncRegion
