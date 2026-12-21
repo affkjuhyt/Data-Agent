@@ -27,6 +27,7 @@
     position: static !important;
   }
 
+  body:has(.answer-report) > :not(:has(.answer-report)),
   body:has(.answer-report) :has(.answer-report) > :not(:has(.answer-report)):not(.answer-report) {
     display: none !important;
   }
