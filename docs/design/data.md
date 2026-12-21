@@ -68,6 +68,8 @@ và tệp thì không có.
 - **Đổi địa chỉ hay tài khoản** đưa các nguồn dùng nó về `draft` (`testing` vẫn truy vấn được), rồi tự kiểm tra lại
   nguồn đang chạy. Worker bỏ kết quả của lượt kiểm tra hay quét schema chạy trên địa chỉ cũ; nguồn còn `draft` thì
   không quét, không nạp, lịch nạp của nó dừng tới khi kiểm tra đạt.
+- **Kiểm tra nguồn cũng là kiểm tra kết nối của nó:** kết quả ghi vào cả hai, trừ khi nguồn chọn schema riêng
+  (`scan_schemas`), vì lúc đó chỉ một phần của database được xét.
 - **Tài khoản** nằm ở `tenants/<org>/sources/<id kết nối>/account-…`, tài khoản ghi ngược ở thư mục của nguồn
   (`writeback-…`). Xoá nguồn giữ lại kết nối và tài khoản của nó; xoá kết nối, chỉ khi không còn nguồn nào dùng, mới dọn,
   trừ đường dẫn mà nguồn hay kết nối khác còn dùng. `GET /v1/secret-refs` không đưa đường dẫn của kết nối thuộc Data
