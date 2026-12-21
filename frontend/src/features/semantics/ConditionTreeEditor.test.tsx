@@ -37,18 +37,12 @@ describe('condition tree helpers (DF-28)', () => {
   });
 });
 
-const DIMS = [
-  { code: 'kich_ban', name: 'Kịch bản' },
-  { code: 'vung', name: 'Vùng' },
-];
-
 describe('ConditionTreeEditor', () => {
   it('renders a leaf with a dimension and an op control', () => {
     render(
       <ConditionTreeEditor
         value={{ op: 'leaf', leaf: { dimension: 'kich_ban', op: '=', values: ['Actual'] } }}
         onChange={() => {}}
-        dimensions={DIMS}
       />,
     );
     expect(screen.getByLabelText('Chiều')).toBeInTheDocument();
@@ -59,7 +53,7 @@ describe('ConditionTreeEditor', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const tree: TreeNode = { op: 'and', children: [emptyLeaf()] };
-    render(<ConditionTreeEditor value={tree} onChange={onChange} dimensions={DIMS} />);
+    render(<ConditionTreeEditor value={tree} onChange={onChange} />);
     await user.click(screen.getByRole('button', { name: /Thêm điều kiện/ }));
     expect(onChange).toHaveBeenCalled();
     const next = onChange.mock.calls.at(-1)![0] as TreeNode;

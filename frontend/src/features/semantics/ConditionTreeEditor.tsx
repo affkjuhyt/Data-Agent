@@ -20,11 +20,6 @@ export interface TreeNode {
   children?: TreeNode[];
 }
 
-export interface Dim {
-  code: string;
-  name: string;
-}
-
 const LEAF_OPS = [
   { value: 'in', label: 'thuộc' },
   { value: 'not_in', label: 'không thuộc' },
@@ -68,24 +63,22 @@ export const emptyGroup = (): TreeNode => ({ op: 'and', children: [emptyLeaf()] 
 interface Props {
   value: TreeNode;
   onChange: (value: TreeNode) => void;
-  dimensions: Dim[];
   depth?: number;
   onRemove?: () => void;
 }
 
-export function ConditionTreeEditor({ value, onChange, dimensions, depth = 0, onRemove }: Props) {
+export function ConditionTreeEditor({ value, onChange, depth = 0, onRemove }: Props) {
   if (value.op === 'leaf') {
     const leaf = value.leaf ?? { dimension: '', op: '=', values: [] };
     const set = (next: Partial<Leaf>) => onChange({ op: 'leaf', leaf: { ...leaf, ...next } });
     const mode = valueMode(leaf.op);
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Select
-          label="Chiều"
-          size="sm"
-          value={leaf.dimension || null}
-          options={dimensions.map((d) => ({ value: d.code, label: d.name }))}
-          onChange={(dimension) => set({ dimension })}
+        <Input
+          aria-label="Chiều"
+          placeholder="mã chiều"
+          value={leaf.dimension}
+          onChange={(e) => set({ dimension: e.target.value })}
         />
         <Select
           label="Toán tử"
@@ -152,7 +145,6 @@ export function ConditionTreeEditor({ value, onChange, dimensions, depth = 0, on
         <ConditionTreeEditor
           value={child}
           onChange={(next) => onChange({ op: 'not', children: [next] })}
-          dimensions={dimensions}
           depth={depth + 1}
         />
       </div>
@@ -185,7 +177,6 @@ export function ConditionTreeEditor({ value, onChange, dimensions, depth = 0, on
             key={i}
             value={child}
             onChange={(next) => setChild(i, next)}
-            dimensions={dimensions}
             depth={depth + 1}
             onRemove={children.length > 1 ? () => removeChild(i) : undefined}
           />
