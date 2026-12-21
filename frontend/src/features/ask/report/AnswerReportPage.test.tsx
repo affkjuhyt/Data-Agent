@@ -214,6 +214,37 @@ describe('AnswerReportPage', () => {
     print.mockRestore();
   });
 
+  it('a filed report names each period close its receipt read: the period, the close, the date', async () => {
+    asked = question({ knowledge_mode: 'period_close', as_of: '2013-12-31' });
+    server.use(
+      http.get('*/v1/answers/:id/receipt', () =>
+        HttpResponse.json({
+          id: 'receipt-1',
+          answer_id: routeId,
+          receipt_no: 'BN-20261221-000001',
+          sealed_at: '2026-12-21T09:13:00+07:00',
+          answered_at: '2026-12-21T09:13:00+07:00',
+          data_product_id: null,
+          receipt_sha256: null,
+          compiler_version: 'none',
+          models: [],
+          frontier_used: false,
+          figures: [],
+          filed_periods: [
+            { period_label: '2013-11', business_date: '2013-11-30', version: 1 },
+            { period_label: '2013-12', business_date: '2013-12-31', version: 2 },
+          ],
+        }),
+      ),
+    );
+    draw();
+    expect(
+      await screen.findByText(
+        /số đã chốt kỳ 2013-11 \(lần chốt 1, ngày nghiệp vụ 30\/11\/2013\); kỳ 2013-12 \(lần chốt 2, ngày nghiệp vụ 31\/12\/2013\)/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     [
       { knowledge_mode: 'period_close', as_of: '2013-12-31' },

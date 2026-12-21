@@ -22849,6 +22849,30 @@
     "title": "FileUploadView",
     "type": "object"
    },
+   "FiledPeriodView": {
+    "properties": {
+     "business_date": {
+      "format": "date",
+      "title": "Business Date",
+      "type": "string"
+     },
+     "period_label": {
+      "title": "Period Label",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "period_label",
+     "business_date",
+     "version"
+    ],
+    "title": "FiledPeriodView",
+    "type": "object"
+   },
    "FindingResolve": {
     "properties": {
      "action": {
@@ -38882,6 +38906,14 @@
        "$ref": "#/components/schemas/ReceiptFigureView"
       },
       "title": "Figures",
+      "type": "array"
+     },
+     "filed_periods": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/FiledPeriodView"
+      },
+      "title": "Filed Periods",
       "type": "array"
      },
      "freshness": {

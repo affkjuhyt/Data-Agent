@@ -14871,6 +14871,18 @@ export interface components {
             /** Validation */
             validation: unknown;
         };
+        /** FiledPeriodView */
+        FiledPeriodView: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Period Label */
+            period_label: string;
+            /** Version */
+            version: number;
+        };
         /** FindingResolve */
         FindingResolve: {
             /**
@@ -20750,6 +20762,11 @@ export interface components {
              * @default []
              */
             figures: components["schemas"]["ReceiptFigureView"][];
+            /**
+             * Filed Periods
+             * @default []
+             */
+            filed_periods: components["schemas"]["FiledPeriodView"][];
             /** Freshness */
             freshness: unknown;
             /** Frontier Used */

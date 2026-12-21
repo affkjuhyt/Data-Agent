@@ -457,6 +457,12 @@ class ReceiptFigureView(_Row):
         return None if value is None else str(value)
 
 
+class FiledPeriodView(BaseModel):
+    period_label: str
+    business_date: datetime.date
+    version: int
+
+
 class ReceiptView(_Row):
     id: uuid.UUID
     answer_id: uuid.UUID
@@ -481,6 +487,8 @@ class ReceiptView(_Row):
     retain_until: datetime.date
     created_at: datetime.datetime
     figures: list[ReceiptFigureView] = []
+    # The period closes its filed figures were read from (route period_snapshot), oldest first.
+    filed_periods: list[FiledPeriodView] = []
     # Only with ?verify=true: the stored SHA-256 recomputed over the stored rows.
     hash_match: bool | None = None
 

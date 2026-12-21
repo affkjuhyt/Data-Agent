@@ -665,9 +665,11 @@ in, bảng rộng xuống dòng trong ô và chữ nhỏ lại, biểu đồ r�
 khung hình) và vẽ không hoạt ảnh ở bản tài liệu, nên bản in có đủ cột và đường ngay khi hộp in mở. KPI, hình và dòng
 bảng không bị cắt giữa trang, bảng dài lặp hàng đầu; đoạn văn thì chảy sang trang sau. Thanh nút và mục lục ẩn khi in
 (`print:hidden`). Cuối bản in, một lần, là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ in, đặt ở
-`beforeprint` cho cả nút lẫn Ctrl+P> · <mốc của số> · Biên nhận <số>". Mốc của số theo cách đọc dữ liệu: "số đã chốt
-của kỳ kết thúc <ngày>" khi hỏi "Số đã chốt" (ngày nghiệp vụ của lần chốt, worker ghi vào `question.as_of`, AC-10-01-01;
-không đọc được kỳ nào thì nói vậy), "dữ liệu như đã biết tại <`knowledge_at`>" khi hỏi "Như tại…", không thì "dữ liệu
+`beforeprint` cho cả nút lẫn Ctrl+P> · <mốc của số> · Biên nhận <số>". Mốc của số theo cách đọc dữ liệu. Khi hỏi "Số đã chốt":
+"số đã chốt kỳ <kỳ> (lần chốt <n>, ngày nghiệp vụ <ngày>)" cho mỗi lần chốt mà biên nhận đọc
+(`filed_periods` của `GET /v1/answers/{id}/receipt`: lần chốt của các query run `period_snapshot` mà số trỏ tới, cũ trước).
+Không có biên nhận thì "số đã chốt của kỳ kết thúc <ngày>" theo `question.as_of` (worker ghi ngày nghiệp vụ, AC-10-01-01).
+Không đọc được kỳ nào thì nói vậy. Còn lại, "dữ liệu như đã biết tại <`knowledge_at`>" khi hỏi "Như tại…", không thì "dữ liệu
 tới <giờ trả lời>". Bản in chỉ có những
 gì người đọc thấy trên màn, qua đúng route và quyền của chat; biểu đồ là SVG, font tiếng Việt của trình duyệt.
 Không có dòng audit "đã xuất PDF", và người dùng chọn "Lưu thành PDF" trong hộp in. PDF dựng ở server và ảnh PNG

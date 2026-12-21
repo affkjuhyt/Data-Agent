@@ -8,7 +8,7 @@ import { Button } from '../../../design-system/Button';
 import { EmptyState } from '../../../design-system/EmptyState';
 import { Notice } from '../../../design-system/Notice';
 import { formatDate, formatDateTime } from '../../../lib/formatVN';
-import { getAnswerReceipt } from '../../../lib/v1/answerReceipts';
+import { getAnswerReceipt, type AnswerReceipt } from '../../../lib/v1/answerReceipts';
 import { V1Error } from '../../../lib/v1/client';
 import { getQuestion, type AskOptions } from '../../../lib/v1/questions';
 import { useV1 } from '../../../lib/v1/useV1';
@@ -39,9 +39,9 @@ import './report.css';
 
 type Question = Awaited<ReturnType<typeof getQuestion>>;
 
-/** What the printed figures stand for in time. Filed figures are dated by the filed period's
- *  business date, which the worker writes into the question's as_of (AC-10-01-01), not by the time
- *  the question was answered. */
+/** What the printed figures stand for in time. Filed figures are named by the period closes their
+ *  receipt read (period, close, business date); without a receipt, by the filed period's business
+ *  date the worker writes into the question's as_of (AC-10-01-01). */
 function dataAsOfText(
   question: {
     knowledge_mode: string;
@@ -50,11 +50,20 @@ function dataAsOfText(
     answered_at: string | null;
   },
   answeredAt: string,
+  filed: AnswerReceipt['filed_periods'] = [],
 ): string {
-  if (question.knowledge_mode === 'period_close')
+  if (question.knowledge_mode === 'period_close') {
+    if (filed.length)
+      return `số đã chốt ${filed
+        .map(
+          (p) =>
+            `kỳ ${p.label} (lần chốt ${p.version}, ngày nghiệp vụ ${formatDate(p.business_date)})`,
+        )
+        .join('; ')}`;
     return question.as_of
       ? `số đã chốt của kỳ kết thúc ${formatDate(question.as_of)}`
       : 'số đã chốt (không đọc được kỳ đã chốt nào)';
+  }
   if (question.knowledge_mode === 'at' && question.knowledge_at)
     return `dữ liệu như đã biết tại ${formatDateTime(question.knowledge_at)}`;
   return `dữ liệu tới ${formatDateTime(question.answered_at ?? answeredAt)}`;
@@ -145,7 +154,7 @@ function ReportDocument({
     knowledge_mode: question.knowledge_mode as AskOptions['knowledge_mode'],
     knowledge_at: question.knowledge_at,
   };
-  const dataAsOf = dataAsOfText(question, message.timestamp);
+  const dataAsOf = dataAsOfText(question, message.timestamp, receipt.data?.filed_periods);
   const { answeredBy } = answeredByOf(question);
 
   // Drawn at once: "Tải PDF" prints inside its click, where a plain update would wait until after.
