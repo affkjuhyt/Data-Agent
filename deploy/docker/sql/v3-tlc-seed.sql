@@ -62,19 +62,31 @@ FROM org.app_user u
 WHERE u.org_id = :org::uuid AND u.username = 'helios-viewer'
 ON CONFLICT (data_space_id, principal_type, principal_id, role_id) DO NOTHING;
 
-INSERT INTO catalog.source (
-    id, org_id, data_space_id, name, kind, host, port, database_name, conn_options, secret_ref,
-    mode, authority_level, scan_schemas, status, created_by, updated_by
+INSERT INTO catalog.connection (
+    id, org_id, data_space_id, name, kind, host, port, database_name, config, secret_ref,
+    created_by, updated_by
 )
 VALUES (
     'a0000000-0000-0000-0000-000000000c03', :org::uuid, :space::uuid, 'NYC TLC Trip Records',
     'postgresql', 'postgres.dataagent-database.svc.cluster.local', 8300, 'tlc_trips',
     -- The cluster's own PostgreSQL has no TLS (see v3-adventureworks-seed.sql).
     '{"sslmode": "disable"}',
-    'secret/tenants/a0000000-0000-0000-0000-000000000001/demo-postgres', 'federated',
-    'level_1', ARRAY['public'], 'active', :engineer::uuid, :engineer::uuid
+    'secret/tenants/a0000000-0000-0000-0000-000000000001/demo-postgres',
+    :engineer::uuid, :engineer::uuid
 )
 ON CONFLICT (id) DO UPDATE SET
     host = EXCLUDED.host, port = EXCLUDED.port, database_name = EXCLUDED.database_name,
-    conn_options = EXCLUDED.conn_options,
-    secret_ref = EXCLUDED.secret_ref, scan_schemas = EXCLUDED.scan_schemas;
+    config = EXCLUDED.config, secret_ref = EXCLUDED.secret_ref;
+
+-- Its address and account are the connection's (trigger source_connection_copy).
+INSERT INTO catalog.source (
+    id, org_id, data_space_id, name, connection_id, mode, authority_level, scan_schemas, status,
+    created_by, updated_by
+)
+VALUES (
+    'a0000000-0000-0000-0000-000000000c03', :org::uuid, :space::uuid, 'NYC TLC Trip Records',
+    'a0000000-0000-0000-0000-000000000c03', 'federated',
+    'level_1', ARRAY['public'], 'active', :engineer::uuid, :engineer::uuid
+)
+ON CONFLICT (id) DO UPDATE SET
+    connection_id = EXCLUDED.connection_id, scan_schemas = EXCLUDED.scan_schemas;

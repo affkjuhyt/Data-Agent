@@ -78,9 +78,92 @@ class _Limits(BaseModel):
     query_timeout_s: int | None = Field(default=None, ge=5, le=3600)
 
 
-class SourceCreate(_Limits):
+def _not_null(body: BaseModel, *names: str) -> None:
+    for name in names:
+        if name in body.model_fields_set and getattr(body, name) is None:
+            raise ValueError(f"{name} cannot be null")
+
+
+class ConnectionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     name: str = Field(min_length=1, max_length=200)
-    kind: SourceKind
+    # One of libs/source_drivers/registry.py; checked by the route.
+    kind: str = Field(min_length=1, max_length=50)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database_name: str | None = Field(default=None, max_length=255)
+    sslmode: SslMode | None = None
+    credentials: SecretReference | None = None
+    shared: bool = False
+
+
+class ConnectionPatch(BaseModel):
+    """The kind never changes: another kind is another connection."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    host: str | None = Field(default=None, min_length=1, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database_name: str | None = Field(default=None, max_length=255)
+    sslmode: SslMode | None = None
+    credentials: SecretReference | None = None
+    shared: bool | None = None
+
+    @model_validator(mode="after")
+    def no_nulls(self) -> Self:
+        _not_null(self, "name", "host", "sslmode", "credentials", "shared")
+        return self
+
+
+class ConnectionView(BaseModel):
+    id: uuid.UUID
+    data_space_id: uuid.UUID
+    shared: bool
+    name: str
+    kind: str
+    host: str | None
+    port: int | None
+    database_name: str | None
+    config: Any
+    # Never the path: only whether an account is set (BR-14).
+    has_credentials: bool = False
+    status: str
+    status_reason: str | None
+    last_checked_at: datetime.datetime | None
+    db_version: str | None
+    last_test: Any = None
+    source_count: int = 0
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+    @classmethod
+    def of(cls, row: Any, source_count: int) -> ConnectionView:
+        view = cls.model_validate(row, from_attributes=True)
+        view.has_credentials, view.source_count = bool(row.secret_ref), source_count
+        return view
+
+
+class ConnectionSource(BaseModel):
+    id: uuid.UUID
+    name: str
+    status: str
+
+
+class ConnectionDetail(ConnectionView):
+    """`sources` names those of the Data Space in use; `source_count` counts all of them."""
+
+    sources: list[ConnectionSource]
+
+
+class SourceCreate(_Limits):
+    """Through an existing connection (`connection_id`), or with the address and account of a new
+    one: a connection of the source's name is then made for a database kind."""
+
+    name: str = Field(min_length=1, max_length=200)
+    connection_id: uuid.UUID | None = None
+    kind: SourceKind | None = None
     host: str | None = Field(default=None, max_length=255)
     port: int | None = Field(default=None, ge=1, le=65535)
     database_name: str | None = Field(default=None, max_length=255)
@@ -96,6 +179,17 @@ class SourceCreate(_Limits):
     credentials: SecretReference | None = None
     # A separate write account, only for write-back (UC-06-04); none means no write-back.
     writeback_credentials: SecretReference | None = None
+
+    @model_validator(mode="after")
+    def one_way_to_connect(self) -> Self:
+        if self.connection_id is None:
+            if self.kind is None:
+                raise ValueError("send a connection_id or a kind")
+            return self
+        own = ("kind", "host", "port", "database_name", "sslmode", "credentials")
+        if any(getattr(self, name) is not None for name in own):
+            raise ValueError(f"with a connection_id, {', '.join(own)} come from the connection")
+        return self
 
 
 # A PostgreSQL role as an unquoted identifier (worker_agent/query/identity.ROLE_NAME).
@@ -168,6 +262,8 @@ class Accepted(BaseModel):
 class SourceView(BaseModel):
     id: uuid.UUID
     data_space_id: uuid.UUID
+    # Null for a REST API or a file.
+    connection_id: uuid.UUID | None
     name: str
     kind: str
     connector_icon: str | None

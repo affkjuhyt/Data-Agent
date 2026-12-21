@@ -83,3 +83,38 @@ CREATE TRIGGER dataset_version_certification_apply AFTER INSERT ON catalog.datas
 
 -- D5.2 (BR-156): the history is append only for svc_catalog.
 REVOKE UPDATE, DELETE ON catalog.dataset_version_certification FROM svc_catalog;
+
+-- A source with a connection reads that connection's address and account: whatever a statement
+-- writes to the copied columns, the connection's values win, so no writer can make them differ.
+CREATE FUNCTION catalog.source_connection_copy() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  c catalog.connection%ROWTYPE;
+BEGIN
+  SELECT * INTO c FROM catalog.connection WHERE id = NEW.connection_id;
+  IF NOT FOUND OR c.org_id <> NEW.org_id THEN
+    RAISE EXCEPTION 'Không tìm thấy kết nối trong tổ chức' USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  NEW.kind := c.kind;
+  NEW.host := c.host;
+  NEW.port := c.port;
+  NEW.database_name := c.database_name;
+  NEW.conn_options := c.config;
+  NEW.secret_ref := c.secret_ref;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER source_connection_copy
+  BEFORE INSERT OR UPDATE OF connection_id, kind, host, port, database_name, conn_options, secret_ref
+  ON catalog.source FOR EACH ROW WHEN (NEW.connection_id IS NOT NULL)
+  EXECUTE FUNCTION catalog.source_connection_copy();
+
+CREATE FUNCTION catalog.connection_to_sources() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE catalog.source SET connection_id = NEW.id
+   WHERE connection_id = NEW.id AND deleted_at IS NULL;
+  RETURN NULL;
+END
+$$;
+CREATE TRIGGER connection_to_sources
+  AFTER UPDATE OF kind, host, port, database_name, config, secret_ref ON catalog.connection
+  FOR EACH ROW EXECUTE FUNCTION catalog.connection_to_sources();
