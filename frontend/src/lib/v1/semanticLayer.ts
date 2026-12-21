@@ -336,7 +336,7 @@ export const retireDataElement = async (id: string) =>
 /* ─── Hạn định nghiệp vụ (DF-28) ─────────────────────────────────────── */
 
 export type BusinessConditionWire = components['schemas']['BusinessConditionView'];
-export type BusinessConditionDetailWire = components['schemas']['BusinessConditionDetail'];
+type BusinessConditionDetailWire = components['schemas']['BusinessConditionDetail'];
 
 export const listBusinessConditions = async (query?: { status?: string; q?: string }) =>
   ok<Page<BusinessConditionWire>>(
