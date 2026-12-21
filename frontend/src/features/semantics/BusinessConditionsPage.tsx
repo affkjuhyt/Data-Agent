@@ -20,7 +20,7 @@ import {
   updateBusinessCondition,
 } from '../../lib/v1/semanticLayer';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { ConditionTreeEditor, emptyLeaf, type TreeNode } from './ConditionTreeEditor';
+import { cleanTree, ConditionTreeEditor, emptyLeaf, type TreeNode } from './ConditionTreeEditor';
 
 /*
  * DF-28 pha 2B: màn quản lý hạn định nghiệp vụ — bộ lọc có tên, dùng lại qua nhiều chỉ số. Soạn định
@@ -67,17 +67,16 @@ export default function BusinessConditionsPage() {
 
   const save = useV1Mutation(
     (vars: { key: string; kind: 'add' | 'version' | 'edit'; id?: string }): Promise<unknown> => {
+      const definitionTree = cleanTree(tree) as unknown as Record<string, never>;
       if (vars.kind === 'add')
         return createBusinessCondition({
           code: code.trim(),
           display_name: name.trim(),
           description: description.trim() || null,
-          definition: { tree: tree as unknown as Record<string, never> },
+          definition: { tree: definitionTree },
         });
       if (vars.kind === 'version')
-        return createBusinessConditionVersion(vars.id!, {
-          tree: tree as unknown as Record<string, never>,
-        });
+        return createBusinessConditionVersion(vars.id!, { tree: definitionTree });
       return updateBusinessCondition(vars.id!, {
         display_name: name.trim(),
         description: description.trim() || null,

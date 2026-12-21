@@ -59,6 +59,20 @@ export const emptyLeaf = (): TreeNode => ({
   leaf: { dimension: '', op: '=', values: [] },
 });
 export const emptyGroup = (): TreeNode => ({ op: 'and', children: [emptyLeaf()] });
+const emptyNot = (): TreeNode => ({ op: 'not', children: [emptyGroup()] });
+
+/** Normalise a tree before submit: drop the blank list values typing leaves behind. */
+export function cleanTree(node: TreeNode): TreeNode {
+  if (node.op === 'leaf') {
+    const leaf = node.leaf ?? { dimension: '', op: '=', values: [] };
+    const values =
+      valueMode(leaf.op) === 'list'
+        ? leaf.values.map((v) => v.trim()).filter(Boolean)
+        : leaf.values;
+    return { op: 'leaf', leaf: { ...leaf, values } };
+  }
+  return { ...node, children: (node.children ?? []).map(cleanTree) };
+}
 
 interface Props {
   value: TreeNode;
@@ -97,8 +111,10 @@ export function ConditionTreeEditor({ value, onChange, depth = 0, onRemove }: Pr
         {mode === 'list' && (
           <Input
             aria-label="Giá trị (phân tách bằng dấu phẩy)"
-            value={leaf.values.join(', ')}
-            onChange={(e) => set({ values: leafValues(leaf.op, [e.target.value]) })}
+            // Split without dropping empties so a trailing separator survives each keystroke;
+            // cleanTree trims and drops the blanks at submit.
+            value={leaf.values.join(',')}
+            onChange={(e) => set({ values: e.target.value.split(',') })}
           />
         )}
         {mode === 'two' && (
@@ -196,6 +212,13 @@ export function ConditionTreeEditor({ value, onChange, depth = 0, onRemove }: Pr
           onClick={() => onChange({ ...value, children: [...children, emptyGroup()] })}
         >
           + Thêm nhóm
+        </Button>
+        <Button
+          kind="ghost"
+          size="sm"
+          onClick={() => onChange({ ...value, children: [...children, emptyNot()] })}
+        >
+          + Thêm phủ định
         </Button>
       </div>
     </div>
