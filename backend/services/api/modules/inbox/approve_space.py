@@ -38,6 +38,7 @@ from libs.dataagent_db.models import org as org_models
 from services.api.catalogue import allowed
 from services.api.kernel.auth import Principal
 from services.api.kernel.problems import Problem
+from services.api.modules.context.business_conditions import submit_version
 from services.api.modules.context.common import ROLE as CONTEXT_ROLE
 from services.api.modules.context.routes_semantic import PREVIEWABLE, preview_metric_version
 from services.api.modules.inbox.routes import DECIDABLE_PROPOSAL, ROLE, decide_proposal
@@ -112,17 +113,74 @@ async def submit(org_id: uuid.UUID, space_code: str, username: str, apply: bool)
             )
         ).all()
     todo = [(code, vid, status) for code, vid, status in rows if vid not in open_for]
-    out: dict[str, Any] = {"space": space_code, "apply": apply, "drafts": len(todo), "sent": []}
-    if not apply or not todo:
-        out["would_send"] = [f"{code} ({status})" for code, _, status in todo]
+    # DF-28: draft business-condition versions go to review in the same pass.
+    async with scoped_session(ROLE, org_id, None) as session:
+        bc_open = set(
+            (
+                await session.scalars(
+                    select(inbox.Proposal.target_ref).where(
+                        inbox.Proposal.data_space_id == space.id,
+                        inbox.Proposal.kind == "business_condition",
+                        inbox.Proposal.status.in_(DECIDABLE_PROPOSAL),
+                    )
+                )
+            ).all()
+        )
+    async with scoped_session(CONTEXT_ROLE, org_id, None) as session:
+        bc_rows = (
+            await session.execute(
+                select(
+                    context.BusinessCondition.code,
+                    context.BusinessCondition.id,
+                    context.BusinessConditionVersion.id,
+                    context.BusinessConditionVersion.version,
+                )
+                .join(
+                    context.BusinessCondition,
+                    context.BusinessCondition.id
+                    == context.BusinessConditionVersion.business_condition_id,
+                )
+                .where(
+                    context.BusinessCondition.data_space_id == space.id,
+                    context.BusinessConditionVersion.status == "draft",
+                )
+                .order_by(context.BusinessCondition.code)
+            )
+        ).all()
+    bc_todo = [(code, cid, vno) for code, cid, vid, vno in bc_rows if vid not in bc_open]
+    out: dict[str, Any] = {
+        "space": space_code,
+        "apply": apply,
+        "drafts": len(todo),
+        "conditions": len(bc_todo),
+        "sent": [],
+        "conditions_sent": [],
+    }
+    if not apply or (not todo and not bc_todo):
+        out["would_send"] = [f"{code} ({status})" for code, _, status in todo] + [
+            f"{code} v{vno} (hạn định)" for code, _, vno in bc_todo
+        ]
         return out
-    principal = await _principal(org_id, user, space.id, "POST", "/v1/metric-versions/{id}:preview")
-    for code, vid, _ in todo:
-        try:
-            await preview_metric_version(vid, principal, space.id, Response())
-            out["sent"].append(code)
-        except Problem as exc:
-            out.setdefault("refused", []).append(f"{code}: {exc.detail}")
+    if todo:
+        principal = await _principal(
+            org_id, user, space.id, "POST", "/v1/metric-versions/{id}:preview"
+        )
+        for code, vid, _ in todo:
+            try:
+                await preview_metric_version(vid, principal, space.id, Response())
+                out["sent"].append(code)
+            except Problem as exc:
+                out.setdefault("refused", []).append(f"{code}: {exc.detail}")
+    if bc_todo:
+        bc_principal = await _principal(
+            org_id, user, space.id, "POST", "/v1/business-conditions/{id}/versions/{version}:submit"
+        )
+        for code, cid, vno in bc_todo:
+            try:
+                await submit_version(cid, vno, bc_principal, space.id)
+                out["conditions_sent"].append(f"{code} v{vno}")
+            except Problem as exc:
+                out.setdefault("refused", []).append(f"{code} v{vno}: {exc.detail}")
     return out
 
 

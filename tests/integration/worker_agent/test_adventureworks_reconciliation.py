@@ -295,6 +295,11 @@ def _layer() -> tuple[c.Layer, dict[str, c.MetricVersion]]:
         )
         for r in model["relationships"]
     )
+    # Named business conditions (DF-28), as a steward would have certified them after the import.
+    conditions = {
+        bc["code"]: c.condition_of(bc["tree"]) for bc in model.get("business_conditions", ())
+    }
+    condition_ids = {code: uuid.uuid4() for code in conditions}
     metrics = {
         m["name"]: c.MetricVersion(
             id=uuid.uuid4(),
@@ -308,10 +313,19 @@ def _layer() -> tuple[c.Layer, dict[str, c.MetricVersion]]:
             allowed_dimension_ids=frozenset(dims[d].id for d in m.get("dimensions", ())),
             certified=True,
             time_grain=m.get("time_grain", "day"),
+            business_condition_codes=tuple(m.get("business_conditions", ())),
         )
         for m in model["metrics"]
     }
-    return c.Layer(measures, dims, tables, joins), metrics
+    layer = c.Layer(
+        measures,
+        dims,
+        tables,
+        joins,
+        business_conditions=conditions,
+        business_condition_version_ids=condition_ids,
+    )
+    return layer, metrics
 
 
 def _rows(conn: Any, sql: str) -> dict[tuple[str, ...], decimal.Decimal | float | None]:
