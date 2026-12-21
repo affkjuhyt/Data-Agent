@@ -317,7 +317,7 @@ async def test_a_proposal_is_compared_with_what_is_in_use_and_a_slip_is_asked_ag
     real_ask, slipped = asking.ask, []
 
     async def ask(org: Any, conversation: Any, asker: Any, seq: int, text: str, **kw: Any) -> Any:
-        planner.down = text == LENDING and not slipped
+        planner.down = text == LENDING and not any(slipped)
         slipped.append(planner.down)
         try:
             return await real_ask(org, conversation, asker, seq, text, **kw)
