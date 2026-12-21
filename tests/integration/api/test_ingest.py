@@ -469,6 +469,41 @@ async def test_job_list_carries_the_last_run_lag_and_pending_dlq(ds: Space) -> N
         assert bogus.status_code == 422
 
 
+async def test_a_job_waiting_for_its_retry_shows_the_failure_and_when_it_tries_again(
+    ds: Space,
+) -> None:
+    job = ds.job()
+    failed = ds.run(job, status="failed", failure_kind="transient")
+    retry = ds.run(job)
+
+    def queue(at: str) -> None:
+        ds.seed.row(
+            "ingest.outbox",
+            org_id=ds.org,
+            aggregate_type="job_run",
+            aggregate_id=retry,
+            event_type="job_run.backfill_requested",
+            payload=json.dumps({"job_id": str(job), "retry_of": "x"}),
+            next_attempt_at=at,
+        )
+
+    async def listed(api: httpx.AsyncClient) -> dict[str, Any]:
+        [item] = (await api.get("/v1/jobs", headers=ds.headers("engineer"))).json()["items"]
+        return item
+
+    async with client(ds) as api:
+        queue("2999-01-01T00:00:00Z")
+        waiting = await listed(api)
+        assert waiting["last_run"]["id"] == str(failed)
+        assert waiting["retry_at"].startswith("2999-01-01")
+        ds.one(
+            "UPDATE ingest.outbox SET next_attempt_at = now() WHERE org_id = %s RETURNING id",
+            ds.org,
+        )
+        started = await listed(api)
+        assert (started["last_run"]["id"], started["retry_at"]) == (str(retry), None)
+
+
 async def test_engineer_edits_a_job(ds: Space) -> None:
     job = ds.job()
     async with client(ds) as api:

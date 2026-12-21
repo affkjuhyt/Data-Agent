@@ -1,4 +1,4 @@
-import { formatDate, formatNumber } from '../formatVN';
+import { formatDate, formatNumber, formatTime } from '../formatVN';
 import { listDataSpaces } from './api';
 import { pathId, V1Error, v1Get, v1Send, v1Upload, type Page, api, ok, okAs } from './client';
 import type { components } from './schema';
@@ -853,6 +853,7 @@ interface IngestionJobWire {
   source_id?: Uuid | null;
   source_name?: string;
   source_state?: components['schemas']['IngestionJobSummary']['source_state'];
+  retry_at?: string | null;
   mode: string;
   source_object: string;
   status: string;
@@ -909,7 +910,10 @@ function statusReason(row: IngestionJobWire, status: JobStatus): string | null {
   if (status === 'stopped') return SOURCE_STOPS[row.source_state!];
   if (row.paused_reason) return row.paused_reason;
   if (row.status === 'schema_drift') return 'cấu trúc nguồn thay đổi';
-  return status === 'error' ? (FAILURE[row.last_run?.failure_kind ?? ''] ?? null) : null;
+  if (status !== 'error') return null;
+  const cause = FAILURE[row.last_run?.failure_kind ?? ''];
+  const retry = row.retry_at && `thử lại lúc ${formatTime(row.retry_at)}`;
+  return [cause, retry].filter(Boolean).join(', ') || null;
 }
 
 /** Seconds of an ISO 8601 duration (P1DT2H30M, PT45S), or of a number of seconds. */

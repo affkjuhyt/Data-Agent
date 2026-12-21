@@ -835,7 +835,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
 | POST /v1/sources/{id}/jobs | name\*, mode\*, source\_object\*, target\_dataset\_id, cursor\_column, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns, ?dry\_run | IngestionJob; ?dry\_run=true chạy thử cấu hình trên 1.000 dòng, không ghi, trả mẫu và lỗi (thêm 12/10/2026) | 422 validation\_failed (incremental thiếu cursor\_column) |
-| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source\_state (in\_use, untested, paused, archived, deleted; 21/12/2026) | — |
+| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source\_state (in\_use, untested, paused, archived, deleted), retry\_at khi đang chờ thử lại (21/12/2026) | — |
 | PATCH /v1/jobs/{id} | name, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns | IngestionJob | — |
 | DELETE /v1/jobs/{id} | — | 204. Xoá mềm; bảng đã nạp và job\_run giữ nguyên (21/12/2026) | 404 not\_found; 409 invalid\_state (job chưa tạm dừng mà nguồn còn dùng) |
 | POST /v1/jobs/{id}:pause | reason\* | IngestionJob. BR-106 | — |

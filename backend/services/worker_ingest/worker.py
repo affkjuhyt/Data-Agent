@@ -800,6 +800,21 @@ _TRANSIENT_PG = (
 )
 
 
+# The same of the other drivers, whose error carries only the cause's type or an HTTP status.
+_CONFIG_DRIVER = re.compile(r"TLS|sslmode|certificate|\(ProgrammingError\)|\(40[0134]\)")
+# MySQL: access to the database, the login, an unknown database, rights on the table or a column.
+_CONFIG_MYSQL = {1044, 1045, 1049, 1142, 1143}
+
+
+def _driver_config(exc: source_drivers.DriverError) -> bool:
+    cause = exc.__cause__
+    return bool(_CONFIG_DRIVER.search(str(exc))) or (
+        cause is not None
+        # SQL Server's login refusal is read by its text: pymssql may keep an older error's number.
+        and ("Login failed" in str(cause) or next(iter(cause.args), None) in _CONFIG_MYSQL)
+    )
+
+
 def failure_kind(exc: BaseException) -> str:
     """config, transient or system: whether a person must act, a later run may pass, or it is ours."""
     if isinstance(exc, (SecretUnavailable, ValueError, *_CONFIG_PG)):
@@ -807,10 +822,7 @@ def failure_kind(exc: BaseException) -> str:
     if isinstance(exc, (*_TRANSIENT_PG, TimeoutError, ConnectionError, OSError)):
         return "transient"
     if isinstance(exc, source_drivers.DriverError):
-        text = str(exc)
-        return (
-            "config" if "TLS" in text or "sslmode" in text or "certificate" in text else "transient"
-        )
+        return "config" if _driver_config(exc) else "transient"
     return "system"
 
 

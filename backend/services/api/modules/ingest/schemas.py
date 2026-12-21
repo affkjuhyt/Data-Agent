@@ -115,7 +115,10 @@ class IngestionJobDryRun(BaseModel):
 class IngestionJobSummary(IngestionJobView):
     """GET /v1/jobs: the job with its latest run, lag and pending DLQ records (UC-04-09 step 1)."""
 
+    # The latest run that started; while a retry waits its turn, retry_at says when and this is the
+    # run that failed.
     last_run: JobRunView | None = None
+    retry_at: datetime.datetime | None = None
     lag_seconds: int | None = None
     dlq_pending: int = 0
     # Of those, the ones whose replay is on its way (an unhandled event): still pending until

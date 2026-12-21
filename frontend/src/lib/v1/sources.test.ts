@@ -402,6 +402,11 @@ describe('sources from the api', () => {
             job({ id: 'deleted', source_state: 'deleted' }),
             job({ id: 'archived', source_state: 'archived', status: 'paused', paused_reason: 'x' }),
             job({ id: 'failed' }),
+            job({
+              id: 'retried',
+              last_run: { status: 'failed', failure_kind: 'transient' },
+              retry_at: '2026-12-21T09:05:00',
+            }),
           ],
           next_page_token: '',
         }),
@@ -423,6 +428,7 @@ describe('sources from the api', () => {
       status_reason: 'cấu hình cần sửa',
       error: 'no such table',
     });
+    expect(byId.retried.status_reason).toBe('nguồn không phản hồi, thử lại lúc 09:05');
   });
 
   it('draws the 24-hour strip and today rows from the job runs, and names the source', async () => {

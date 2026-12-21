@@ -464,6 +464,26 @@ async def commit_upload(
     return await _commit_upload_impl(upload_id, principal, data_space, body)
 
 
+async def _retries_waiting(
+    session: AsyncSession, job_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, tuple[uuid.UUID, datetime.datetime]]:
+    """Each job's retry worker-ingest has queued for later: its run is already `running` in
+    job_run, while its event is held until next_attempt_at."""
+    outbox = ingest.Outbox
+    job_id = outbox.payload["job_id"].astext
+    rows = await session.execute(
+        select(job_id, outbox.aggregate_id, outbox.next_attempt_at).where(
+            outbox.event_type == "job_run.backfill_requested",
+            outbox.payload.has_key("retry_of"),
+            outbox.published_at.is_(None),
+            outbox.dead_at.is_(None),
+            outbox.next_attempt_at > func.now(),
+            job_id.in_([str(i) for i in job_ids]),
+        )
+    )
+    return {uuid.UUID(job): (run_id, at) for job, run_id, at in rows}
+
+
 @router.get(
     "/v1/jobs",
     response_model=Page[IngestionJobSummary],
@@ -508,12 +528,16 @@ async def list_jobs(
     async with transaction(ROLE, principal) as session:
         jobs, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
         ids = [j.id for j in jobs]
+        waiting = await _retries_waiting(session, ids)
         runs = {
             r.job_id: r
             for r in (
                 await session.scalars(
                     select(ingest.JobRun)
-                    .where(ingest.JobRun.job_id.in_(ids))
+                    .where(
+                        ingest.JobRun.job_id.in_(ids),
+                        ingest.JobRun.id.not_in([run_id for run_id, _ in waiting.values()]),
+                    )
                     .distinct(ingest.JobRun.job_id)
                     .order_by(ingest.JobRun.job_id, ingest.JobRun.started_at.desc())
                 )
@@ -562,6 +586,7 @@ async def list_jobs(
             IngestionJobSummary(
                 **_job_view(j).model_dump(),
                 last_run=JobRunView.model_validate(run, from_attributes=True) if run else None,
+                retry_at=waiting[j.id][1] if j.id in waiting else None,
                 lag_seconds=run.lag_seconds if run else None,
                 dlq_pending=pending.get(j.id, 0),
                 dlq_queued=queued.get(j.id, 0),

@@ -2086,7 +2086,7 @@
     "status",
     "source_id"
    ],
-   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source_state (in_use, untested, paused, archived, deleted; 21/12/2026)",
+   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source_state (in_use, untested, paused, archived, deleted), retry_at khi đang chờ thử lại (21/12/2026)",
    "errors": [],
    "request_text": "?status, ?source_id"
   },

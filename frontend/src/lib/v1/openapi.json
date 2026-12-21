@@ -25758,6 +25758,18 @@
       ],
       "title": "Paused Reason"
      },
+     "retry_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retry At"
+     },
      "retry_policy": {
       "default": "backoff_3",
       "title": "Retry Policy",

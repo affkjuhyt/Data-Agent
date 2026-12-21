@@ -15957,6 +15957,8 @@ export interface components {
             paused_at: string | null;
             /** Paused Reason */
             paused_reason: string | null;
+            /** Retry At */
+            retry_at?: string | null;
             /**
              * Retry Policy
              * @default backoff_3
