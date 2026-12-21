@@ -90,6 +90,11 @@ Gates: `make frontend-lint`, `make frontend-test`, `make deadcode` (knip — `To
 
 Mục tiêu: aside "Quyền và công cụ" từ `Fact` read-only thành khối sửa được khi `canManage`; lưu = version mới.
 
+0. **(dời từ Pha 1)** `ToolView` thêm `restricted_agent_kinds: list[str]` (mặc định `[]`, từ `tool_def`);
+   `api-types`; `Tool` nhận trường. Thêm chế độ `pick` cho `ToolLibrary`: props `mode`, `value: AgentTool[]`,
+   `onChange`, `agentKind`, `autonomy`; lọc công cụ `restricted_agent_kinds` không chứa `agentKind` và công cụ
+   `level=system` (không gán được); mỗi dòng nút gắn/bỏ; khởi `AgentTool` với `permission_level` map từ
+   `Tool.level`, `requires_checkpoint` theo BR-70.
 1. `AgentConfigPage.tsx` aside (~:432-461):
    - Khi `canManage`: "Công cụ" thành danh sách `AgentTool` + nút "Thêm công cụ" mở `Dialog` chứa
      `<ToolLibrary mode="pick" value={tools} onChange={setTools} agentKind={agent.kind} autonomy={autonomy} />`.
@@ -164,8 +169,16 @@ Gộp: thêm ~650, bớt ~110. Không bảng mới, không migration. Backend ch
 
 - **Pha 0 — xong** (gates xanh): `provider: "native"` trên `ToolView` + `GET /v1/tools`, type `Tool` + mock
   frontend, test khẳng định mọi công cụ `native`. mypy V3 sạch, frontend-lint sạch, 9/9 test `/v1/tools`.
+- **Pha 1 — xong** (gates xanh): component `ToolLibrary` (trích `ToolTable`/`ToolDetail`) + facet **Nguồn**
+  (`providerText`); `SkillsToolsPage` dùng `ToolLibrary`, giữ `ToolsByLevel` (quyết §7-4). Panel chi tiết thêm
+  dòng "Nguồn". Test facet nguồn + panel. frontend-lint sạch, 20/20 suite skills.
+  - **Điều chỉnh phạm vi**: chế độ `pick` **dời sang Pha 2** (dựng cạnh chỗ nối builder, vì cần `agentKind`,
+    `autonomy` và trường `restricted_agent_kinds` chưa lộ ở `ToolView`) — tránh mã suy đoán (rule kỹ thuật).
+    Pha 2 vì thế gồm: thêm `restricted_agent_kinds` vào `ToolView`, thêm chế độ `pick` cho `ToolLibrary`, nối
+    aside builder. Pha 1 thuần frontend, mọi dòng được dùng (knip sạch).
 
 ## 8. Xoá
 
-`ToolTable`, `ToolsByLevel` (nếu gộp), dialog chọn công cụ riêng của #2 → một `ToolLibrary`. Hai spec #2/#4 → gộp
-vào `ui.md`, xoá khỏi `docs/specs/`.
+`ToolTable`/`ToolDetail` → gộp vào `ToolLibrary` (đã làm, Pha 1). `ToolsByLevel` **giữ** (quyết §7-4). Dialog
+chọn công cụ riêng của #2 không dựng — builder dùng `ToolLibrary mode="pick"` (Pha 2). Hai spec #2/#4 → gộp vào
+`ui.md`, xoá khỏi `docs/specs/` ở Pha 4.
