@@ -52,8 +52,8 @@ production release. Operational procedures are in [`RUNBOOK.md`](./RUNBOOK.md).
   nobody uses yet (put in OpenBao by hand) only an organisation admin (`admin`) may name
   (`catalog/common.py`). The read AppRoles still read the whole organisation's `tenants/<org>/*`:
   that check is in the api, not yet in OpenBao.
-- A dataset derived from a table under an active access policy is `personal` (its maker's) until
-  its steward opens it: the policies are on the source table's columns and do not follow its rows.
+- A dataset derived from a personal table or one under an active access policy is `personal` (its
+  maker's) until a data admin opens it: neither the policies nor the scope follow its rows.
 - CI runs a **secret scan** (trivy `secret` scanner) over the tree.
 - **Action for prod:** rotate any credential that ever appeared in a template default;
   the prod overlay must drop all defaults.

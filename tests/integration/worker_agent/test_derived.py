@@ -149,7 +149,7 @@ async def test_rows_read_from_a_table_under_an_access_policy_stay_their_makers(
     )
     guarded = saved(bank, "rieng", derived.DERIVE, source_dataset_id=str(bank.loans), filters=[])
     await drain()
-    # Its rows left the policy's table: it is its maker's until a steward opens it.
+    # Its rows left the policy's table: it is its maker's until a data admin opens it.
     assert seed.one("SELECT scope, enabled FROM catalog.dataset WHERE id = %s", guarded) == (
         "personal",
         True,
@@ -158,3 +158,22 @@ async def test_rows_read_from_a_table_under_an_access_policy_stay_their_makers(
         "SELECT description FROM catalog.dataset WHERE id = %s", guarded
     )
     assert seed.one("SELECT scope FROM catalog.dataset WHERE id = %s", open_one) == "data_space"
+
+
+async def test_rows_read_from_a_personal_table_stay_their_makers(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    seed.one(
+        "UPDATE catalog.dataset SET scope = 'personal', created_by = %s WHERE id = %s RETURNING id",
+        bank.user,
+        bank.loans,
+    )
+    mine = saved(bank, "cua-toi", derived.SQL_DERIVED, sql="SELECT branch_code FROM loan")
+    await drain()
+    assert seed.one("SELECT scope, enabled FROM catalog.dataset WHERE id = %s", mine) == (
+        "personal",
+        True,
+    )
