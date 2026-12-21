@@ -7,8 +7,9 @@ The api registers the dataset, disabled, and emits on catalog.outbox:
   the Data Space that holds every table it reads (query_runs.sql_source).
 
 Either way the rows are read through the query executor as the person who saved (the Data Space
-boundary, the read-only guard and their column masks apply); read from a dataset under an active
-access policy, it is `personal` (its maker's) until a steward opens it, written to a workspace table whose
+boundary, the read-only guard and their column masks apply); read from a personal dataset or one
+under an active access policy, it is `personal` (its maker's) until a data admin opens it, written
+to a workspace table whose
 physical name is the server's (pipelines.physical_name), and the dataset is pointed at it,
 enabled, with lineage edges from what it was read from. A dataset is built once, when saved: a
 redelivered event finds it enabled and leaves it. write_mode merge needs a key the request does
@@ -27,7 +28,7 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import exists, or_, select, text
 from sqlglot import exp
 
 from libs import tabular
@@ -40,7 +41,7 @@ from services.worker_agent import column_edges
 from services.worker_agent.pipelines import _TYPES, MATERIALIZE_ROWS, physical_name
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.executor import run_query
-from services.worker_agent.query.scope import default_schema
+from services.worker_agent.query.scope import datasets_read
 
 logger = logging.getLogger(__name__)
 
@@ -66,21 +67,15 @@ async def _fail(org_id: uuid.UUID, dataset_id: uuid.UUID, actor: uuid.UUID, why:
 
 
 async def _inputs(
-    session: Any, space: uuid.UUID, source: catalog.Source, sql: str
+    session: Any, space: uuid.UUID, actor: uuid.UUID, source: catalog.Source, sql: str
 ) -> list[uuid.UUID]:
-    """The datasets of the Data Space the SQL reads, for lineage."""
-    dialect = dialect_of(source.kind)
-    tables = tables_of(check_read_only(sql, dialect), dialect)
-    schema = default_schema(source)
-    rows = (
-        await session.scalars(
-            select(catalog.Dataset).where(
-                catalog.Dataset.data_space_id == space, catalog.Dataset.deleted_at.is_(None)
-            )
-        )
-    ).all()
-    wanted = {(s or schema, n) for s, n in tables}
-    return [d.id for d in rows if (d.schema_name, d.table_name) in wanted]
+    """The datasets the SQL reads, resolved as the executor resolves them, so the policies it
+    applied are the ones the result is judged by; a table that is no dataset is refused."""
+    tables = tables_of(check_read_only(sql, dialect_of(source.kind)), dialect_of(source.kind))
+    read = await datasets_read(
+        session, data_space_id=space, principal_id=actor, source=source, tables=set(tables)
+    )
+    return [d.id for d in read]
 
 
 async def _build(
@@ -122,11 +117,19 @@ async def _build(
     ]
     rows = [[None if v is None else str(v) for v in row] for row in out.rows]
     async with scoped_session(QUERY_ROLE, event.org_id, actor) as session:
+        # A personal input is read under its maker's rights too: its rows must not reach the
+        # Data Space through a table derived from it.
         guarded = await session.scalar(
-            select(governance.AccessPolicy.id)
+            select(catalog.Dataset.id)
             .where(
-                governance.AccessPolicy.dataset_id.in_(inputs),
-                governance.AccessPolicy.status == "active",
+                catalog.Dataset.id.in_(inputs),
+                or_(
+                    catalog.Dataset.scope == "personal",
+                    exists().where(
+                        governance.AccessPolicy.dataset_id == catalog.Dataset.id,
+                        governance.AccessPolicy.status == "active",
+                    ),
+                ),
             )
             .limit(1)
         )
@@ -179,12 +182,13 @@ async def _build(
         dataset.schema_name, dataset.table_name = "workspace", table
         dataset.row_estimate, dataset.enabled = len(rows), True
         if guarded is not None:
-            # The policies of what it was read from are on those datasets' columns and do not
-            # follow its rows: it stays its maker's until a steward gives it its own.
+            # The policies and scope of what it was read from do not follow its rows: it stays
+            # its maker's until a data admin gives it its own and opens it.
             dataset.scope = "personal"
             dataset.description = (
                 f"{dataset.description or ''} Chỉ người tạo xem được: bảng gốc có chính sách"
-                " truy cập; steward gắn chính sách cho bảng này rồi mở cho Data Space."
+                " truy cập hoặc là bảng riêng; quản trị dữ liệu gắn chính sách cho bảng này"
+                " rồi mở cho Data Space."
             ).strip()[:2000]
         dataset.updated_by, dataset.updated_at = actor, _now()
     # DF-16: each column of the table linked to the source columns it was computed from.
@@ -277,7 +281,7 @@ async def sql_derived_requested(event: Event) -> None:
             raise _Refused("ghi gộp (merge) cần khoá dòng; hãy chọn thay thế hoặc nối thêm")
         async with scoped_session(QUERY_ROLE, event.org_id, actor) as session:
             source = await sql_source(session, space, sql)
-            inputs = await _inputs(session, space, source, sql)
+            inputs = await _inputs(session, space, actor, source, sql)
         await _build(event, source=source, sql=sql, inputs=inputs)
     except (_Refused, Unbuildable, SqlRejected) as exc:
         await _fail(event.org_id, dataset_id, actor, str(exc) or type(exc).__name__)

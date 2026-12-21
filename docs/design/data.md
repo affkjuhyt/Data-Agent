@@ -384,8 +384,9 @@ của nhau trên nguồn workspace dùng chung một id.
 Đường dẫn bí mật người dùng gọi tên cho connection hay source phải thuộc Data Space của họ: mọi source và connection
 từng dùng nó (kể cả đã xoá; source trên một connection thì tính connection) ở Data Space đó và cùng server. Đường
 dẫn chưa ai dùng chỉ quản trị tổ chức (`admin`) gọi tên được (`catalog/common.py`). Dataset dẫn xuất (`derived.py`)
-đọc từ một dataset có access policy đang bật thì `scope = personal` cho tới khi steward mở; `PATCH
-/v1/datasets/{id}` đổi `scope` chỉ khi là steward của bảng hoặc có `admin_data`. Policy backtest
+đọc từ một dataset `personal` hoặc có access policy đang bật thì `scope = personal` cho tới khi người có
+`admin_data` (quyền của route `PATCH /v1/datasets/{id}`) mở; các bảng đọc được giải như executor
+(`query/scope.datasets_read`), bảng không phải dataset thì từ chối. Policy backtest
 (`policy_backtests.py`) chỉ replay run `succeeded`, chạy lại `sql_executed` của run cộng thêm policy đang thử, với
 role `executed_as` của run.
 

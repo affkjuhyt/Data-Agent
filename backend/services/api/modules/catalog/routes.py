@@ -1713,14 +1713,6 @@ async def update_dataset(
     async with transaction(ROLE, principal) as session:
         row = await _dataset(session, principal, space, dataset_id, lock=True)
         still_current(request, row.updated_at)
-        # Who reads a table is its steward's call, or a data admin's, not any editor's.
-        if (
-            "scope" in sent
-            and body.scope != row.scope
-            and row.steward_id != principal.user_id
-            and "admin_data" not in principal.capabilities
-        ):
-            raise Problem(403, "forbidden", "Only the table's steward or a data admin sets scope.")
         columns = await _columns(session, row.id)
         by_id = {c.id: c for c in columns}
         names = {c.name for c in columns}
