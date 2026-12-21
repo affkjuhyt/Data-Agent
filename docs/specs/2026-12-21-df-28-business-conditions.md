@@ -1,7 +1,10 @@
 # DF-28 · Hạn định nghiệp vụ: bộ lọc có tên, có phiên bản, tổ hợp AND/OR/NOT, dùng lại qua nhiều metric
 
-Trạng thái: **đã duyệt (21/12/2026) — đang làm.** Chủ sản phẩm chốt cả 5 quyết định §10 theo đề xuất:
-Đ1 hoãn lồng, Đ2 hoãn segment, Đ3 cột JSON, Đ4 gãy biên dịch, Đ5 backend+compiler+YAML trước (FE pha 2).
+Trạng thái: **lõi đã làm (21/12/2026).** Chủ sản phẩm chốt cả 5 quyết định §10 theo đề xuất: Đ1 hoãn lồng,
+Đ2 hoãn segment, Đ3 cột JSON, Đ4 gãy biên dịch, Đ5 backend+compiler+YAML trước (FE pha 2). Đã landing trên
+nhánh `feat/df-28-business-conditions`: bảng + compiler cây AND/OR/NOT + loader (fail-closed theo Đ4, vá
+cảnh báo bảo mật column-mask) + nhập/xuất YAML. **Pha 2 (DF-28 còn mở):** REST CRUD + màn dựng cây + chuyển
+filter Actual/Budget DS-AW sang hạn định có tên + `business_condition_version_id[]` trên receipt.
 
 Ngày: 21/12/2026. Lấy ý tưởng từ nghiên cứu qData (`docs/research/qdata/warehouse-modeling.md` §2.3, §3.2,
 §4). **Không** đưa mã/tên lớp/prompt qData vào sản phẩm — chỉ tham chiếu thiết kế.

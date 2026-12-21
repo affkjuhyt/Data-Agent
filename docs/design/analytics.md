@@ -60,6 +60,18 @@ Hiểu câu hỏi, lập kế hoạch, đọc dữ liệu, tính, kiểm, vẽ, 
 Gộp theo cấp bậc là tool `rollup_hierarchy`. Không dùng LLM hay pandas cho so kỳ, tỷ trọng, độ dốc, top-k,
 so ngưỡng, đổi đơn vị, làm tròn, cộng dồn.
 
+### 3.1 Hạn định nghiệp vụ (DF-28)
+
+Một **hạn định nghiệp vụ** là bộ lọc có tên, có phiên bản, dùng lại qua nhiều chỉ số (ví dụ "Chỉ thực tế",
+"Loại trừ nội bộ"). Nó là **cây điều kiện đã định kiểu** — lá là một bộ lọc `{dimension, op, values}` như bộ
+lọc mặc định của metric, nhánh là `and`/`or`/`not` — nên **không có SQL thô**: compiler dịch cây sang mệnh đề
+WHERE bằng sqlglot, mọi giá trị là literal được trích dẫn (`compiler.condition_of`, `compile_condition`). Một
+chỉ số nêu các hạn định nó áp trong `metric_version.business_condition_codes`; compiler nối chúng bằng AND bên
+cạnh bộ lọc mặc định và bộ lọc câu hỏi. Hạn định có vòng đời như metric (bản nháp → chứng nhận qua maker-checker,
+OCC): `loader` chỉ nạp bản **certified**, nên chỉ số trỏ một hạn định chưa chứng nhận, hoặc có chiều người hỏi bị
+che (bảng ẩn/cột mask), sẽ **gãy biên dịch** `CONTRACT_MISMATCH` thay vì đọc nhầm phạm vi. Khai báo qua YAML
+semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`).
+
 ## 4. Tool `insights`
 
 `agentic/tools/insights.py` đọc một dataset có một thước đo theo một chiều bằng cùng mã đọc kết quả
