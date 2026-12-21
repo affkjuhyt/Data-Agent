@@ -107,7 +107,7 @@ function ValidityView({ v }: { v: DocumentValidity }) {
                 wrap
                 kind="ghost"
                 size="sm"
-                className="h-auto px-0 py-0 text-left underline-offset-2 hover:underline"
+                className="px-0 py-0 underline-offset-2 hover:underline"
                 onClick={() => navigate('data', 'DOCUMENT', v.document_id)}
               >
                 {v.title}

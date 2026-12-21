@@ -273,7 +273,7 @@ export function DataGrid({
           {fullError}
         </p>
       )}
-      <div className={cn('overflow-x-auto', fullLoading && 'opacity-55')}>
+      <div className={cn(fullLoading && 'opacity-55')}>
         <Table className="w-full border-collapse da-table">
           <thead>
             <tr>

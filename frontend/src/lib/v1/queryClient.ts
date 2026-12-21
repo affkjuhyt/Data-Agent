@@ -22,4 +22,9 @@ export const queryClient = new QueryClient({
   },
 });
 
-onWrite(() => void queryClient.invalidateQueries({ refetchType: 'none' }));
+onWrite(() => {
+  void queryClient.invalidateQueries({ refetchType: 'none' });
+  // A read in flight began before the write; it is cancelled and read again, or its answer would
+  // land after the mark above and count as fresh.
+  void queryClient.invalidateQueries({ predicate: (q) => q.state.fetchStatus === 'fetching' });
+});

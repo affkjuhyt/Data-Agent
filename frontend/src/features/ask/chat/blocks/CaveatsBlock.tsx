@@ -19,7 +19,7 @@ export function CaveatsBlock({ items }: { items: string[] }) {
         icon="alert"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-foreground da-label"
+        className="gap-da-xs px-0 py-0 text-foreground da-label"
       >
         Lưu ý ({items.length})
         <Icon

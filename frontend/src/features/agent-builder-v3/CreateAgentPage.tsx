@@ -459,7 +459,7 @@ function ProposalRow({
               setEditing(true);
             }}
             aria-label={`Sửa ${line.label}: ${line.text}`}
-            className="w-full rounded-sm px-da-sm py-[3px] text-left text-foreground da-body-small hover:bg-subtle"
+            className="w-full rounded-sm px-da-sm py-[3px] text-foreground da-body-small hover:bg-subtle"
           >
             {line.text}
           </Button>

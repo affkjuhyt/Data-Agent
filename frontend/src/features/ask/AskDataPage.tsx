@@ -259,7 +259,11 @@ export default function AskDataPage() {
       state={options}
       dispatch={dispatch}
       sending={sending}
-      onSend={ask}
+      onSend={(text) => {
+        // A question sent from higher up the thread brings the reader to it.
+        thread.scrollToBottom();
+        ask(text);
+      }}
       onStop={stop}
       model={model.data}
       agents={askable.data?.items}
@@ -329,7 +333,7 @@ export default function AskDataPage() {
             className="min-h-0 flex-1 overflow-y-auto"
           >
             {deletedId ? (
-              <div className="mx-auto w-full max-w-[720px] px-da-xl py-[8vh]">
+              <div className={cn(CHAT_COLUMN, 'py-[8vh]')}>
                 <Notice
                   tone="warning"
                   action={

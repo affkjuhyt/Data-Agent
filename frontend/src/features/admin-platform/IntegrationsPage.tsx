@@ -199,7 +199,7 @@ export default function IntegrationsPage() {
                               size="sm"
                               type="button"
                               onClick={() => setSelected(client.id)}
-                              className="flex w-full min-w-0 flex-col gap-[2px] text-left"
+                              className="flex w-full min-w-0 flex-col gap-[2px]"
                             >
                               <span className="truncate text-foreground da-body-strong">
                                 {client.name}

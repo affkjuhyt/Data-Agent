@@ -36,7 +36,7 @@ export function DataDoors({
                     wrap
                     kind="secondary"
                     onClick={() => onOpen(target)}
-                    className="h-auto w-full justify-start gap-da-lg rounded-lg border border-border bg-card px-da-md py-da-sm text-left hover:border-border-strong hover:bg-subtle"
+                    className="w-full gap-da-lg rounded-lg border border-border bg-card px-da-md py-da-sm hover:border-border-strong hover:bg-subtle"
                   >
                     <ConnectorIcon code={connector.code} size={32} />
                     <span className="flex min-w-0 flex-col">

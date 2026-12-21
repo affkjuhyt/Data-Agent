@@ -406,12 +406,11 @@ function TileRow({
             {proposed ? 'Đề xuất của agent' : KIND_LABEL[tile.kind]}
           </span>
           <Button
-            wrap
             kind="ghost"
             size="sm"
             onClick={onSelect}
             aria-pressed={selected}
-            className="h-auto min-w-0 flex-1 truncate px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
+            className="h-auto min-w-0 flex-1 justify-start truncate px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
           >
             {tile.title || KIND_LABEL[tile.kind]}
           </Button>

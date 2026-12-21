@@ -447,7 +447,7 @@ function ReconciliationBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
             size="sm"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-muted-foreground da-caption"
+            className="gap-da-xs px-0 py-0 text-muted-foreground da-caption"
           >
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
             Cách đối chiếu ({details.length})
@@ -548,7 +548,7 @@ function CodeBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         size="sm"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="h-auto w-full justify-start gap-da-sm rounded-none px-da-md py-da-sm text-left text-foreground da-label"
+        className="w-full gap-da-sm rounded-none px-da-md py-da-sm text-foreground da-label"
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
         {str(block.title) || 'Cách tính (Python)'}

@@ -177,7 +177,7 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
           </StatusChip>
         )}
         <TableToolbar view={fields} placeholder="Tìm trường…" searchLabel="Tìm trường" />
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
           <Table className="w-full min-w-[720px] border-collapse">
             <thead>
               <tr className={HEAD_ROW}>

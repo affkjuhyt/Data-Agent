@@ -150,7 +150,7 @@ export default function ExamplesPage() {
                             size="sm"
                             type="button"
                             onClick={() => setSelectedId(e.id)}
-                            className="text-left text-foreground da-body-strong"
+                            className="text-foreground da-body-strong"
                           >
                             {e.question}
                           </Button>

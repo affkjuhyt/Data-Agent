@@ -215,10 +215,10 @@ function ErrorGroups({
                       <span className="sr-only">{group.cause}</span>
                     </Checkbox>
                   </td>
-                  <td className="truncate px-da-md py-[9px] text-foreground da-body-strong">
+                  <td className="px-da-md py-[9px] text-foreground da-body-strong">
                     {group.cause}
                   </td>
-                  <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+                  <td className="px-da-md py-[9px] text-muted-foreground da-mono">
                     {group.table_name}
                   </td>
                   <td className="px-da-md py-[9px] text-foreground da-mono">

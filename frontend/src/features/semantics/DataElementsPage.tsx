@@ -229,12 +229,12 @@ export default function DataElementsPage() {
                           size="sm"
                           type="button"
                           onClick={() => setPicked(d.id)}
-                          className="da-mono text-left hover:underline"
+                          className="da-mono hover:underline"
                         >
                           {d.code}
                         </Button>
                       </td>
-                      <td className="truncate px-da-sm py-[7px]">
+                      <td className="px-da-sm py-[7px]">
                         {d.name} <span className="text-muted-foreground">{domainText(d)}</span>
                       </td>
                       <td className="px-da-sm py-[7px] da-mono">{d.base_type}</td>

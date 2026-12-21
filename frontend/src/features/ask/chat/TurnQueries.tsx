@@ -242,7 +242,7 @@ function QueryCard({
         size="sm"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="h-auto w-full justify-start gap-da-sm px-0 py-0 text-left"
+        className="w-full gap-da-sm px-0 py-0"
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-foreground da-body-strong">

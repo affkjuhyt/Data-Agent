@@ -205,7 +205,7 @@ function ExploreView({
         ) : (
           <>
             <TableToolbar view={view} placeholder="Tìm trong bảng…" searchLabel="Tìm trong bảng" />
-            <div className="overflow-x-auto rounded-md border border-border bg-card">
+            <div className="overflow-hidden rounded-md border border-border bg-card">
               <Table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-subtle text-left">

@@ -60,7 +60,7 @@ export function MobileHome({
                 onAsk(m.why ?? `${m.label || m.short_label} kỳ này thay đổi thế nào, vì sao?`)
               }
               aria-label={`Hỏi vì sao ${m.short_label} thay đổi`}
-              className="h-auto flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md text-left"
+              className="flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md"
             >
               <span className="text-muted-foreground da-caption">{m.short_label}</span>
               <span className="text-foreground da-metric">{m.value}</span>
@@ -111,7 +111,7 @@ function LinkCard({
       wrap
       kind="secondary"
       onClick={onClick}
-      className="h-auto items-center justify-start gap-da-sm rounded-lg border border-border bg-card p-da-md text-left"
+      className="items-center gap-da-sm rounded-lg border border-border bg-card p-da-md"
     >
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
         <span className="text-foreground da-heading-3">{title}</span>

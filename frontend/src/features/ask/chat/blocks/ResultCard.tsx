@@ -45,7 +45,7 @@ function DocumentTable({
   );
   const align = (c: string) => (numeric[c] ? 'text-right da-mono' : 'text-left');
   return (
-    <div className="overflow-x-auto">
+    <div>
       <Table className="w-full border-collapse da-table">
         <thead>
           <tr>

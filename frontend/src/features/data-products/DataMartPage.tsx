@@ -544,7 +544,7 @@ function StarModel({
           type="button"
           aria-pressed={selected === 'fact'}
           aria-label={`Bảng sự kiện ${mart.fact.name}`}
-          className="h-auto absolute text-left"
+          className="absolute"
           style={layout.fact}
           onClick={() => onSelect('fact')}
         >
@@ -563,7 +563,7 @@ function StarModel({
               aria-label={
                 suggested ? `${dimension.name}: chiều agent gợi ý, xem đề xuất` : dimension.name
               }
-              className="h-auto absolute text-left"
+              className="absolute"
               style={{ ...layout.slots[index], width: DIM_WIDTH }}
               onClick={() => (suggested ? onSuggestion() : onSelect(dimension.name))}
             >

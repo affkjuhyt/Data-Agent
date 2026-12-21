@@ -259,7 +259,7 @@ function WatchList({ items }: { items: Monitor[] }) {
                   <td className="px-da-md py-[10px]">
                     {m.last_fired_at ? whenText(m.last_fired_at) : '—'}
                   </td>
-                  <td className="truncate px-da-md py-[10px]">{m.channels_text}</td>
+                  <td className="px-da-md py-[10px]">{m.channels_text}</td>
                   <td className="py-[10px]">
                     <Menu
                       label={`Thao tác với ${m.name}`}

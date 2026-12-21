@@ -209,7 +209,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
             Không tài liệu nào có vấn đề mở hay trang không dùng được.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
             <Table className="w-full border-collapse">
               <thead>
                 <tr className={HEAD_ROW}>

@@ -248,7 +248,7 @@ function FactorTable({
                     type="button"
                     aria-pressed={f.id === current}
                     onClick={() => onSelect(f.id)}
-                    className="text-left hover:underline"
+                    className="hover:underline"
                   >
                     {f.name}
                   </Button>

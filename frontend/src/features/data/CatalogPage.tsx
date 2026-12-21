@@ -90,7 +90,7 @@ export default function CatalogPage() {
                             wrap
                             kind="ghost"
                             size="sm"
-                            className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
+                            className="px-0 py-0 text-foreground da-body-strong underline-offset-2 hover:underline"
                             onClick={() => open(asset.open)}
                           >
                             {asset.name}
@@ -102,7 +102,7 @@ export default function CatalogPage() {
                               wrap
                               kind="ghost"
                               size="sm"
-                              className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
+                              className="px-0 py-0 text-foreground underline-offset-2 hover:underline"
                               onClick={() => open(asset.sourceLink!)}
                             >
                               {asset.source}

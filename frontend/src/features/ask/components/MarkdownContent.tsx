@@ -144,9 +144,7 @@ export function MarkdownContent({
       </a>
     ),
     table: ({ children }) => (
-      <div className="overflow-x-auto">
-        <Table className="w-full border-collapse da-body-small">{children}</Table>
-      </div>
+      <Table className="w-full border-collapse da-body-small">{children}</Table>
     ),
     th: ({ children }) => (
       <th className="border-b border-border px-da-md py-da-sm text-left font-semibold">

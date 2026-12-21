@@ -50,7 +50,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   wrap?: boolean;
 }
 
-const WRAPS = 'h-auto min-h-7 shrink justify-start whitespace-normal py-1 text-left';
+const WRAPS = 'h-auto shrink justify-start whitespace-normal py-1 text-left';
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -82,7 +82,12 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-busy={busy || undefined}
         aria-busy={busy || undefined}
         onClick={inactive ? (event) => event.preventDefault() : onClick}
-        className={cn(variants({ kind, size }), wrap && WRAPS, className)}
+        className={cn(
+          variants({ kind, size }),
+          wrap && WRAPS,
+          wrap && (size === 'sm' ? 'min-h-7' : 'min-h-8'),
+          className,
+        )}
         {...rest}
       >
         {loading ? (

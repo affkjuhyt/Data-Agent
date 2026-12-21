@@ -225,8 +225,8 @@ function ColumnsTable({ columns }: { columns: ColumnProfile[] }) {
         <tbody>
           {view.rows.map((column) => (
             <tr key={column.name} className="border-b border-border">
-              <td className="truncate px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
-              <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+              <td className="px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
+              <td className="px-da-md py-[9px] text-muted-foreground da-mono">
                 {column.data_type}
               </td>
               <td

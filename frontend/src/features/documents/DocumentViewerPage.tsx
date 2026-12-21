@@ -705,7 +705,7 @@ function ChunksTab({ doc, onJump }: { doc: DocumentView; onJump: (page: number) 
                   wrap
                   kind="ghost"
                   onClick={() => onJump(c.page)}
-                  className="h-auto w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
+                  className="w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm hover:bg-subtle"
                 >
                   <span className="text-[12px] text-muted-foreground">
                     Trang {c.page}, đoạn {c.ordinal}

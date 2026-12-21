@@ -105,7 +105,7 @@ function PolicyList() {
                         kind="ghost"
                         size="sm"
                         type="button"
-                        className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
+                        className="flex min-w-0 flex-col gap-[2px]"
                         onClick={() => navigate('admin', 'POLICIES', policy.id)}
                       >
                         <span className="truncate text-foreground da-body-strong">

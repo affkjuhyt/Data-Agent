@@ -31,7 +31,7 @@ hiệu của họ.
 | Toast | `sonner` (`design-system/Toast.tsx`): thẻ sáng góc dưới phải, 2,5 giây, 5 giây khi có "Hoàn tác" |
 | Form | `react-hook-form` + `zod` (`design-system/Form.tsx`, §4.3) |
 | Biểu đồ | `recharts` |
-| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`): một câu trả lời còn mới 30 giây (mở lại màn trong khoảng đó không gọi API), mọi lần ghi thành công đánh dấu cả cache là cũ (`onWrite`, `lib/v1/queryClient.ts`); số đếm trên sidebar mới 5 phút |
+| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`): một câu trả lời còn mới 30 giây (mở lại màn trong khoảng đó không gọi API), mọi lần ghi thành công đánh dấu cả cache là cũ và đọc lại câu đang tải dở (`onWrite`, `lib/v1/queryClient.ts`); một POST chỉ đọc (`/query-runs`, `/explore/queries`, `…:preview`) không tính là ghi (`READ_POSTS`, `lib/v1/client.ts`); số đếm trên sidebar mới 5 phút |
 
 Không có UI kit nào khác (HeroUI đã gỡ).
 
@@ -43,7 +43,7 @@ biến chúng thành lớp Tailwind (`bg-card`, `text-muted-foreground`, `p-da-x
 | Vai | Token |
 | --- | --- |
 | Nền trang, bảng, lớp nổi | `--background`, `--card`, `--popover` (trắng) |
-| Nền phụ: panel lọc, thanh công cụ, hàng đang rê, sidebar | `--muted`, `--accent` |
+| Nền phụ: thanh công cụ, bảng chọn của nút lọc, hàng đang rê, sidebar | `--muted`, `--accent` |
 | Cột icon | `--shell`, `--shell-foreground`, `--shell-muted`, `--shell-hover` |
 | Chữ, chữ phụ | `--foreground`, `--muted-foreground` |
 | Đường kẻ, ô nhập | `--border`, `--border-strong`, `--input` |
@@ -91,7 +91,7 @@ Màn dùng `<Icon name>` (`design-system/Icon.tsx`): bộ SVG trong `design-syst
 - Mã màu trong component (§2.2); import kit ngoài `design-system/` từ một màn.
 - Chữ chạy ra ngoài khung. Bảng là `Table` của `design-system/` (kiểu shadcn: khung `overflow-x-auto`
   quanh `<table>`), tự tính độ rộng cột, không `table-fixed`: một cột không bao giờ hẹp hơn từ dài nhất của
-  nó, bảng rộng hơn cột chứa thì cuộn ngang. Ô bảng ngắt từ quá dài (`overflow-wrap: break-word`, `index.css`);
+  nó, bảng rộng hơn cột chứa thì cuộn ngang, nên ô bảng không `truncate` (chữ xuống dòng ở khoảng trắng);
   tiêu đề cột và `StatusChip` cắt bằng "…". Một `Button` mang chữ có thể dài (tên, câu hỏi, cả một thẻ) dùng
   `wrap`: xuống dòng và cao theo chữ thay vì cao cố định 28–32px. Một chữ trong flex có `min-w-0` và
   `break-words` hoặc `truncate`. Kiểm bằng cách quét các trang ở 1024, 1280 và 1440px: không phần tử chữ nào
@@ -244,7 +244,7 @@ Mỗi màn chọn một mẫu; không tự chế mẫu mới khi một mẫu dư
 
 | Mẫu | Bố cục | Dùng cho |
 | --- | --- | --- |
-| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
+| **A. Danh mục quản lý** | thanh "Tìm thấy X / Y", ô tìm, nút lọc theo nhóm có số đếm cạnh ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
 | **B. Bàn làm việc** | trái: danh sách bước hoặc đối tượng · giữa: trình soạn (SQL, công thức) · dưới hoặc phải: lưới kết quả có kiểu cột, số dòng, nút Chạy; tab Kết quả · Vết · Log | SQL, Chuẩn bị dữ liệu, bước của Pipeline, Kỹ năng |
 | **C. Dựng biểu đồ** | trái: trường dữ liệu · trên: kệ "Hiển thị" và "Theo" · phải: tuỳ chọn dạng accordion · giữa: biểu đồ, xuất | Khám phá |
 | **D. Đồ thị** | canvas nút-cạnh, phóng to, tìm nút · chọn nút mở panel chi tiết với thao tác | Lineage, luồng Pipeline, Semantic models |
@@ -266,7 +266,7 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
   ngay cạnh nó một nút lọc cho mỗi facet (`FacetFilter`, kiểu faceted filter của bảng shadcn: nút viền đứt
   ghi tên facet và giá trị đã chọn, bấm mở danh sách ô chọn kèm số hàng mỗi giá trị còn lại, có ô tìm khi quá
   8 giá trị), "Bỏ lọc (n)", ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6),
-  panel chi tiết (`detail`, `openKey`). Cột bên trái chỉ còn cho điều hướng riêng của trang (`facetsTop`, vd.
+  panel chi tiết (`detail`, `openKey`). Cột bên trái chỉ còn cho điều hướng riêng của trang (`nav`, vd.
   danh sách bộ sưu tập), không cho bộ lọc. Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage`
   chỉ đặt chỗ.
 - Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở

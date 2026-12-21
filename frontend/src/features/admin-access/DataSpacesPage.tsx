@@ -136,7 +136,7 @@ function DataSpaceList() {
                           kind="ghost"
                           size="sm"
                           type="button"
-                          className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
+                          className="flex min-w-0 flex-col gap-[2px]"
                           onClick={() => navigate('admin', 'DATA_SPACES', s.id)}
                         >
                           <span className="truncate text-foreground da-body-strong">{s.name}</span>

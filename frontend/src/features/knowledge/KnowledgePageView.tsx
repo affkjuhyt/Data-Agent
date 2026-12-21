@@ -483,7 +483,7 @@ function LinksCard({ page }: { page: KnowledgePage }) {
                   kind="ghost"
                   size="sm"
                   onClick={() => navigate('data', 'KNOWLEDGE', l.page_id ?? undefined)}
-                  className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
+                  className="px-0 py-0 text-foreground underline-offset-2 hover:underline"
                 >
                   {l.title}
                 </Button>

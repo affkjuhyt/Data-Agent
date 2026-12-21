@@ -755,7 +755,7 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
                     size="sm"
                     type="button"
                     onClick={() => onOpen(run.id)}
-                    className="text-left text-foreground hover:underline"
+                    className="text-foreground hover:underline"
                   >
                     {run.title}
                   </Button>

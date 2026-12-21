@@ -191,14 +191,14 @@ export default function RunsPage() {
                       className="cursor-pointer border-t border-border hover:bg-subtle focus-visible:bg-subtle"
                     >
                       <td className="px-da-lg py-da-md text-foreground da-mono">{run.code}</td>
-                      <td className="truncate px-da-md py-da-md text-foreground da-body-small">
+                      <td className="px-da-md py-da-md text-foreground da-body-small">
                         {run.title}
                       </td>
                       <td className="px-da-md py-da-md">
                         <AgentChip name={run.agent_name} status={status.chip} />
                       </td>
                       {showInitiator && (
-                        <td className="truncate px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
+                        <td className="px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
                           {run.initiated_label}
                         </td>
                       )}

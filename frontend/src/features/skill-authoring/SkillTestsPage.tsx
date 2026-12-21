@@ -264,7 +264,7 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                         type="button"
                         aria-pressed={c.id === failure?.case_id}
                         onClick={() => setSelected(c.id)}
-                        className="text-left hover:underline"
+                        className="hover:underline"
                       >
                         {c.name}
                       </Button>

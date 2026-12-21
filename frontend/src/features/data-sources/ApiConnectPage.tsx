@@ -458,9 +458,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                     <tbody>
                       {mappingView.rows.map((m) => (
                         <tr key={m.path} className="border-t border-border">
-                          <td className="truncate px-da-md py-da-sm text-foreground da-mono">
-                            {m.path}
-                          </td>
+                          <td className="px-da-md py-da-sm text-foreground da-mono">{m.path}</td>
                           <td className="px-da-md py-da-xs">
                             <Input
                               className="w-full"

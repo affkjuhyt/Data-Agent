@@ -186,14 +186,23 @@ function SidebarLink({
 
 const openGroupsKey = (area: AreaId) => `da.sidebar.open.${area}`;
 
+/** What localStorage kept for `area`; anything but a list of names (edited by hand) is nothing. */
+function storedGroups(area: AreaId): string[] {
+  try {
+    const kept: unknown = JSON.parse(window.localStorage.getItem(openGroupsKey(area)) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((label) => typeof label === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /** The sections open in `area`'s sidebar, kept in localStorage; `current`'s opens when it changes. */
 function useOpenGroups(
   area: AreaId,
   current: string | undefined,
 ): [ReadonlySet<string>, (label: string, open: boolean) => void] {
   const [open, setOpenState] = useState<ReadonlySet<string>>(() => {
-    const kept = window.localStorage.getItem(openGroupsKey(area));
-    const groups = new Set<string>(kept ? (JSON.parse(kept) as string[]) : []);
+    const groups = new Set<string>(storedGroups(area));
     if (current) groups.add(current);
     return groups;
   });

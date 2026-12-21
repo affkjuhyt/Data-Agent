@@ -274,13 +274,11 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                   const kind = CHANGE[change.kind];
                   return (
                     <tr key={change.column} className="border-b border-border">
-                      <td className="truncate px-da-lg py-[9px] text-foreground da-mono">
-                        {change.column}
-                      </td>
-                      <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+                      <td className="px-da-lg py-[9px] text-foreground da-mono">{change.column}</td>
+                      <td className="px-da-md py-[9px] text-muted-foreground da-mono">
                         {change.before ?? '—'}
                       </td>
-                      <td className="truncate px-da-md py-[9px] text-foreground da-mono">
+                      <td className="px-da-md py-[9px] text-foreground da-mono">
                         {change.after ?? '—'}
                       </td>
                       <td className="px-da-md py-[9px]">
@@ -344,7 +342,7 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                 <tbody>
                   {impactView.rows.map((item) => (
                     <tr key={item.object} className="border-b border-border">
-                      <td className="truncate px-da-lg py-[9px] text-foreground da-body-strong">
+                      <td className="px-da-lg py-[9px] text-foreground da-body-strong">
                         {item.object}
                       </td>
                       <td className="px-da-md py-[9px] text-muted-foreground da-body-small">

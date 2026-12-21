@@ -100,7 +100,7 @@ export function DataTable<T>({
   return (
     <div className="flex w-full flex-col gap-da-md">
       <TableToolbar view={view} placeholder={`Tìm trong ${label}`} searchLabel={`Tìm ${label}`} />
-      <div className="w-full overflow-x-auto rounded-md border border-border bg-card">
+      <div className="overflow-hidden rounded-md border border-border bg-card">
         <Table aria-label={label} className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-border bg-subtle text-muted-foreground da-caption">

@@ -46,7 +46,7 @@ export function ManagePage<T>({
   openKey,
   toolbar,
   body,
-  facetsTop,
+  nav,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -78,7 +78,7 @@ export function ManagePage<T>({
   /** Another drawing of the same rows in place of the table (a tree); search and facets still apply. */
   body?: ReactNode;
   /** A column left of the list: the page's own navigation (a collection list). */
-  facetsTop?: ReactNode;
+  nav?: ReactNode;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // A selection belongs to the rows in view: a new page, search or filter starts it again.
@@ -104,12 +104,12 @@ export function ManagePage<T>({
 
   return (
     <div className="flex min-h-0 flex-1 max-[767px]:flex-col">
-      {facetsTop && (
+      {nav && (
         <aside
           aria-label="Điều hướng"
           className="flex w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-card px-4 py-4 max-[767px]:w-full max-[767px]:border-b max-[767px]:border-r-0"
         >
-          {facetsTop}
+          {nav}
         </aside>
       )}
 

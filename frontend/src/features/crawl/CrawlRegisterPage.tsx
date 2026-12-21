@@ -270,7 +270,7 @@ export default function CrawlRegisterPage() {
                           {s.label}
                         </Checkbox>
                       </td>
-                      <td className="truncate px-da-lg py-[10px] text-foreground">{s.seed_url}</td>
+                      <td className="px-da-lg py-[10px] text-foreground">{s.seed_url}</td>
                       <td className="px-da-lg py-[10px] text-foreground">{s.format_label}</td>
                       <td className="px-da-lg py-[10px]">
                         <StatusChip tone={s.robots === 'allowed' ? 'success' : 'error'}>

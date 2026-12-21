@@ -649,7 +649,7 @@ function MembersTab({
             );
             return (
               <tr key={m.id} className="border-b border-border text-foreground last:border-b-0">
-                <td className="truncate px-da-md py-[9px] da-mono">{m.ref}</td>
+                <td className="px-da-md py-[9px] da-mono">{m.ref}</td>
                 <td className="px-da-md py-[9px]">{KIND_LABEL[m.member_kind]}</td>
                 <td className="px-da-md py-[9px] text-muted-foreground">{m.detail}</td>
                 <td className="px-da-md py-[9px]">

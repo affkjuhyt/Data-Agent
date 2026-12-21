@@ -267,7 +267,7 @@ function FindingsTable({
                   kind="ghost"
                   size="sm"
                   onClick={() => onSelect(f.id)}
-                  className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
+                  className="px-0 py-0 text-foreground underline-offset-2 hover:underline"
                 >
                   {f.subject_text}
                 </Button>

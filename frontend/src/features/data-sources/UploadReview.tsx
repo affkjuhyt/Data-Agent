@@ -385,7 +385,7 @@ function LayoutReview({
           <span className="text-muted-foreground da-caption">
             Xem trước các dòng đầu, như sẽ nạp
           </span>
-          <div className="overflow-x-auto rounded-md border border-border">
+          <div className="overflow-hidden rounded-md border border-border">
             <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">

@@ -133,7 +133,7 @@ export default function SkillLibraryPage() {
                       size="sm"
                       type="button"
                       onClick={() => navigate('agents', 'SKILL_RUN', s.id)}
-                      className="h-auto text-left text-foreground da-body-strong hover:underline"
+                      className="text-foreground da-body-strong hover:underline"
                     >
                       {s.name}
                     </Button>

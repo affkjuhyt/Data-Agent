@@ -176,7 +176,7 @@ function ViewCard({ view, name }: { view: PermissionView; name: string }) {
         <tbody>
           {columns.map((c) => (
             <tr key={c.name} className="border-t border-border">
-              <td className="truncate px-da-md py-da-sm text-foreground da-mono">{c.name}</td>
+              <td className="px-da-md py-da-sm text-foreground da-mono">{c.name}</td>
               <td
                 className={cn(
                   'px-da-md py-da-sm da-body-small',

@@ -141,16 +141,16 @@ export default function GlossaryPage() {
                           size="sm"
                           type="button"
                           onClick={() => setPicked(t.id)}
-                          className="text-left hover:underline"
+                          className="hover:underline"
                         >
                           {t.term}
                         </Button>
                       </td>
-                      <td className="truncate px-da-sm py-[7px]">
+                      <td className="px-da-sm py-[7px]">
                         <StatusChip tone="success">{t.maps_to}</StatusChip>{' '}
                         <span className="text-muted-foreground">{t.synonyms}</span>
                       </td>
-                      <td className="truncate px-da-sm py-[7px]">{t.data_space_text}</td>
+                      <td className="px-da-sm py-[7px]">{t.data_space_text}</td>
                       <td className="px-da-sm py-[7px]">
                         <StatusChip tone={STATUS[t.status].tone}>
                           {STATUS[t.status].label}

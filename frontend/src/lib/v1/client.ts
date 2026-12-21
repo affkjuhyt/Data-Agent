@@ -178,7 +178,9 @@ async function readTag(request: Request, path: string): Promise<string | null> {
   return res.ok ? res.headers.get('ETag') : null;
 }
 
-// Told of every successful write, so the query cache (queryClient.ts) never outlives one.
+// Told of every successful write, so the query cache (queryClient.ts) never outlives one. These
+// POSTs only read (a query run, an explore query, a preview), and run on every shelf change.
+const READ_POSTS = /^\/(query-runs|explore\/queries)$|:preview$/;
 let written: () => void = () => undefined;
 export function onWrite(listener: () => void): void {
   written = listener;
@@ -212,7 +214,7 @@ const v1Middleware: Middleware = {
       if (request.method === 'GET' && tag) etags.set(path, tag);
       else if (request.method !== 'GET') {
         etags.delete(path);
-        written();
+        if (!READ_POSTS.test(path)) written();
       }
       return undefined;
     }

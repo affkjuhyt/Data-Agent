@@ -296,7 +296,7 @@ function SourceRow({
             e.stopPropagation();
             onOpen();
           }}
-          className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
+          className="px-0 py-0 text-foreground da-body-strong underline-offset-2 hover:underline"
         >
           {source.name}
         </Button>

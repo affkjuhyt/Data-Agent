@@ -61,7 +61,7 @@ export function NeedsYouCard({
                     wrap
                     kind="ghost"
                     onClick={() => onOpenDetail(requestTarget(request))}
-                    className="h-auto w-full flex-col gap-da-sm rounded-none border-b border-border px-da-md py-da-md text-left hover:bg-subtle"
+                    className="w-full flex-col gap-da-sm rounded-none border-b border-border px-da-md py-da-md hover:bg-subtle"
                   >
                     <span className="text-foreground da-body-strong">{request.title}</span>
                     <span className="flex w-full items-center gap-da-md">

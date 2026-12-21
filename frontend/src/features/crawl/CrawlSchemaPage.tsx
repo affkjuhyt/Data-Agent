@@ -248,7 +248,7 @@ function SchemaBody({ sourceName, schema }: { sourceName: string; schema: CrawlS
                       (selected === f.name || (!selected && unsure.includes(f))) && 'bg-accent',
                     )}
                   >
-                    <td className="truncate px-da-lg py-[10px] da-mono">{f.name}</td>
+                    <td className="px-da-lg py-[10px] da-mono">{f.name}</td>
                     <td className="px-da-lg py-[10px]">{f.type}</td>
                     <td className="px-da-lg py-[10px]">{f.unit ?? '—'}</td>
                     <td className="px-da-lg py-[10px]">{f.required ? 'Có' : 'Không'}</td>

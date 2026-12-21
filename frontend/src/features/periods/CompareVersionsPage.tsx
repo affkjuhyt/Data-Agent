@@ -172,7 +172,7 @@ function ComparisonTable({
                     size="sm"
                     type="button"
                     onClick={() => onRetro(row.retro_change_id ?? '')}
-                    className="text-left text-primary hover:underline"
+                    className="text-primary hover:underline"
                   >
                     {row.reason}
                   </Button>

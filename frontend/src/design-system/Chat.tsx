@@ -35,20 +35,32 @@ export function useStickToBottom<T extends HTMLElement>(content: unknown) {
     setAtBottom(near);
   }, []);
   useLayoutEffect(toEnd, [content]);
-  // Charts and tables grow after the render that added them.
+  // Charts and tables grow after the render that added them; the scroller's child is swapped (the
+  // empty chat for the thread), so whatever child it holds now is the one watched.
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(toEnd);
-    for (const child of el.children) observer.observe(child);
-    return () => observer.disconnect();
+    const resize = new ResizeObserver(toEnd);
+    const watch = () => {
+      resize.disconnect();
+      for (const child of el.children) resize.observe(child);
+    };
+    const swaps = new MutationObserver(watch);
+    swaps.observe(el, { childList: true });
+    watch();
+    return () => {
+      swaps.disconnect();
+      resize.disconnect();
+    };
   }, []);
+  // Instant, not smooth: a smooth scroll fires scroll events above the end, which would read as
+  // the reader leaving it.
   const scrollToBottom = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     following.current = true;
     setAtBottom(true);
-    el.scrollTo?.({ top: el.scrollHeight, behavior: 'smooth' });
+    el.scrollTop = el.scrollHeight;
   }, []);
   return { ref, atBottom, onScroll, scrollToBottom };
 }

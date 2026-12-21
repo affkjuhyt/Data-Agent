@@ -317,7 +317,7 @@ function ProviderTable({
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm provider…" searchLabel="Tìm provider" />
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div className="overflow-hidden rounded-md border border-border">
         <Table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border bg-subtle">
@@ -425,7 +425,7 @@ function RoutingTable({ entries, full = false }: { entries: RoutingLogEntry[]; f
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm tác vụ, lý do…" searchLabel="Tìm trong nhật ký" />
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div className="overflow-hidden rounded-md border border-border">
         <Table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border bg-subtle">

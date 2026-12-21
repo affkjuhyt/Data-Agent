@@ -139,7 +139,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
                 size="sm"
                 type="button"
                 onClick={() => navigate('admin', 'ACCESS_REQUESTS')}
-                className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
+                className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm hover:bg-subtle"
               >
                 <Icon name="lock" className="text-warning" />
                 <span className="flex-1 text-foreground da-caption">
@@ -207,7 +207,7 @@ function MatrixTable({ matrix }: { matrix: PermissionMatrix }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm vai trò…" searchLabel="Tìm vai trò" />
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <Table className="w-full border-collapse">
           <thead>
             <tr className="bg-subtle text-muted-foreground da-label">
@@ -283,7 +283,7 @@ function MemberRow({ member }: { member: DataSpaceMember }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-da-md text-left"
+        className="flex w-full items-center gap-da-md"
       >
         {/* MemberDetail has no run state: an agent without one is not drawn as waiting. */}
         {member.principal_type === 'agent' && member.agent_status ? (

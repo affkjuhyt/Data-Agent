@@ -245,7 +245,7 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
               wrap
               kind="secondary"
               onClick={() => navigate('data', 'SOURCE', source.id)}
-              className="h-auto w-full flex-col gap-da-md rounded-lg border border-border p-da-md text-left hover:bg-subtle"
+              className="w-full flex-col gap-da-md rounded-lg border border-border p-da-md hover:bg-subtle"
             >
               <span className="flex w-full items-center gap-[10px]">
                 <ConnectorIcon code={source.connector} size={32} />
