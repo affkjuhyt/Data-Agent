@@ -51,7 +51,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sqlglot import exp, parse_one
@@ -238,6 +238,57 @@ def _condition(expr: exp.Expr, f: Filter) -> exp.Expr:
         null = exp.Is(this=expr, expression=exp.Null())
         return exp.not_(null) if f.op == "is_not_null" else null
     return _COMPARISONS[f.op](this=expr, expression=_literal(f.values[0]))
+
+
+MAX_CONDITION_DEPTH = 6
+
+
+@dataclass(frozen=True)
+class ConditionNode:
+    """A business condition as a tree (DF-28): a typed-filter leaf, or AND/OR/NOT of children."""
+
+    op: str  # "and" | "or" | "not" | "leaf"
+    leaf: Filter | None = None
+    children: tuple[ConditionNode, ...] = ()
+
+
+def condition_of(raw: Mapping[str, object], _depth: int = 0) -> ConditionNode:
+    """A stored condition tree as a ConditionNode. Leaves go through filter_of/check_filter; a
+    malformed tree (unknown op, a `not` without one child, an empty branch, too deep) is refused
+    rather than ignored — dropping a condition changes the figure without saying so."""
+    if _depth > MAX_CONDITION_DEPTH:
+        raise CompileError("CONTRACT_MISMATCH", "business condition nested too deep")
+    op = str(raw.get("op") or "").lower()
+    if op == "leaf":
+        leaf = raw.get("leaf")
+        if not isinstance(leaf, Mapping):
+            raise CompileError("CONTRACT_MISMATCH", "a condition leaf has no filter")
+        return ConditionNode("leaf", leaf=filter_of(leaf))
+    if op in ("and", "or", "not"):
+        raw_children = raw.get("children")
+        if not isinstance(raw_children, list | tuple) or not raw_children:
+            raise CompileError("CONTRACT_MISMATCH", f"condition {op} needs children")
+        if op == "not" and len(raw_children) != 1:
+            raise CompileError("CONTRACT_MISMATCH", "condition not takes exactly one child")
+        children = []
+        for c in raw_children:
+            if not isinstance(c, Mapping):
+                raise CompileError("CONTRACT_MISMATCH", "a condition child is not an object")
+            children.append(condition_of(c, _depth + 1))
+        return ConditionNode(op, children=tuple(children))
+    raise CompileError("CONTRACT_MISMATCH", f"unknown condition op {op!r}")
+
+
+def compile_condition(node: ConditionNode, leaf_to_expr: Callable[[Filter], exp.Expr]) -> exp.Expr:
+    """The tree as one boolean expression; `leaf_to_expr` turns a leaf Filter into its WHERE term
+    (the caller qualifies the dimension and reuses `_condition`)."""
+    if node.op == "leaf":
+        assert node.leaf is not None  # condition_of guarantees it
+        return leaf_to_expr(node.leaf)
+    parts = [compile_condition(c, leaf_to_expr) for c in node.children]
+    if node.op == "not":
+        return exp.not_(parts[0])
+    return exp.and_(*parts) if node.op == "and" else exp.or_(*parts)
 
 
 @dataclass(frozen=True)
