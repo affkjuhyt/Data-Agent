@@ -7,7 +7,7 @@ import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { EmptyState } from '../../../design-system/EmptyState';
 import { Notice } from '../../../design-system/Notice';
-import { formatDateTime } from '../../../lib/formatVN';
+import { formatDate, formatDateTime } from '../../../lib/formatVN';
 import { getAnswerReceipt } from '../../../lib/v1/answerReceipts';
 import { V1Error } from '../../../lib/v1/client';
 import { getQuestion, type AskOptions } from '../../../lib/v1/questions';
@@ -38,6 +38,27 @@ import './report.css';
  */
 
 type Question = Awaited<ReturnType<typeof getQuestion>>;
+
+/** What the printed figures stand for in time. Filed figures are dated by the filed period's
+ *  business date, which the worker writes into the question's as_of (AC-10-01-01), not by the time
+ *  the question was answered. */
+function dataAsOfText(
+  question: {
+    knowledge_mode: string;
+    knowledge_at: string | null;
+    as_of: string | null;
+    answered_at: string | null;
+  },
+  answeredAt: string,
+): string {
+  if (question.knowledge_mode === 'period_close')
+    return question.as_of
+      ? `số đã chốt của kỳ kết thúc ${formatDate(question.as_of)}`
+      : 'số đã chốt (không đọc được kỳ đã chốt nào)';
+  if (question.knowledge_mode === 'at' && question.knowledge_at)
+    return `dữ liệu như đã biết tại ${formatDateTime(question.knowledge_at)}`;
+  return `dữ liệu tới ${formatDateTime(question.answered_at ?? answeredAt)}`;
+}
 
 export default function AnswerReportPage() {
   const { routeId } = useAppState();
@@ -124,10 +145,7 @@ function ReportDocument({
     knowledge_mode: question.knowledge_mode as AskOptions['knowledge_mode'],
     knowledge_at: question.knowledge_at,
   };
-  const dataAsOf =
-    question.knowledge_mode === 'at' && question.knowledge_at
-      ? question.knowledge_at
-      : (question.answered_at ?? message.timestamp);
+  const dataAsOf = dataAsOfText(question, message.timestamp);
   const { answeredBy } = answeredByOf(question);
 
   // Drawn at once: "Tải PDF" prints inside its click, where a plain update would wait until after.
@@ -260,7 +278,7 @@ function ReportDocument({
       </div>
 
       <footer className="mt-da-xl hidden border-t border-border pt-da-sm text-muted-foreground da-caption print:block">
-        In bởi {user.name} lúc {formatDateTime(printedAt)} · dữ liệu tới {formatDateTime(dataAsOf)}
+        In bởi {user.name} lúc {formatDateTime(printedAt)} · {dataAsOf}
         {receiptCode && ` · Biên nhận ${receiptCode}`}
       </footer>
     </AnswerTheme>

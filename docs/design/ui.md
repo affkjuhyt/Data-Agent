@@ -665,7 +665,10 @@ in, bảng rộng xuống dòng trong ô và chữ nhỏ lại, biểu đồ r�
 khung hình) và vẽ không hoạt ảnh ở bản tài liệu, nên bản in có đủ cột và đường ngay khi hộp in mở. KPI, hình và dòng
 bảng không bị cắt giữa trang, bảng dài lặp hàng đầu; đoạn văn thì chảy sang trang sau. Thanh nút và mục lục ẩn khi in
 (`print:hidden`). Cuối bản in, một lần, là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ in, đặt ở
-`beforeprint` cho cả nút lẫn Ctrl+P> · dữ liệu tới <`knowledge_at` khi hỏi "Như tại…", không thì giờ trả lời> · Biên nhận <số>". Bản in chỉ có những
+`beforeprint` cho cả nút lẫn Ctrl+P> · <mốc của số> · Biên nhận <số>". Mốc của số theo cách đọc dữ liệu: "số đã chốt
+của kỳ kết thúc <ngày>" khi hỏi "Số đã chốt" (ngày nghiệp vụ của lần chốt, worker ghi vào `question.as_of`, AC-10-01-01;
+không đọc được kỳ nào thì nói vậy), "dữ liệu như đã biết tại <`knowledge_at`>" khi hỏi "Như tại…", không thì "dữ liệu
+tới <giờ trả lời>". Bản in chỉ có những
 gì người đọc thấy trên màn, qua đúng route và quyền của chat; biểu đồ là SVG, font tiếng Việt của trình duyệt.
 Không có dòng audit "đã xuất PDF", và người dùng chọn "Lưu thành PDF" trong hộp in. PDF dựng ở server và ảnh PNG
 của biểu đồ chưa làm.

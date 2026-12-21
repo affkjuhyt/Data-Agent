@@ -214,8 +214,28 @@ describe('AnswerReportPage', () => {
     print.mockRestore();
   });
 
+  it.each([
+    [
+      { knowledge_mode: 'period_close', as_of: '2013-12-31' },
+      'số đã chốt của kỳ kết thúc 31/12/2013',
+    ],
+    [{ knowledge_mode: 'period_close', as_of: null }, 'số đã chốt (không đọc được kỳ đã chốt nào)'],
+    [
+      { knowledge_mode: 'at', knowledge_at: '2026-12-01T17:00:00+07:00' },
+      'dữ liệu như đã biết tại 01/12/2026 17:00',
+    ],
+    [{ knowledge_mode: 'latest' }, 'dữ liệu tới 21/12/2026 09:13'],
+  ])('the print footer dates the figures as they were read (%o)', async (over, said) => {
+    asked = question(over);
+    draw();
+    expect(
+      await screen.findByText(new RegExp(`In bởi .* · ${said.replace(/[()]/g, '\\$&')}`)),
+    ).toBeInTheDocument();
+  });
+
   it('?print=1 opens the print dialog once the page is drawn, then leaves the URL', async () => {
     searchStr = 'print=1';
+    asked = question({ knowledge_mode: 'latest' });
     window.history.replaceState(null, '', `/analyst/artifact/${routeId}?print=1`);
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { rerender } = draw();
