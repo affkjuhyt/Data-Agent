@@ -1637,9 +1637,11 @@ CREATE TABLE context.semantic_dimension (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_dimension_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code)
 );
+COMMENT ON COLUMN context.semantic_dimension.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON TABLE context.semantic_dimension IS 'Chiều phân tích (ví dụ vùng, đơn vị, sản phẩm, kênh), có thể phân cấp. Use case: UC-07-01.';
 COMMENT ON COLUMN context.semantic_dimension.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_dimension.expression IS 'Cột hoặc biểu thức SQL';
@@ -1661,6 +1663,7 @@ CREATE TABLE context.semantic_measure (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_measure_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code),
   CHECK (aggregation IN ('sum','count','count_distinct','avg','min','max','last')),
@@ -1670,6 +1673,7 @@ COMMENT ON TABLE context.semantic_measure IS 'Độ đo gốc để ghép thành
 COMMENT ON COLUMN context.semantic_measure.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_measure.expression IS 'Ví dụ SUM(outstanding_amt)';
 COMMENT ON COLUMN context.semantic_measure.aggregation IS 'sum, count, count_distinct, avg, min, max, last';
+COMMENT ON COLUMN context.semantic_measure.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON COLUMN context.semantic_measure.additivity IS 'full, semi (không cộng theo thời gian), none (BR-117)';
 
 CREATE TABLE context.metric (
@@ -7126,6 +7130,8 @@ ALTER TABLE catalog.column_profile ADD CONSTRAINT column_profile_scan_run_id_fke
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_parent_dimension_id_fkey FOREIGN KEY (parent_dimension_id) REFERENCES context.semantic_dimension(id);
 ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
+ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
+ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
 ALTER TABLE context.metric_version ADD CONSTRAINT metric_version_metric_id_fkey FOREIGN KEY (metric_id) REFERENCES context.metric(id);
 ALTER TABLE context.value_index ADD CONSTRAINT value_index_dimension_id_fkey FOREIGN KEY (dimension_id) REFERENCES context.semantic_dimension(id) ON DELETE CASCADE;
 ALTER TABLE context.user_term_pref ADD CONSTRAINT user_term_pref_glossary_term_id_fkey FOREIGN KEY (glossary_term_id) REFERENCES context.glossary_term(id) ON DELETE CASCADE;

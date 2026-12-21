@@ -330,6 +330,11 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | PATCH | /v1/metrics/{id} | Sửa thuộc tính chỉ số | 07-01 | steward |
 | DELETE | /v1/metrics/{id} | Ngừng dùng chỉ số | 07-01 | steward |
 | POST | /v1/metrics/{id}/versions | Tạo phiên bản nháp | 07-01 | steward |
+| GET | /v1/data-elements | Chuẩn kiểu dữ liệu nghiệp vụ | 07-01 | ask |
+| POST | /v1/data-elements | Tạo chuẩn kiểu dữ liệu | 07-01 | steward |
+| GET | /v1/data-elements/{id} | Một chuẩn kiểu dữ liệu | 07-01 | ask |
+| PATCH | /v1/data-elements/{id} | Sửa chuẩn kiểu dữ liệu | 07-01 | steward |
+| POST | /v1/data-elements/{id}:retire | Ngừng dùng chuẩn kiểu dữ liệu | 07-01 | steward |
 | PATCH | /v1/metric-versions/{id} | Sửa phiên bản nháp (chỉ khi còn draft) | 07-01 | steward |
 | POST | /v1/metric-versions/{id}:preview | Chạy thử, so với bản đang dùng và số đã nộp | 07-01 | steward |
 | POST | /v1/relationships | Khai báo quan hệ | 07-02 | steward |
@@ -937,6 +942,11 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
 | POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
+| GET /v1/data-elements | ?status, ?q | Danh sách DataElement | — |
+| POST /v1/data-elements | code\*, name\*, base\_type\*, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 conflict (trùng mã) |
+| GET /v1/data-elements/{id} | — | DataElement | 404 not\_found |
+| PATCH /v1/data-elements/{id} | name, base\_type, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 invalid\_state (đã retired) |
+| POST /v1/data-elements/{id}:retire | — | DataElement (status retired) | 409 in\_use (còn measure/dimension tham chiếu) |
 | PATCH /v1/metric-versions/{id} | display\_name, description, expression, filters, unit, decimals, direction, period\_semantics, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 409 invalid\_state (bản không còn là nháp) |
 | POST /v1/metric-versions/{id}:preview | periods | 202, Location tới eval\_run. Chạy trên 6 kỳ, so với bản đang dùng và số đã nộp; tạo đề xuất metric\_change khi gửi duyệt | — |
 | POST /v1/relationships | from\_dataset\_id\*, from\_columns\*, to\_dataset\_id\*, to\_columns\*, cardinality\* | Relationship. Tạo ở trạng thái pending\_review (BR-100) | — |

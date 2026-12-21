@@ -77,6 +77,7 @@ function receiptsFixture(): ReceiptWire[] {
     runtime_version: 'runtime 3.4.0',
     freshness: [],
     retain_until: '2036-07-02',
+    filed_periods: [],
   };
   return [
     {

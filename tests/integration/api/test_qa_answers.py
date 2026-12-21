@@ -3,6 +3,7 @@ receipts (verify, replay) and the outbox rows each change writes."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import uuid
 
@@ -880,6 +881,56 @@ async def test_receipts_are_shown_sealed_and_verified(world: World, seed: Seed) 
         )
         assert tampered.status_code == 409 and tampered.json()["code"] == "conflict"
     assert [e for e, _, _ in events(seed, "qa", receipt_id)] == ["qa.receipt.hash_mismatch"]
+
+
+async def test_a_receipt_names_the_period_closes_its_filed_figures_were_read_from(
+    world: World, seed: Seed
+) -> None:
+    async with api_for(world) as api:
+        answer, plan = await answered(api, seed, world, in_scope=True)
+        receipt_id, number = receipt(seed, world, answer, plan)
+        assert (await api.get(f"/v1/answers/{answer}/receipt", headers=as_(world, "asker"))).json()[
+            "filed_periods"
+        ] == []
+
+        close = seed.row(
+            "period.period_close",
+            org_id=world.org,
+            data_space_id=world.space,
+            period_label="2013-12",
+            business_date=datetime.date(2013, 12, 31),
+            version=2,
+            status="filed",
+            snapshot_hash="snap-2",
+            closed_at=datetime.datetime(2014, 1, 5, tzinfo=datetime.UTC),
+        )
+        filed_run = seed.row(
+            "query.query_run",
+            org_id=world.org,
+            data_space_id=world.space,
+            caller_kind="question",
+            caller_id=uuid.uuid4(),
+            principal_id=world.users["asker"],
+            route="period_snapshot",
+            period_close_id=close,
+            sql_generated="-- filed",
+            sql_executed="-- filed",
+            row_count=1,
+            status="succeeded",
+        )
+        sql(
+            seed,
+            "SET session_replication_role = replica;"
+            " UPDATE qa.answer_receipt_figure SET query_run_id = %s WHERE receipt_id = %s;"
+            " SET session_replication_role = origin;",
+            filed_run,
+            receipt_id,
+        )
+        expected = [{"period_label": "2013-12", "business_date": "2013-12-31", "version": 2}]
+        by_answer = await api.get(f"/v1/answers/{answer}/receipt", headers=as_(world, "voter1"))
+        assert by_answer.json()["filed_periods"] == expected
+        by_number = await api.get(f"/v1/receipts/{number}", headers=as_(world, "asker"))
+        assert by_number.json()["filed_periods"] == expected
 
 
 @pytest.mark.req("AC-01-07-02", "AC-01-07-06")

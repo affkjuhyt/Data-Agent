@@ -1479,6 +1479,7 @@ async def list_tools(
                     if row.default_checkpoint == "none"
                     else row.default_checkpoint,
                     "provider": "native",
+                    "restricted_agent_kinds": row.restricted_agent_kinds,
                 }
             )
             for row in rows

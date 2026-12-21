@@ -2421,6 +2421,66 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements",
+   "summary": "Chuẩn kiểu dữ liệu nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements",
+   "summary": "Tạo chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Một chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Sửa chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements/{id}:retire",
+   "summary": "Ngừng dùng chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "PATCH",
    "path": "/v1/metric-versions/{id}",
    "summary": "Sửa phiên bản nháp",

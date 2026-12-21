@@ -22,6 +22,7 @@ from sqlalchemy import Select, func, or_, select, text, update
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, qa
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.models import period as period_models
 from libs.dataagent_db.models import query as query_models
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
@@ -60,6 +61,7 @@ from services.api.modules.qa.schemas import (
     FeedbackPatch,
     FeedbackToEval,
     FeedbackView,
+    FiledPeriodView,
     JobAccepted,
     LineageFigure,
     LineageView,
@@ -1369,6 +1371,30 @@ async def _receipt_view(session: Any, receipt: qa.AnswerReceipt) -> ReceiptView:
     return view
 
 
+async def _filed_periods(
+    principal: Principal, space: uuid.UUID, figures: list[ReceiptFigureView]
+) -> list[FiledPeriodView]:
+    # svc_qa does not read query runs; svc_query reads them and the period closes they name.
+    run_ids = {f.query_run_id for f in figures if f.query_run_id}
+    if not run_ids:
+        return []
+    close = period_models.PeriodClose
+    async with transaction(QUERY_ROLE, principal) as session:
+        rows = (
+            await session.execute(
+                select(close.period_label, close.business_date, close.version)
+                .join(query_models.QueryRun, query_models.QueryRun.period_close_id == close.id)
+                .where(
+                    query_models.QueryRun.id.in_(run_ids),
+                    query_models.QueryRun.data_space_id == space,
+                )
+                .distinct()
+                .order_by(close.business_date, close.version)
+            )
+        ).all()
+    return [FiledPeriodView(period_label=r[0], business_date=r[1], version=r[2]) for r in rows]
+
+
 @router.get(
     "/v1/answers/{id}/receipt",
     response_model=ReceiptView,
@@ -1386,7 +1412,9 @@ async def get_answer_receipt(
         )
         if receipt is None:
             raise Problem(404, "not_found", "This answer has no receipt.")
-        return await _receipt_view(session, receipt)
+        view = await _receipt_view(session, receipt)
+    view.filed_periods = await _filed_periods(principal, data_space, view.figures)
+    return view
 
 
 @router.get(
@@ -1433,6 +1461,7 @@ async def get_receipt(
         raise Problem(
             409, "conflict", "The receipt does not match its SHA-256 (hash_match = false)."
         )
+    view.filed_periods = await _filed_periods(principal, data_space, view.figures)
     return view
 
 

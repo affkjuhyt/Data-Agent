@@ -176,6 +176,23 @@ Gộp: thêm ~650, bớt ~110. Không bảng mới, không migration. Backend ch
     `autonomy` và trường `restricted_agent_kinds` chưa lộ ở `ToolView`) — tránh mã suy đoán (rule kỹ thuật).
     Pha 2 vì thế gồm: thêm `restricted_agent_kinds` vào `ToolView`, thêm chế độ `pick` cho `ToolLibrary`, nối
     aside builder. Pha 1 thuần frontend, mọi dòng được dùng (knip sạch).
+- **Pha 2 — xong** (gates xanh):
+  - Backend: `restricted_agent_kinds` trên `ToolView` (native, từ `tool_def`); `Tool` + mock nhận trường; test
+    field-set. mypy V3 sạch, 9/9 test `/v1/tools`.
+  - `ToolLibrary` thêm chế độ `pick` (nút Gắn/Bỏ mỗi dòng, `toAgentTool` map mức quyền + BR-70 checkpoint, lọc
+    bỏ `system` và `restricted_agent_kinds` sai `agentKind`).
+  - `SkillPickerDialog` mới (chọn kỹ năng, tìm; server là chốt phạm vi).
+  - `AgentConfigPage` aside sửa được khi `canManage`: `ToolsField` (danh sách + "Thêm công cụ" → Dialog chứa
+    `ToolLibrary pick`), `SkillsField` Segmented Off/All/Selected; lưu = `saveConfig` (version mới), `discard`
+    khôi phục; All = chụp `allSkillIds` lúc lưu. Không quản → giữ `Fact` read-only.
+  - Test: gắn công cụ (ẩn công cụ sai kind) + skills Off → body gửi đúng; Selected qua picker → 2 kỹ năng;
+    read-only khi thiếu quyền. frontend-lint sạch, agentBuilder 33/33.
+- **Pha 3 — xong** (gates xanh): ô chọn **loại** (`kind`) ở `CreateAgentPage` — `Select` mặc định theo
+  draft/template, `kindOverride` thắng, reset khi đổi mô tả/chọn mẫu, gửi `AgentCreate.kind`. Map nhãn loại
+  gom vào module dùng chung `features/agents/agentKind.ts` (`KIND_LABEL`/`AGENT_KINDS`), `AgentHubPage` dùng
+  chung (bỏ bản map trùng). Test: đổi loại → body `kind` đúng. frontend-lint sạch, agentBuilder+agentHub+skills 54+.
+  - **Sửa kèm**: commit Pha 2 lỡ lọt 2 lỗi lint (prettier `AgentConfigPage`, knip export thừa `toAgentTool`) do
+    kiểm bằng lệnh ghép che mất mã thoát của `make`; Pha 3 sửa cả hai, main xanh lại.
 
 ## 8. Xoá
 
