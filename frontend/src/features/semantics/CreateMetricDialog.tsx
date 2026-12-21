@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../design-system/Dialog';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
-import { Select } from '../../design-system/Select';
+import { MultiSelect, Select } from '../../design-system/Select';
 import { api, ok, type Page } from '../../lib/v1/client';
 import { createMetric, type NewMetric } from '../../lib/v1/metrics';
+import { listBusinessConditions } from '../../lib/v1/semanticLayer';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 const PERIODS: { value: NewMetric['period_semantics']; label: string }[] = [
@@ -34,6 +35,11 @@ export function CreateMetricDialog({
   onCreated: (metricId: string) => void;
 }) {
   const tables = useV1(['listTables', open], open ? listTables : null);
+  const conditions = useV1(
+    ['listBusinessConditions', open],
+    open ? () => listBusinessConditions({ status: 'active' }) : null,
+  );
+  const [conds, setConds] = useState<string[]>([]);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [expression, setExpression] = useState('');
@@ -50,6 +56,7 @@ export function CreateMetricDialog({
         unit: unit.trim() || null,
         period_semantics: period,
         canonical_dataset_id: table,
+        business_condition_codes: conds,
       }),
     { onSuccess: onCreated },
   );
@@ -62,6 +69,7 @@ export function CreateMetricDialog({
     setUnit('');
     setPeriod('sum_over_period');
     setTable(null);
+    setConds([]);
     setInvalid(undefined);
     create.reset();
   }, [open]);
@@ -140,6 +148,18 @@ export function CreateMetricDialog({
           }))}
           value={table}
           onChange={setTable}
+        />
+      </Field>
+      <Field label="Hạn định nghiệp vụ">
+        <MultiSelect
+          label="Hạn định nghiệp vụ"
+          placeholder="Không áp hạn định nào"
+          options={(conditions.data?.items ?? []).map((c) => ({
+            value: c.code,
+            label: `${c.display_name} (${c.code})`,
+          }))}
+          values={conds}
+          onChange={setConds}
         />
       </Field>
     </Dialog>

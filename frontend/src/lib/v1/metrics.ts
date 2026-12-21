@@ -43,6 +43,8 @@ export interface MetricVersion {
   certified_at: string | null;
   /** PROPOSAL: the certifier's name for the line under the title. */
   certified_by_name: string | null;
+  /** DF-28: named business conditions this version applies. */
+  business_condition_codes: string[];
   created_at: string;
 }
 
@@ -129,6 +131,7 @@ const readVersion = (
   status: raw.status as MetricVersionStatus,
   certified_at: raw.certified_at,
   certified_by_name: raw.certified_by_name ?? null,
+  business_condition_codes: raw.business_condition_codes ?? [],
   created_at: raw.created_at,
 });
 
@@ -209,6 +212,8 @@ export interface NewMetric {
   unit: string | null;
   period_semantics: MetricVersion['period_semantics'];
   canonical_dataset_id: string | null;
+  /** DF-28: named business conditions this metric applies. */
+  business_condition_codes?: string[];
 }
 
 /**
@@ -230,6 +235,7 @@ export const createMetric = async (metric: NewMetric): Promise<string> => {
           unit: metric.unit,
           period_semantics: metric.period_semantics,
           change_note: 'Tạo chỉ số',
+          business_condition_codes: metric.business_condition_codes ?? [],
         },
       } satisfies Schemas['MetricCreate'],
     }),
@@ -247,6 +253,8 @@ export interface MetricDraftEdit {
   period_semantics: MetricVersion['period_semantics'];
   time_grain: MetricVersion['time_grain'];
   change_note: string | null;
+  /** DF-28: named business conditions this version applies. */
+  business_condition_codes?: string[];
 }
 
 /** PATCH /v1/metric-versions/{id}: write the draft in place. Refused once it leaves draft. */

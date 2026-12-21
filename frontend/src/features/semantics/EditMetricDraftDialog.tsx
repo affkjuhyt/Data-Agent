@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../design-system/Dialog';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
-import { Select } from '../../design-system/Select';
+import { MultiSelect, Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
 import { updateMetricDraft, type MetricDraftEdit, type MetricVersion } from '../../lib/v1/metrics';
-import { useV1Mutation } from '../../lib/v1/useV1';
+import { listBusinessConditions } from '../../lib/v1/semanticLayer';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 const PERIODS: { value: MetricVersion['period_semantics']; label: string }[] = [
   { value: 'sum_over_period', label: 'Cộng trong kỳ (doanh thu, số giao dịch)' },
@@ -47,7 +48,12 @@ export function EditMetricDraftDialog({
   const [period, setPeriod] = useState<MetricVersion['period_semantics']>('sum_over_period');
   const [grain, setGrain] = useState<MetricVersion['time_grain']>('month');
   const [note, setNote] = useState('');
+  const [conds, setConds] = useState<string[]>([]);
   const [invalid, setInvalid] = useState<string>();
+  const conditions = useV1(
+    ['listBusinessConditions', version?.id ?? ''],
+    version ? () => listBusinessConditions({ status: 'active' }) : null,
+  );
   const save = useV1Mutation((edit: MetricDraftEdit) => updateMetricDraft(version!.id, edit), {
     invalidates: [['getMetric']],
     onSuccess: onSaved,
@@ -63,6 +69,7 @@ export function EditMetricDraftDialog({
     setPeriod(version.period_semantics);
     setGrain(version.time_grain);
     setNote(version.change_note ?? '');
+    setConds(version.business_condition_codes ?? []);
     setInvalid(undefined);
     save.reset();
   }, [version]);
@@ -89,6 +96,7 @@ export function EditMetricDraftDialog({
       period_semantics: period,
       time_grain: grain,
       change_note: note.trim() || null,
+      business_condition_codes: conds,
     });
   };
 
@@ -152,6 +160,18 @@ export function EditMetricDraftDialog({
       </Field>
       <Field label="Ghi chú thay đổi">
         <Input value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />
+      </Field>
+      <Field label="Hạn định nghiệp vụ">
+        <MultiSelect
+          label="Hạn định nghiệp vụ"
+          placeholder="Không áp hạn định nào"
+          options={(conditions.data?.items ?? []).map((c) => ({
+            value: c.code,
+            label: `${c.display_name} (${c.code})`,
+          }))}
+          values={conds}
+          onChange={setConds}
+        />
       </Field>
     </Dialog>
   );
