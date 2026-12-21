@@ -70,7 +70,13 @@ chỉ số nêu các hạn định nó áp trong `metric_version.business_condit
 cạnh bộ lọc mặc định và bộ lọc câu hỏi. Hạn định có vòng đời như metric (bản nháp → chứng nhận qua maker-checker,
 OCC): `loader` chỉ nạp bản **certified**, nên chỉ số trỏ một hạn định chưa chứng nhận, hoặc có chiều người hỏi bị
 che (bảng ẩn/cột mask), sẽ **gãy biên dịch** `CONTRACT_MISMATCH` thay vì đọc nhầm phạm vi. Khai báo qua YAML
-semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`).
+semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`) hoặc REST
+(`/v1/business-conditions`, OCC If-Match, bảo vệ phụ thuộc: không ngừng một hạn định đang được chỉ số dùng).
+
+Chứng nhận nhẹ như relationship (UC-07-03): gửi duyệt (`:submit`) đưa bản nháp sang `pending_review` và
+`semantic_review` mở một proposal; người thứ hai chấp nhận qua inbox (BR-100) thì bản thành `certified`
+(bản cũ `superseded`), không chạy eval set vì hạn định chưa tác động cho tới khi một chỉ số trỏ nó. Số áp
+hạn định mang `qa.answer_receipt.business_condition_version_ids` — truy về đúng phiên bản định nghĩa.
 
 ## 4. Tool `insights`
 

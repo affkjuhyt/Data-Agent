@@ -1,6 +1,10 @@
 # DF-28 pha 2 — authoring, chứng nhận, dùng thật cho hạn định nghiệp vụ
 
-Trạng thái: **đã duyệt (21/12/2026) — đang làm 2A+2C.** Chủ sản phẩm chốt cả 5 quyết định §9 theo đề xuất:
+Trạng thái: **2A+2C đã làm (21/12/2026)** trên nhánh `feat/df-28-pha-2`: schema (OCC qua ETag + cột receipt),
+REST CRUD + A2/A3 + bảo vệ phụ thuộc, chứng nhận nhẹ qua inbox, receipt `business_condition_version_ids`,
+dogfood DS-AW (reconcile khớp). **Còn pha 2B (FE)**, tách sang DF-28 (miền ui) — spec FE riêng sau.
+
+Trạng thái (lúc duyệt): **đã duyệt (21/12/2026) — đang làm 2A+2C.** Chủ sản phẩm chốt cả 5 quyết định §9 theo đề xuất:
 Đ-A chứng nhận nhẹ (pending_review→certified qua inbox), Đ-B làm 2A+2C trước — FE (2B) thành spec riêng sau,
 Đ-C thêm cột OCC `version`, Đ-D thêm cột receipt `business_condition_version_ids`, Đ-E mở rộng `make approve-space`.
 
