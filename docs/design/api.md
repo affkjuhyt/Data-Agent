@@ -452,8 +452,15 @@ xuất cũ không đụng tới thay đổi mới; nhận thì `apply_failed`); 
 `base_updated_at`. Đề xuất hết hạn (`housekeeping.expire_proposals`, 30 ngày) cũng kết thúc thay đổi của nó. Người
 khai báo bản nháp (`created_by`) không nhận đề xuất tạo của nó, dù người gửi sau cùng là người khác
 (`evidence[0].authored_by`).
-Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng và cột khoá, sửa nêu từng trường trước và
-sau, ngừng dùng nêu lý do.
+Chiều và measure (UI-36, `action: "parts"`, `fields {dimensions, measures}` là các op): worker chạy chỉ đọc
+`SELECT <biểu thức> FROM <bảng> LIMIT 1` cho mỗi biểu thức thêm hay đổi, với danh tính người yêu cầu; trượt thì
+`check_result` nêu mã, không đề xuất. Diff `{action: "parts", dimensions, measures}`; `apply` kiểm mọi op trước khi
+ghi (giá trị `before` còn khớp, mã thêm còn trống, phần bị khoá chỉ đổi tên, đơn vị, phần đang được dùng không bỏ:
+cùng luật `parts_in_use` của api, đọc lại lúc áp), rồi ghi tất cả hoặc không gì. Đề xuất tạo của bản nháp cũng
+chạy biểu thức của chiều, measure nó có, kèm chúng vào diff cùng `parts_digest` (sha256 của chúng, theo mã); nhận
+mà chúng đã khác thì `apply_failed`, bản nháp giữ nguyên.
+Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng, cột khoá và biểu thức từng chiều, measure,
+sửa nêu từng trường trước và sau, `parts` nêu từng op (thêm, sửa từng giá trị, bỏ), ngừng dùng nêu lý do.
 
 Nạp YAML (`semantic_yaml.import_model`, `make semantic-import`) vẫn ghi thẳng, trừ thực thể có thay đổi đang chờ:
 nó bị bỏ qua cùng chiều và measure của nó, báo cáo đếm `semantic_model: skipped_pending` và nêu mã.

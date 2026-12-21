@@ -523,6 +523,17 @@ ENTITY_FIELDS = {
     "key_columns": "Cột khoá",
 }
 
+# An entity's parts (api context DimensionOp / MeasureOp), as the reviewer reads them.
+PART_KIND = {"dimensions": "chiều", "measures": "measure"}
+PART_FIELDS = {
+    "name": "tên",
+    "expression": "biểu thức",
+    "is_time": "thời gian",
+    "aggregation": "cách gộp",
+    "additivity": "cộng gộp",
+    "unit": "đơn vị",
+}
+
 
 async def _entity(d: dict[str, Any], ask: _Ask) -> Described:
     """worker_agent semantic_review._open_entity: create, update (before/after) or retire."""
@@ -547,12 +558,21 @@ async def _entity(d: dict[str, Any], ask: _Ask) -> Described:
         fields = [_field("Mã", code)] + [
             _field(label, shown(key, d.get(key))) for key, label in ENTITY_FIELDS.items()
         ]
-        table, keys = shown("primary_dataset_id", d.get("primary_dataset_id")), fields[-1].after
+        table, keys = shown("primary_dataset_id", d.get("primary_dataset_id")), fields[4].after
+        fields += [
+            _field(
+                f"{PART_KIND[kind].capitalize()} {_str(part.get('code'))}", part.get("expression")
+            )
+            for kind in PART_KIND
+            for part in _parts(d, kind)
+        ]
         return f"Thêm thực thể {name} ({code}) trên bảng {table}, khoá {keys}.", fields
     entity = _named(names, "entity", ask.target_ref)
     called = f"{entity.name} ({code})" if entity is not None and entity.name != code else code
     if action == "retire":
         return f"Ngừng dùng thực thể {called}.", [_field("Lý do", d.get("reason"))]
+    if action == "parts":
+        return _entity_parts(d, called)
     if action != "update":
         raise _Shape
     before, after = sides
@@ -565,6 +585,38 @@ async def _entity(d: dict[str, Any], ask: _Ask) -> Described:
     ]
     said = ", ".join(ENTITY_FIELDS[key].lower() for key in changed)
     return f"Sửa thực thể {called}: {said}.", fields
+
+
+def _parts(d: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    parts = d.get(kind) or []
+    if not isinstance(parts, list):
+        raise _Shape
+    return [_record(part) for part in parts]
+
+
+def _entity_parts(d: dict[str, Any], called: str) -> Described:
+    """One field per op of the api's POST /v1/entities/{key}/parts: an update, one per value."""
+    fields: list[SummaryField] = []
+    for kind, noun in PART_KIND.items():
+        for op in _parts(d, kind):
+            what = f"{noun} {_str(op.get('code'))}"
+            if op.get("op") == "add":
+                fields.append(_field(f"Thêm {what}", op.get("expression")))
+            elif op.get("op") == "remove":
+                fields.append(_field(f"Bỏ {what}"))
+            elif op.get("op") == "update":
+                before = _record(op.get("before"))
+                fields += [
+                    _field(f"Sửa {what}: {label}", op[key], before.get(key))
+                    for key, label in PART_FIELDS.items()
+                    if key in op
+                ]
+            else:
+                raise _Shape
+    ops = sum(len(_parts(d, kind)) for kind in PART_KIND)
+    if not ops:
+        raise _Shape
+    return f"Sửa chiều, measure của thực thể {called}: {ops} thay đổi.", fields
 
 
 async def _example(d: dict[str, Any], ask: _Ask) -> Described:
