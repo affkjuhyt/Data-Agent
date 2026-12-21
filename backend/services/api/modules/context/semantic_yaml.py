@@ -52,6 +52,12 @@ or changed metric gets a draft version (BR-26), each with the outbox event the A
 emits, so review (UC-07-03) is the same as for a steward's edit. Entities, dimensions and
 measures have no review of their own; they are written as read, matched by code.
 
+`business_conditions` are named, reusable filters (DF-28): `{code, label, tree}`, where `tree` is a
+typed-condition tree `{op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: [...]}`. A
+metric names the ones it applies in its `business_conditions: [CODE, ...]`, ANDed in at compile
+time. Imported like a metric — the condition gets a draft version promoted through maker-checker —
+so a reader uses it only once certified; the compiler is the authority on the tree's shape.
+
 Run where the api runs (it reads DATAAGENT_DB_URL__SVC_CONTEXT):
 
     python -m services.api.modules.context.semantic_yaml export --org <org id> --space <code>
@@ -144,7 +150,18 @@ class MetricDef(_Item):
     additivity: Literal["full", "semi", "none"] = "none"
     dimensions: list[str] = Field(default_factory=list)
     filters: list[dict[str, Any]] = Field(default_factory=list)
+    business_conditions: list[str] = Field(default_factory=list)
     legal_basis: str | None = None
+
+
+class BusinessConditionDef(_Item):
+    """A named, reusable filter (DF-28): a typed-condition tree ANDed into metrics that name it.
+    A node is {op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: [...]}."""
+
+    code: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
+    label: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    tree: dict[str, Any] = Field(default_factory=dict)
 
 
 class SynonymDef(_Item):
@@ -178,6 +195,7 @@ class SemanticFile(_Item):
     version: Literal[1] = 1
     semantic_models: list[SemanticModelDef] = Field(default_factory=list)
     relationships: list[RelationshipDef] = Field(default_factory=list)
+    business_conditions: list[BusinessConditionDef] = Field(default_factory=list)
     metrics: list[MetricDef] = Field(default_factory=list)
     synonyms: list[SynonymDef] = Field(default_factory=list)
     glossary: list[GlossaryDef] = Field(default_factory=list)
@@ -304,7 +322,10 @@ async def _datasets(session: AsyncSession, data_space: uuid.UUID) -> Datasets:
     return Datasets(by_name, ambiguous)
 
 
-def _chosen(versions: Sequence[context.MetricVersion], current: int | None) -> Any:
+def _chosen(
+    versions: Sequence[context.MetricVersion | context.BusinessConditionVersion],
+    current: int | None,
+) -> Any:
     """The version a reader uses (semantic/loader.py): the current one when certified, else the
     certified one, else the newest."""
     by_no = {v.version: v for v in versions}
@@ -420,6 +441,8 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
         )
         if v.legal_basis:
             item["legal_basis"] = v.legal_basis
+        if v.business_condition_codes:
+            item["business_conditions"] = sorted(v.business_condition_codes)
         metrics.append(item)
     metric_code = {
         m.id: m.code
@@ -444,12 +467,43 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
             if syn.target_kind == "value" and syn.target_value:
                 entry["value"] = syn.target_value
             synonyms.append(entry)
+    business_conditions = []
+    for bc in (
+        await session.scalars(
+            select(context.BusinessCondition)
+            .where(
+                context.BusinessCondition.data_space_id == data_space,
+                context.BusinessCondition.status != "retired",
+            )
+            .order_by(context.BusinessCondition.code)
+        )
+    ).all():
+        bc_versions = (
+            await session.scalars(
+                select(context.BusinessConditionVersion).where(
+                    context.BusinessConditionVersion.business_condition_id == bc.id
+                )
+            )
+        ).all()
+        chosen = _chosen(bc_versions, bc.current_version)
+        if chosen is None:
+            continue
+        condition: dict[str, Any] = {
+            "code": bc.code,
+            "label": chosen.display_name or bc.display_name,
+            "tree": chosen.tree,
+        }
+        if bc.description:
+            condition["description"] = bc.description
+        business_conditions.append(condition)
     out: dict[str, Any] = {
         "version": FORMAT_VERSION,
         "semantic_models": models,
         "relationships": relationships,
         "metrics": metrics,
     }
+    if business_conditions:
+        out["business_conditions"] = business_conditions
     if synonyms:
         out["synonyms"] = synonyms
     glossary = []
@@ -484,6 +538,36 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
 def dump(model: dict[str, Any]) -> str:
     text: str = yaml.safe_dump(model, allow_unicode=True, sort_keys=False, width=100)
     return text
+
+
+def _condition_dims(tree: Any, where: str, problems: list[str], depth: int = 0) -> set[str]:
+    """Leaf dimensions a condition tree names; records a problem for a malformed tree. The worker's
+    compiler.condition_of is the authority at compile time; this is the file-level shape check (the
+    api must not import the worker), like the light check on a metric's filters."""
+    if depth > 6:
+        problems.append(f"{where}: cây điều kiện lồng quá sâu")
+        return set()
+    if not isinstance(tree, dict):
+        problems.append(f"{where}: nút điều kiện không phải object")
+        return set()
+    op = str(tree.get("op") or "").lower()
+    if op == "leaf":
+        leaf = tree.get("leaf")
+        if not isinstance(leaf, dict) or not leaf.get("dimension"):
+            problems.append(f"{where}: lá thiếu dimension")
+            return set()
+        return {str(leaf["dimension"])}
+    if op in ("and", "or", "not"):
+        children = tree.get("children")
+        if not isinstance(children, list) or not children or (op == "not" and len(children) != 1):
+            problems.append(f"{where}: {op} cần số con hợp lệ")
+            return set()
+        out: set[str] = set()
+        for child in children:
+            out |= _condition_dims(child, where, problems, depth + 1)
+        return out
+    problems.append(f"{where}: op lạ {op!r}")
+    return set()
 
 
 def _check(file: SemanticFile, datasets: Datasets, known: set[str]) -> None:
@@ -532,6 +616,21 @@ def _check(file: SemanticFile, datasets: Datasets, known: set[str]) -> None:
                 f"metrics.{metric.name}: time_dimension {metric.time_dimension} không phải chiều"
                 " thời gian của tệp"
             )
+    condition_names = [c.code for c in file.business_conditions]
+    twice = sorted({n for n in condition_names if condition_names.count(n) > 1})
+    if twice:
+        problems.append(f"business_conditions: mã lặp lại {', '.join(twice)}")
+    for cond in file.business_conditions:
+        where = f"business_conditions.{cond.code}"
+        used = _condition_dims(cond.tree, where, problems)
+        unknown_dims = sorted(used - dims)
+        if unknown_dims:
+            problems.append(f"{where}: chiều chưa định nghĩa {', '.join(unknown_dims)}")
+    condition_codes = set(condition_names)
+    for metric in file.metrics:
+        unknown = sorted(set(metric.business_conditions) - condition_codes)
+        if unknown:
+            problems.append(f"metrics.{metric.name}: hạn định chưa định nghĩa {', '.join(unknown)}")
     metric_names = {m.name for m in file.metrics}
     for syn in file.synonyms:
         where = f"synonyms.{syn.phrase}"
@@ -572,6 +671,7 @@ def _version_values(m: MetricDef, dim_ids: dict[str, uuid.UUID]) -> dict[str, An
         "allowed_dimensions": sorted((dim_ids[d] for d in m.dimensions), key=str),
         "additivity": m.additivity,
         "legal_basis": m.legal_basis,
+        "business_condition_codes": list(m.business_conditions),
     }
 
 
@@ -580,7 +680,7 @@ def _same(row: context.MetricVersion, values: dict[str, Any]) -> bool:
         have = getattr(row, key)
         if key == "allowed_dimensions":
             have, value = sorted(map(str, have or ())), sorted(map(str, value))
-        elif key == "filters":
+        elif key in ("filters", "business_condition_codes"):
             have = list(have or ())
         if have != value:
             return False
@@ -736,6 +836,93 @@ async def import_model(
             status=rel.status,
         )
         report.count("relationship", "created")
+
+    # Business conditions (DF-28): the parent is active; its definition is a draft version like a
+    # metric's, promoted to certified through maker-checker before a reader uses it (loader loads
+    # only certified ones, so a metric referencing a still-draft condition fails closed).
+    for cond in file.business_conditions:
+        row = await by_code(context.BusinessCondition, cond.code)
+        if row is None:
+            row = context.BusinessCondition(
+                id=uuid7(),
+                org_id=principal.org_id,
+                data_space_id=data_space,
+                code=cond.code,
+                display_name=cond.label,
+                description=cond.description,
+                current_version=1,
+                status="active",
+                created_by=principal.user_id,
+                **who,
+            )
+            session.add(row)
+            await session.flush()
+            first = context.BusinessConditionVersion(
+                id=uuid7(),
+                org_id=principal.org_id,
+                business_condition_id=row.id,
+                version=1,
+                display_name=cond.label,
+                tree=cond.tree,
+                status="draft",
+            )
+            session.add(first)
+            emit(
+                session,
+                principal,
+                "business_condition",
+                row.id,
+                "business_condition.created",
+                business_condition_id=row.id,
+                data_space_id=data_space,
+                code=row.code,
+                status=row.status,
+                version_id=first.id,
+                created_by=principal.user_id,
+            )
+            report.count("business_condition", "created")
+            continue
+        bc_versions = (
+            await session.scalars(
+                select(context.BusinessConditionVersion).where(
+                    context.BusinessConditionVersion.business_condition_id == row.id
+                )
+            )
+        ).all()
+        bc_latest = max(bc_versions, key=lambda v: v.version) if bc_versions else None
+        bc_certified = max(
+            (v for v in bc_versions if v.status == "certified"),
+            key=lambda v: v.version,
+            default=None,
+        )
+        if any(v is not None and v.tree == cond.tree for v in (bc_latest, bc_certified)):
+            report.count("business_condition", "unchanged")
+            continue
+        bc_version = context.BusinessConditionVersion(
+            id=uuid7(),
+            org_id=principal.org_id,
+            business_condition_id=row.id,
+            version=(bc_latest.version if bc_latest else 0) + 1,
+            display_name=cond.label,
+            tree=cond.tree,
+            status="draft",
+        )
+        session.add(bc_version)
+        row.updated_by, row.updated_at = principal.user_id, now()
+        emit(
+            session,
+            principal,
+            "business_condition_version",
+            bc_version.id,
+            "business_condition_version.created",
+            business_condition_id=row.id,
+            version_id=bc_version.id,
+            version=bc_version.version,
+            data_space_id=data_space,
+            status=bc_version.status,
+            created_by=principal.user_id,
+        )
+        report.count("business_condition", "updated")
 
     for defn in file.metrics:
         values = _version_values(defn, dim_ids)
