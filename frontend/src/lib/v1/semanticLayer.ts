@@ -333,6 +333,51 @@ export const updateDataElement = async (
 export const retireDataElement = async (id: string) =>
   ok<DataElementWire>(api.POST('/v1/data-elements/{id}:retire', { params: { path: { id } } }));
 
+/* ─── Hạn định nghiệp vụ (DF-28) ─────────────────────────────────────── */
+
+export type BusinessConditionWire = components['schemas']['BusinessConditionView'];
+export type BusinessConditionDetailWire = components['schemas']['BusinessConditionDetail'];
+
+export const listBusinessConditions = async (query?: { status?: string; q?: string }) =>
+  ok<Page<BusinessConditionWire>>(
+    api.GET('/v1/business-conditions', { params: { query: { page_size: 500, ...query } } }),
+  );
+
+export const getBusinessCondition = async (id: string) =>
+  ok<BusinessConditionDetailWire>(
+    api.GET('/v1/business-conditions/{id}', { params: { path: { id } } }),
+  );
+
+export const createBusinessCondition = async (
+  body: components['schemas']['BusinessConditionCreate'],
+) => ok<BusinessConditionDetailWire>(api.POST('/v1/business-conditions', { body }));
+
+export const createBusinessConditionVersion = async (
+  id: string,
+  body: components['schemas']['BusinessConditionVersionCreate'],
+) =>
+  ok<components['schemas']['BusinessConditionVersionView']>(
+    api.POST('/v1/business-conditions/{id}/versions', { params: { path: { id } }, body }),
+  );
+
+export const submitBusinessConditionVersion = async (id: string, version: number) =>
+  ok<components['schemas']['BusinessConditionVersionView']>(
+    api.POST('/v1/business-conditions/{id}/versions/{version}:submit', {
+      params: { path: { id, version } },
+    }),
+  );
+
+export const updateBusinessCondition = async (
+  id: string,
+  patch: components['schemas']['BusinessConditionPatch'],
+) =>
+  ok<BusinessConditionWire>(
+    api.PATCH('/v1/business-conditions/{id}', { params: { path: { id } }, body: patch }),
+  );
+
+export const retireBusinessCondition = async (id: string) =>
+  ok<void>(api.DELETE('/v1/business-conditions/{id}', { params: { path: { id } } }));
+
 /* ─── Từ điển nghiệp vụ ─────────────────────────────────────────────── */
 
 /** A2: GlossaryTerm; `view=glossary` asks for the reading shape (PROPOSAL). */

@@ -239,6 +239,7 @@ const metricDetail = (m: Met): Schemas['MetricDetail'] => ({
       certified_at: AT,
       certified_by: 'u-long',
       change_note: null,
+      business_condition_codes: [],
       proposal_id: null,
       valid_from: AT,
       valid_to: null,

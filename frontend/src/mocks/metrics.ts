@@ -46,6 +46,7 @@ function version(
     time_dimension_id: null,
     dimension_labels: ['vùng', 'chi nhánh', 'sản phẩm', 'phân khúc', 'kỳ'],
     change_note: note,
+    business_condition_codes: [],
     status,
     certified_at: status === 'certified' || status === 'superseded' ? at : null,
     certified_by_name: status === 'certified' ? 'Phạm Đức Long' : null,
