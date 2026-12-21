@@ -1549,6 +1549,66 @@ async def test_summary_of_a_relationship_names_both_tables(team: Team) -> None:
     assert summary["checks_note"] is None
 
 
+async def test_summary_of_an_entity_change_says_each_field(team: Team) -> None:
+    customers = _dataset(team, "dim_customer", display_name="Khách hàng")
+    accounts = _dataset(team, "dim_account")
+    entity = team.seed.row(
+        "context.semantic_entity",
+        org_id=team.org,
+        data_space_id=team.space,
+        code="customer",
+        name="Khách hàng",
+        primary_dataset_id=customers,
+        key_columns=["customer_key"],
+    )
+
+    def proposal(diff: dict[str, Any]) -> uuid.UUID:
+        return _proposal(
+            team, kind="entity", target_ref=entity, diff=Json({**diff, "code": "customer"})
+        )
+
+    created = proposal(
+        {
+            "action": "create",
+            "name": "Khách hàng",
+            "description": None,
+            "primary_dataset_id": str(customers),
+            "key_columns": ["customer_key", "branch_key"],
+        }
+    )
+    updated = proposal(
+        {
+            "action": "update",
+            "before": {"name": "Khách hàng", "primary_dataset_id": str(customers)},
+            "after": {"name": "Khách hàng cá nhân", "primary_dataset_id": str(accounts)},
+            "base_updated_at": "2026-12-21T01:20:37+00:00",
+        }
+    )
+    retired = proposal({"action": "retire", "reason": "Gộp vào tài khoản"})
+
+    summary = await _summary(team, created)
+    assert summary["headline"] == (
+        "Thêm thực thể Khách hàng (customer) trên bảng Khách hàng (dbo.dim_customer),"
+        " khoá customer_key, branch_key."
+    )
+    assert summary["fields"] == [
+        _field("Mã", "customer"),
+        _field("Tên", "Khách hàng"),
+        _field("Mô tả", None),
+        _field("Bảng", "Khách hàng (dbo.dim_customer)"),
+        _field("Cột khoá", "customer_key, branch_key"),
+    ]
+    summary = await _summary(team, updated)
+    assert summary["headline"] == "Sửa thực thể Khách hàng (customer): tên, bảng."
+    assert summary["fields"] == [
+        _field("Tên", "Khách hàng cá nhân", "Khách hàng"),
+        _field("Bảng", "dbo.dim_account", "Khách hàng (dbo.dim_customer)"),
+    ]
+    summary = await _summary(team, retired)
+    assert summary["headline"] == "Ngừng dùng thực thể Khách hàng (customer)."
+    assert summary["fields"] == [_field("Lý do", "Gộp vào tài khoản")]
+
+
 async def test_summary_of_an_example_and_a_glossary_term(team: Team) -> None:
     example = _proposal(
         team,
