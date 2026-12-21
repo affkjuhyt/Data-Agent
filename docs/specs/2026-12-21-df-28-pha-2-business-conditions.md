@@ -63,9 +63,10 @@ Route (A2 capability trong ngoặc, theo nhóm context hiện có):
 `code` trong `business_condition_codes` (query `context.metric_version`). Đang được dùng → 409/422, chỉ cho
 sửa metadata; đổi định nghĩa thì tạo version mới rồi trỏ metric sang.
 
-**OCC thật (Đ-C):** thêm cột `version integer` (OCC) cho `context.business_condition` (nay chỉ có
-`current_version` con trỏ). `PATCH` dùng If-Match với cột này (bất biến 5). Migration mới
-`v3_0104_business_condition_occ` (idempotent; **nhớ bẫy PL-36** — sửa tay `source/tab3b.md` + ORM + DDL
+**OCC (Đ-C — đã đổi khi làm):** KHÔNG thêm cột `version` riêng. `etag.py` cố ý làm OCC bằng ETag +
+`updated_at` + khóa dòng cho mọi context asset ("without a version column on each table"), nên hạn
+định theo đúng mẫu đó: `/v1/business-conditions/{id}` vào `etag.REQUIRED`, `PATCH` khóa dòng rồi
+`still_current(updated_at)` (bất biến 5). Chỉ migration cột receipt dưới đây (**nhớ bẫy PL-36** — sửa tay `source/tab3b.md` + ORM + DDL
 baseline, xem [[df-28-business-conditions]]).
 
 **Receipt (Đ-D):** `loader` mang `code → business_condition_version_id`; `compiler.compile_metric` trả thêm
@@ -143,7 +144,8 @@ xác nhận end-to-end) → 2B (FE)**. Nếu chủ sản phẩm muốn, tách 2B
   sau nếu cần thấy blast radius.
 - **Đ-B — Phạm vi pha 2:** làm trọn 2A+2B+2C trong một đợt, hay chỉ **2A+2C** (dùng được qua API + dogfood)
   rồi FE (2B) thành spec/đợt riêng? *Đề xuất: 2A+2C trước, 2B spec riêng* — vì 2B lớn và thuần FE.
-- **Đ-C — OCC bảng cha:** thêm cột `version` cho `business_condition` (**đề xuất**) hay định tuyến OCC qua
+- **Đ-C — OCC bảng cha:** ~~thêm cột `version`~~ **đã đổi khi làm:** dùng ETag + `updated_at` + khóa dòng
+  như mọi context asset (`etag.py` cố ý không có cột version-per-table); không thêm cột `version`. — thêm cột `version` cho `business_condition` (**đề xuất ban đầu**) hay định tuyến OCC qua
   bảng version?
 - **Đ-D — Receipt:** thêm cột `qa.answer_receipt.business_condition_version_ids` (**đề xuất**) — xác nhận là
   đáng, dù `sql_sha256` đã tái lập được số.

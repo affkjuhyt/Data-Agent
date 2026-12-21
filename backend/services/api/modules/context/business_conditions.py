@@ -156,7 +156,7 @@ async def list_business_conditions(
     data_space: CurrentDataSpace,
     page: ContextPage,
     q: Annotated[str | None, Query(max_length=200)] = None,
-    status: str | None = None,
+    status: Annotated[str | None, Query(max_length=40)] = None,
 ) -> Page[BusinessConditionView]:
     model = context.BusinessCondition
     query = select(model).where(model.org_id == principal.org_id, model.data_space_id == data_space)
@@ -195,7 +195,7 @@ async def create_business_condition(
             code=body.code,
             display_name=body.display_name,
             description=body.description,
-            current_version=1 if body.definition is not None else None,
+            current_version=None,  # no version in force until one is certified
             status="active",
             created_by=principal.user_id,
             updated_by=principal.user_id,
@@ -257,7 +257,8 @@ async def create_version(
     async with transaction(ROLE, principal) as session:
         row = await _condition(session, condition_id, principal, data_space, lock=True)
         await _validate_tree(session, data_space, body.tree)
-        latest = (await _versions(session, row.id))[0] if await _versions(session, row.id) else None
+        existing = await _versions(session, row.id)
+        latest = existing[0] if existing else None
         version = _new_version(principal, row.id, (latest.version if latest else 0) + 1, body)
         session.add(version)
         row.updated_by, row.updated_at = principal.user_id, now()
