@@ -412,6 +412,7 @@ async def load(
         )
     ).all()
     business_conditions: dict[str, c.ConditionNode] = {}
+    dim_by_code = {d.code: d for d in dims}
     for bc in conditions:
         in_force = (
             await session.scalars(
@@ -423,8 +424,22 @@ async def load(
                 .order_by(ctx.BusinessConditionVersion.version.desc())
             )
         ).first()
-        if in_force is not None:
-            business_conditions[bc.code] = c.condition_of(in_force.tree or {})
+        if in_force is None:
+            continue
+        try:
+            node = c.condition_of(in_force.tree or {})
+        except c.CompileError:
+            continue  # a malformed stored tree is treated as absent: referencing metrics fail closed
+        # Fail closed (DF-28 Đ4): a condition that filters on a dimension this asker may not read
+        # (its table withheld or a column masked) or that no longer exists is left out, so a metric
+        # referencing it breaks with "unknown business condition" rather than filtering on a hidden
+        # column and leaking it through the result.
+        leaf_codes = c.condition_dimensions(node)
+        if any(
+            code not in dim_by_code or dim_by_code[code].id not in readable for code in leaf_codes
+        ):
+            continue
+        business_conditions[bc.code] = node
     layer = c.Layer(
         measures={
             m.code: c.Measure(m.code, m.expression, m.entity_id, m.additivity) for m in measures

@@ -26,7 +26,9 @@ def _tree(dimension: str, value: str) -> str:
     )
 
 
-def _condition(seed: Seed, bank: Any, code: str, *, status: str) -> uuid.UUID:
+def _condition(
+    seed: Seed, bank: Any, code: str, *, status: str, dimension: str = "vung"
+) -> uuid.UUID:
     bc = seed.row(
         "context.business_condition",
         org_id=bank.org,
@@ -42,7 +44,7 @@ def _condition(seed: Seed, bank: Any, code: str, *, status: str) -> uuid.UUID:
         "business_condition_id": bc,
         "version": 1,
         "display_name": "v1",
-        "tree": _tree("vung", "Miền Bắc"),
+        "tree": _tree(dimension, "x"),
         "status": status,
     }
     if status in ("certified", "superseded"):
@@ -95,3 +97,30 @@ async def test_pending_condition_is_not_loaded(
     async with scoped_session("svc_qa", bank.org, bank.user) as session:
         space = await load(session, bank.space)
     assert "CHI_NHAP" not in space.layer.business_conditions
+
+
+async def test_condition_on_masked_dimension_is_not_loaded(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DF-28 Đ4 / security review: a certified condition filtering on a column masked for the asker
+    is left out, so a metric referencing it fails closed instead of filtering on the hidden column."""
+    bank = build(seed, warehouse, monkeypatch)
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Ẩn mã sản phẩm",
+        kind="column",
+        columns=["product_code"],
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    _condition(seed, bank, "CHI_SP", status="certified", dimension="san_pham")
+    async with scoped_session("svc_qa", bank.org, bank.user) as session:
+        space = await load(session, bank.space)
+    assert "CHI_SP" not in space.layer.business_conditions

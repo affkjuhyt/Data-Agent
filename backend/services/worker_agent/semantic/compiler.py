@@ -295,14 +295,14 @@ def compile_condition(node: ConditionNode, leaf_to_expr: Callable[[Filter], exp.
     return exp.and_(*parts) if node.op == "and" else exp.or_(*parts)
 
 
-def _condition_dimensions(node: ConditionNode) -> set[str]:
+def condition_dimensions(node: ConditionNode) -> set[str]:
     """Every dimension code the tree's leaves name."""
     if node.op == "leaf":
         assert node.leaf is not None
         return {node.leaf.dimension}
     out: set[str] = set()
     for child in node.children:
-        out |= _condition_dimensions(child)
+        out |= condition_dimensions(child)
     return out
 
 
@@ -850,7 +850,7 @@ def _side(
         node = layer.business_conditions.get(code)
         if node is None:
             raise CompileError("CONTRACT_MISMATCH", f"unknown business condition {code}")
-        if shared and not all(_reaches(layer, entity, d) for d in _condition_dimensions(node)):
+        if shared and not all(_reaches(layer, entity, d) for d in condition_dimensions(node)):
             continue
         conditions.append(compile_condition(node, _condition_leaf))
 

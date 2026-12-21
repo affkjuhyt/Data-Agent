@@ -11,6 +11,7 @@ from services.worker_agent.semantic.compiler import (
     Filter,
     _condition,
     compile_condition,
+    condition_dimensions,
     condition_of,
 )
 
@@ -50,6 +51,7 @@ def test_and_or_not_compose() -> None:
         }
     )
     assert isinstance(compile_condition(node, _leaf_expr), exp.And)
+    assert condition_dimensions(node) == {"scn", "region", "active"}
     sql = _sql(node)
     assert "AND" in sql and "OR" in sql and "NOT" in sql
     assert "'Actual'" in sql  # literal, quoted by sqlglot
