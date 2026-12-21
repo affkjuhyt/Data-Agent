@@ -289,7 +289,10 @@ của model hiện tại (BR-18); khi TEI trả phần sparse, dense và sparse 
 
 ### 6.3 Hợp nhất, rerank và ngưỡng
 
-Hai nửa hợp nhất bằng reciprocal rank k = 60 (agent giữ 40 đoạn, route `3 × top_k`). Reranker TEI
+Hai nửa hợp nhất bằng reciprocal rank k = 60 (agent giữ 40 đoạn, route `3 × top_k`). DI-29: khi có reranker,
+mỗi nửa và hồ hợp nhất **lấy rộng** (`DOCUMENT_RERANK_POOL`, mặc định 200) để cross-encoder xếp nhiều ứng viên
+hơn hẳn 40 đoạn hai nửa cho điểm cao nhất; không có reranker thì giữ 40 (thứ tự hợp nhất là chung cuộc, lấy rộng
+chỉ thêm nhiễu). Reranker TEI
 `bge-reranker-v2-m3` (`DOCUMENT_RERANK_URL`) khi có thì quyết định: đoạn qua khi điểm ≥ `DOCUMENT_MIN_RERANK`, xếp
 theo 0,7 × điểm rerank chuẩn hoá + 0,3 × độ phủ từ của câu hỏi (tiêu đề, header gấp đôi). Không có reranker: qua khi
 phủ đủ từ (`DOCUMENT_MIN_OVERLAP`) hoặc vector đủ gần (`DOCUMENT_MIN_DENSE`). Ngưỡng là biến môi trường chung mọi Data

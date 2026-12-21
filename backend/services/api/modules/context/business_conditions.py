@@ -143,6 +143,7 @@ def _new_version(
         display_name=body.display_name,
         tree=body.tree,
         status="draft",
+        created_by=principal.user_id,
     )
 
 

@@ -56,6 +56,7 @@ def _condition(
         display_name="v1",
         tree=json.dumps(TREE),
         status=version_status,
+        created_by=bank.user,
     )
     bank.seed.row(
         "context.outbox",
@@ -114,6 +115,10 @@ async def test_submit_opens_a_proposal_and_acceptance_certifies(
         "SELECT id FROM inbox.proposal WHERE kind = 'business_condition' AND org_id = %s", bank.org
     )
     assert proposal is not None, "submit should open a business_condition proposal"
+    # Four-eyes (BR-100): the proposal names the version author, so the author cannot self-approve.
+    assert str(seed.one("SELECT proposed_by FROM inbox.proposal WHERE id = %s", proposal)) == str(
+        bank.user
+    )
 
     _decide(bank, proposal, "accepted", reviewer)
     await _drain(bank.org)

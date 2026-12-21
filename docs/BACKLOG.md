@@ -96,7 +96,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | DI-28 | Guard index-ready theo embedding model: từ chối rõ khi vector index chưa rebuild đúng model, thay vì trả âm thầm sai | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`: OmQaVectorReindexService) |
-| DI-29 | RAG over-fetch rồi rerank: topK lớn khi bật rerank, hợp nhất weighted_score vs reranking_model | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6.3 |
 | DI-30 | Quan sát truy hồi: recall log mỗi query + segment enable (tắt một chunk) + hitCount | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6 |
 | KB-05 | Xung đột giữa hai tài liệu tự giải theo `resolution_rule` và thẩm quyền nguồn | documents | | todo | Hiện steward chọn; xung đột lúc trả lời đã tự giải |
 | AUD-10 | Claim đọc từ element của tài liệu, không từ 64 chunk × 2 000 ký tự | documents | | todo | `documents/claims.py` |
