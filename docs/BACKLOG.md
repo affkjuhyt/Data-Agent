@@ -207,5 +207,6 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 | PL-24 | Outbox qua Debezium thay relay của worker-agent | platform | | chờ quyết định | Relay hiện tại là đường duy nhất |
 | PL-25 | Repo test: không còn `WAREHOUSE_PASSWORD__` trong `deploy/`, `backend/` | platform | | todo | |
 | PL-26 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định | platform | | chờ quyết định | Theo spec ba vai và lịch sử |
+| PL-40 | Policy OpenBao theo Data Space: AppRole đọc `tenants/<org>/spaces/<space>/*` thay vì `tenants/*` | platform | | todo | Hôm nay ranh giới Data Space của đường dẫn bí mật chỉ do api giữ (`catalog/common.py`); cần dời đường dẫn hiện có và đổi role `k8s_openbao` |
 | PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `resolver.py:244`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |

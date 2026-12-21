@@ -4,6 +4,7 @@ workspace table, enabled, and linked in lineage to what it was read from."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import uuid
 from typing import Any
@@ -125,3 +126,54 @@ async def test_a_dataset_that_cannot_be_built_says_why_and_stays_disabled(
         "SELECT enabled, description FROM catalog.dataset WHERE id = %s", dataset
     )
     assert not enabled and description.startswith("Chưa tạo được bảng: ghi gộp")
+
+
+async def test_rows_read_from_a_table_under_an_access_policy_stay_their_makers(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    open_one = saved(bank, "mo", derived.SQL_DERIVED, sql="SELECT branch_code FROM loan")
+    await drain()
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="North only",
+        kind="row",
+        condition_expr="branch_code = 'HN1'",
+        status="active",
+        simulated_at=datetime.datetime.now(datetime.UTC),
+    )
+    guarded = saved(bank, "rieng", derived.DERIVE, source_dataset_id=str(bank.loans), filters=[])
+    await drain()
+    # Its rows left the policy's table: it is its maker's until a data admin opens it.
+    assert seed.one("SELECT scope, enabled FROM catalog.dataset WHERE id = %s", guarded) == (
+        "personal",
+        True,
+    )
+    assert "chính sách" in seed.one(
+        "SELECT description FROM catalog.dataset WHERE id = %s", guarded
+    )
+    assert seed.one("SELECT scope FROM catalog.dataset WHERE id = %s", open_one) == "data_space"
+
+
+async def test_rows_read_from_a_personal_table_stay_their_makers(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    seed.one(
+        "UPDATE catalog.dataset SET scope = 'personal', created_by = %s WHERE id = %s RETURNING id",
+        bank.user,
+        bank.loans,
+    )
+    mine = saved(bank, "cua-toi", derived.SQL_DERIVED, sql="SELECT branch_code FROM loan")
+    await drain()
+    assert seed.one("SELECT scope, enabled FROM catalog.dataset WHERE id = %s", mine) == (
+        "personal",
+        True,
+    )

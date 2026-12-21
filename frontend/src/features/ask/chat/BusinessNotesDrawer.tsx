@@ -149,6 +149,7 @@ export function BusinessNotesDrawer({
             {EXAMPLES.map((e) => (
               <li key={e}>
                 <Button
+                  wrap
                   kind="ghost"
                   size="sm"
                   className="h-auto px-0 py-0 text-left underline-offset-2 hover:underline"

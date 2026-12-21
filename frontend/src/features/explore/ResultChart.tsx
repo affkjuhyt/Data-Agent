@@ -17,6 +17,7 @@ import type { ExploreResult, ExploreRow } from '../../lib/v1/explore';
 import { formatCompact } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { formatDelta, formatValue } from './format';
+import { Table } from '../../design-system/Table';
 
 /*
  * The chart card of "v3.1 · Khám phá" (2140:15648): title, the metric version and timing, the
@@ -258,7 +259,7 @@ export function ValueTable({ result, bare = false }: { result: ExploreResult; ba
   return (
     <div className="flex flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm dòng…" searchLabel="Tìm trong bảng giá trị" />
-      <table
+      <Table
         className={cn(
           'w-full border-separate border-spacing-0 overflow-hidden',
           !bare && 'rounded-lg border border-border bg-card',
@@ -319,7 +320,7 @@ export function ValueTable({ result, bare = false }: { result: ExploreResult; ba
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ManagePage } from './ManagePage';
 import { useTableView } from './tableView';
+import { closeFacet, openFacet } from '../test-utils/facets';
 
 type Source = { id: string; name: string; engine: string; status: string };
 
@@ -57,16 +58,17 @@ describe('ManagePage', () => {
   it('counts what each facet value would leave and narrows the rows', () => {
     render(<Sources />);
     expect(found()).toBe('Tìm thấy 4 / 4 nguồn');
-    // A narrow screen (the test window) starts with the filters closed, one button away.
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const engine = screen.getByRole('group', { name: 'Loại' });
+    const engine = openFacet('Loại');
     const oracle = within(engine).getByText('oracle').closest('div') as HTMLElement;
     expect(oracle).toHaveTextContent('2');
     fireEvent.click(within(engine).getByRole('checkbox', { name: 'oracle' }));
     expect(found()).toBe('Tìm thấy 2 / 4 nguồn, 1 bộ lọc');
-    // The other facet now counts over the oracle rows only.
-    const status = screen.getByRole('group', { name: 'Trạng thái' });
+    closeFacet();
+    // The button names what is picked, and the other facet counts over the oracle rows only.
+    expect(screen.getByRole('button', { name: 'Lọc theo Loại: oracle' })).toBeInTheDocument();
+    const status = openFacet('Trạng thái');
     expect(within(status).getByText('broken').closest('div')).toHaveTextContent('0');
+    closeFacet();
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
     expect(found()).toBe('Tìm thấy 4 / 4 nguồn');
   });

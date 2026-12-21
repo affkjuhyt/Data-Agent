@@ -38,6 +38,8 @@ interface FieldProps<V extends string> {
   disabled?: boolean;
   /** sm = the 28px filter pills of page headers ("Kỳ: tuần 41"); md = the 36px form field. */
   size?: 'md' | 'sm';
+  /** ghost: no frame until hovered, for a choice among other tools (the prompt box's agent). */
+  look?: 'field' | 'ghost';
   className?: string;
 }
 
@@ -79,6 +81,7 @@ function SelectField<V extends string>({
   error,
   disabled,
   size = 'md',
+  look = 'field',
   className,
   selection,
 }: FieldProps<V> & {
@@ -151,11 +154,13 @@ function SelectField<V extends string>({
           cn(
             'flex w-full items-center rounded-md border bg-card px-da-md text-left da-body-small',
             size === 'sm' ? 'h-7' : 'h-8',
-            isPressed
-              ? 'border-ring shadow-[inset_0_0_0_1px_var(--ring)]'
-              : error
-                ? 'border-error'
-                : 'border-border-strong',
+            look === 'ghost'
+              ? 'rounded-full border-transparent bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+              : isPressed
+                ? 'border-ring shadow-[inset_0_0_0_1px_var(--ring)]'
+                : error
+                  ? 'border-error'
+                  : 'border-border-strong',
             disabled && 'cursor-not-allowed bg-subtle text-muted-foreground',
           )
         }

@@ -24,6 +24,7 @@ import {
 import { useV1 } from '../../lib/v1/useV1';
 import { formatMillions, formatRunDuration, pct } from './format';
 import { OpsKpi } from './parts';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Vận hành agent" (2058:1356, UC-13-06 and UC-11-04): the roll-up of every agent over
@@ -201,7 +202,7 @@ function OpsBody({
           <div className="flex flex-col gap-da-md">
             <TableToolbar view={view} placeholder="Tìm agent…" searchLabel="Tìm agent" />
             <div className="overflow-hidden rounded-lg border border-border bg-card">
-              <table className="w-full border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-subtle text-muted-foreground da-label">
                     <SortableTh
@@ -257,6 +258,7 @@ function OpsBody({
                       >
                         <td className="px-da-lg py-da-sm da-body-small">
                           <Button
+                            wrap
                             kind="ghost"
                             size="sm"
                             type="button"
@@ -280,7 +282,7 @@ function OpsBody({
                   })}
                   {view.total === 0 && tableEmptyRow(6)}
                 </tbody>
-              </table>
+              </Table>
             </div>
             <TablePager view={view} />
           </div>

@@ -52,6 +52,7 @@ export function MobileHome({
         <div aria-label="Chỉ số theo dõi" className="grid grid-cols-2 gap-da-sm">
           {home.metrics.slice(0, 4).map((m) => (
             <Button
+              wrap
               kind="secondary"
               key={m.metric_id}
               // The months the card shows, as the Dashboard and the desktop cards ask (AN-11).
@@ -107,6 +108,7 @@ function LinkCard({
 }) {
   return (
     <Button
+      wrap
       kind="secondary"
       onClick={onClick}
       className="h-auto items-center justify-start gap-da-sm rounded-lg border border-border bg-card p-da-md text-left"

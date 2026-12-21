@@ -7,7 +7,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setDataSpace, V1Error } from './client';
+import { setDataSpace, V1Error, v1Send } from './client';
 import { useV1, useV1Mutation } from './useV1';
 
 afterEach(() => setDataSpace(null));
@@ -51,6 +51,27 @@ describe('useV1', () => {
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.error?.message).toBe('mất kết nối'));
     expect(result.current.data).toEqual(['a']);
+  });
+});
+
+describe('the cache', () => {
+  it('draws a screen opened again from the cache, and reads again after any write', async () => {
+    const load = vi.fn(async () => ['a']);
+    const first = renderHook(() => useV1(['listThings'], load));
+    await waitFor(() => expect(first.result.current.data).toEqual(['a']));
+    first.unmount();
+    const again = renderHook(() => useV1(['listThings'], load));
+    expect(again.result.current.data).toEqual(['a']);
+    again.unmount();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
+    await v1Send('POST', '/things', {});
+    fetch.mockRestore();
+    renderHook(() => useV1(['listThings'], load));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
 });
 

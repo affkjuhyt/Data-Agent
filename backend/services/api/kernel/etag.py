@@ -43,6 +43,9 @@ REQUIRED = re.compile(
     r"^/v1/(pipelines|data-products|datasets|metrics|entities|workspaces|sources|connections|collections|agents|agent-templates|business-conditions)/[^/:]+$"
 )
 _WRITES = ("PATCH", "PUT")
+# A POST that changes parts of a resource as one write of it: checked, and If-Match required, as a
+# PATCH of the resource is.
+_PARTS = re.compile(r"^(?P<resource>/v1/entities/[^/:]+)/parts$")
 # Read back with the caller's own identity and Data Space, nothing else of the write.
 _FORWARDED = ("authorization", "x-data-space", "accept-language")
 
@@ -56,7 +59,7 @@ def _resource_of(request: Request) -> str | None:
     if request.method in _WRITES:
         return path if path.startswith("/v1/") else None
     if request.method == "POST":
-        match = _VERB.match(path)
+        match = _VERB.match(path) or _PARTS.match(path)
         return match.group("resource") if match else None
     return None
 
@@ -143,11 +146,13 @@ async def etag_middleware(
     # Only for a resource the caller can read: one they cannot gets the route's own 404 or 403,
     # not a 428 that would say it exists. One read with no updated_at was never written (a
     # built-in agent template) and no write can be lost on it: the route answers for itself.
+    path = request.url.path
+    required = REQUIRED.match(path) if request.method == "PATCH" else None
+    parts = _PARTS.match(path) if request.method == "POST" else None
     if (
-        request.method == "PATCH"
-        and not if_match
-        and REQUIRED.match(request.url.path)
-        and (await _current(request, request.url.path))[1] is not None
+        not if_match
+        and (required or parts)
+        and (await _current(request, parts.group("resource") if parts else path))[1] is not None
     ):
         return problem_response(
             Problem(

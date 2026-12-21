@@ -159,6 +159,7 @@ function PeriodBody({
         >
           {periods.map((p) => (
             <Button
+              wrap
               kind="ghost"
               size="sm"
               key={p.id}

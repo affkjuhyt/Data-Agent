@@ -16,6 +16,7 @@ import { formatCell, formatNumber, isNumericColumn, toNumber } from '../../../li
 import { TRUNCATION_LABELS } from '../labels';
 import type { Truncation } from '../types';
 import { folds } from '../../../lib/fold';
+import { Table } from '../../../design-system/Table';
 
 interface DataGridProps {
   columns: string[];
@@ -273,7 +274,7 @@ export function DataGrid({
         </p>
       )}
       <div className={cn('overflow-x-auto', fullLoading && 'opacity-55')}>
-        <table className="w-full border-collapse da-table">
+        <Table className="w-full border-collapse da-table">
           <thead>
             <tr>
               {activeColumns.map((c) => {
@@ -334,7 +335,7 @@ export function DataGrid({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
       <div className="flex flex-wrap items-center gap-da-lg border-t border-border px-da-lg py-da-sm text-muted-foreground da-caption">
         <span>

@@ -23,6 +23,7 @@ import {
 } from '../../lib/v1/documents';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { HEAD_ROW, KeyValue, ROW, SidePanel } from './parts';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Phi cấu trúc · Lược đồ trích xuất" (2069:3224, UC-05-06): the fields a collection's
@@ -177,7 +178,7 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
         )}
         <TableToolbar view={fields} placeholder="Tìm trường…" searchLabel="Tìm trường" />
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full min-w-[720px] table-fixed border-collapse">
+          <Table className="w-full min-w-[720px] border-collapse">
             <thead>
               <tr className={HEAD_ROW}>
                 <SortableTh
@@ -246,7 +247,7 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
         <TablePager view={fields} />
       </div>

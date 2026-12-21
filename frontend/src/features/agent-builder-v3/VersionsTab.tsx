@@ -11,6 +11,7 @@ import { listConfigs, type ConfigStatus } from '../../lib/v1/agentBuilder';
 import { deploymentStatus, listDeployments, rollbackDeployment } from '../../lib/v1/agentControl';
 import type { components } from '../../lib/v1/schema';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "Phiên bản": the config history with each version's change note, the deployments (the one
@@ -79,7 +80,7 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
           }
         >
           {(page) => (
-            <table className="w-full border-collapse da-body-small">
+            <Table className="w-full border-collapse da-body-small">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <th className="px-da-lg py-da-md font-normal">Phiên bản</th>
@@ -131,7 +132,7 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
                     ));
                 })()}
               </tbody>
-            </table>
+            </Table>
           )}
         </AsyncRegion>
       </section>

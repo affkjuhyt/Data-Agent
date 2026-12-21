@@ -168,6 +168,7 @@ function ModelBody({ model, routeId }: { model: EntityModel; routeId?: string })
                 if (!e) return null;
                 return (
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     key={e.key}

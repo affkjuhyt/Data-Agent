@@ -8,6 +8,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import DataSpaceSetupPage from './DataSpaceSetupPage';
+import { queryClient } from '../../lib/v1/queryClient';
 
 const navigate = vi.fn();
 const setDataSpace = vi.fn();
@@ -170,7 +171,8 @@ describe('Thiết lập Data Space', () => {
     expect((await step('Nguồn dữ liệu')).getByText('Chưa có nguồn nào')).toBeInTheDocument();
     expect(screen.getByText(/Còn 4 bước/)).toBeInTheDocument();
     unmount();
-
+    // Changed elsewhere, with no write from this tab: seen once the cache goes stale.
+    queryClient.clear();
     space({
       sources: [source('Core', 'active')],
       metrics: [metric('NPL', true)],

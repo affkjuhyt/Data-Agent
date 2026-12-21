@@ -23,6 +23,7 @@ import {
 } from '../../lib/v1/reports';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P08 · Báo cáo định kỳ · Thiết lập" (2271:16289, UC-08-03, UC-02-04, UC-02-07): one scheduled
@@ -325,7 +326,7 @@ function RecentRuns({ runs }: { runs: ReportSchedule['recent_runs'] }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm lần gửi…" searchLabel="Tìm lần gửi" />
-      <table className="w-full border-collapse da-body-small">
+      <Table className="w-full border-collapse da-body-small">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="at" className="w-[112px] py-da-sm font-normal">
@@ -353,7 +354,7 @@ function RecentRuns({ runs }: { runs: ReportSchedule['recent_runs'] }) {
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
@@ -365,7 +366,7 @@ function Pairs({ rows }: { rows: { label: string; value: string }[] }) {
       {rows.map((r) => (
         <div key={r.label} className="flex gap-da-md">
           <dt className="w-[100px] shrink-0 text-muted-foreground">{r.label}</dt>
-          <dd className="text-foreground">{r.value}</dd>
+          <dd className="min-w-0 flex-1 break-words text-foreground">{r.value}</dd>
         </div>
       ))}
     </dl>

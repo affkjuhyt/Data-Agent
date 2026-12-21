@@ -171,6 +171,12 @@ async function readTag(request: Request, path: string): Promise<string | null> {
   return res.ok ? res.headers.get('ETag') : null;
 }
 
+// Told of every successful write, so the query cache (queryClient.ts) never outlives one.
+let written: () => void = () => undefined;
+export function onWrite(listener: () => void): void {
+  written = listener;
+}
+
 const v1Middleware: Middleware = {
   async onRequest({ request }) {
     const { pathname } = new URL(request.url);
@@ -196,7 +202,10 @@ const v1Middleware: Middleware = {
     if (response.ok) {
       const tag = response.headers.get('ETag');
       if (request.method === 'GET' && tag) etags.set(path, tag);
-      else if (request.method !== 'GET') etags.delete(path);
+      else if (request.method !== 'GET') {
+        etags.delete(path);
+        written();
+      }
       return undefined;
     }
     // A stale tag would refuse every retry: the next write reads the resource again.

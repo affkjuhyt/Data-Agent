@@ -387,3 +387,25 @@ async def test_an_apply_that_raises_still_ends_its_change(
     monkeypatch.setattr(semantic_review, "_apply_entity", broken)
     assert await decided(bank, row, "accepted") == "apply_failed"
     assert state(bank.seed, row)[:3] == ("active", "Doanh thu", None)
+
+
+async def test_loader_ignores_parts_of_entities_that_are_not_active(bank: Bank) -> None:
+    dataset = revenue(bank)
+    for status, code in (("active", "dang_dung"), ("draft", "ban_nhap"), ("retired", "da_bo")):
+        row = entity(bank, status, None, ["region", "month"], dataset=dataset, code=code)
+        part = {"org_id": bank.org, "data_space_id": bank.space, "entity_id": row, "name": code}
+        bank.seed.row(
+            "context.semantic_dimension", **part, code=f"chieu_{code}", expression="region"
+        )
+        bank.seed.row(
+            "context.semantic_measure",
+            **part,
+            code=f"do_{code}",
+            expression="sum(amount)",
+            aggregation="sum",
+            additivity="full",
+        )
+    async with scoped_session("svc_qa", bank.org, bank.user) as session:
+        space = await load(session, bank.space)
+    assert {m for m in space.layer.measures if m.startswith("do_")} == {"do_dang_dung"}
+    assert {d for d in space.layer.dimensions if d.startswith("chieu_")} == {"chieu_dang_dung"}

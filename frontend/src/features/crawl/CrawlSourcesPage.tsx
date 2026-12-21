@@ -19,6 +19,7 @@ import {
 } from '../../lib/v1/crawl';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P14 · Nguồn thu thập · Danh sách" (2389:14334, UC-14-01, UC-14-06): every external source the
@@ -169,7 +170,7 @@ export default function CrawlSourcesPage() {
                 placeholder="Tìm nguồn thu thập…"
                 searchLabel="Tìm nguồn thu thập"
               />
-              <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border">
+              <Table className="w-full border-collapse overflow-hidden rounded-md border border-border">
                 <thead>
                   <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -239,7 +240,7 @@ export default function CrawlSourcesPage() {
                     />
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </>
           )}
@@ -288,6 +289,7 @@ function SourceRow({
     >
       <td className="px-da-lg py-[10px]">
         <Button
+          wrap
           kind="ghost"
           size="sm"
           onClick={(e) => {

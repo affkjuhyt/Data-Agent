@@ -33,6 +33,7 @@ import {
   type ReviewReason,
 } from '../../lib/v1/crawl';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P14 · Duyệt dữ liệu thu thập" (2390:14372, UC-14-04): the records of one run that need a
@@ -158,6 +159,7 @@ function ReviewBody({ run, records }: { run: CrawlRun; records: ExtractedRecord[
           )}
           {shown.map((r) => (
             <Button
+              wrap
               key={r.id}
               kind="ghost"
               aria-current={r.id === selected?.id ? 'true' : undefined}
@@ -337,7 +339,7 @@ function RecordCard({ record, runLabel }: { record: ExtractedRecord; runLabel: s
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-[10px]">
           <TableToolbar view={extracted} placeholder="Tìm trường…" searchLabel="Tìm trường trích" />
-          <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
+          <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
             <thead>
               <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                 <SortableTh
@@ -386,7 +388,7 @@ function RecordCard({ record, runLabel }: { record: ExtractedRecord; runLabel: s
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={extracted} />
           {record.evidence && <StatusChip tone="warning">{record.evidence}</StatusChip>}
           {record.agent_note && (

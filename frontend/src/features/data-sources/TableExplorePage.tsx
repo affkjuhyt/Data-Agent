@@ -29,6 +29,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
 import { askInAnalyst } from '../ask/askInAnalyst';
 import { tableQuestion } from './tableQuestion';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Dữ liệu · Khám phá bảng" (2082:6566, UC-04-02, UC-06-02): rows of one table under
@@ -205,7 +206,7 @@ function ExploreView({
           <>
             <TableToolbar view={view} placeholder="Tìm trong bảng…" searchLabel="Tìm trong bảng" />
             <div className="overflow-x-auto rounded-md border border-border bg-card">
-              <table className="min-w-full border-collapse">
+              <Table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-subtle text-left">
                     {preview.columns.map((c) => (
@@ -216,6 +217,7 @@ function ExploreView({
                         className="border-r border-border p-0 font-normal last:border-r-0"
                       >
                         <Button
+                          wrap
                           kind="ghost"
                           aria-pressed={column === c.name}
                           onClick={() => setColumn(c.name)}
@@ -257,7 +259,7 @@ function ExploreView({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             <TablePager view={view} />
           </>

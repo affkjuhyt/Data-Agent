@@ -17,6 +17,7 @@ import {
   type RetroChange,
 } from '../../lib/v1/periods';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P10 · Thay đổi hồi tố" (2304:19466, UC-10-04): data of a locked period changed at the source.
@@ -172,7 +173,7 @@ function RetroBody({ change }: { change: RetroChange }) {
                 placeholder="Tìm bảng…"
                 searchLabel="Tìm thay đổi nguồn"
               />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -219,14 +220,14 @@ function RetroBody({ change }: { change: RetroChange }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={sources} />
             </>
           )}
 
           <h2 className="text-foreground da-heading-3">Ảnh hưởng tới số đã khoá</h2>
           <TableToolbar view={impact} placeholder="Tìm chỉ số…" searchLabel="Tìm ảnh hưởng" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={impact} column="metric" className="px-da-lg py-da-md font-normal">
@@ -280,7 +281,7 @@ function RetroBody({ change }: { change: RetroChange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={impact} />
         </div>
         <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">

@@ -16,6 +16,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { count } from './format';
 import DataSpaceMembers from './DataSpaceMembers';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * Rail item "Data Space". With an id (/admin/data_spaces/<id>) it is "v3.1 · Cộng tác · Thành
@@ -97,7 +98,7 @@ function DataSpaceList() {
                 placeholder="Tìm Data Space…"
                 searchLabel="Tìm Data Space"
               />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -131,6 +132,7 @@ function DataSpaceList() {
                     <tr key={s.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
                         <Button
+                          wrap
                           kind="ghost"
                           size="sm"
                           type="button"
@@ -156,7 +158,7 @@ function DataSpaceList() {
                   ))}
                   {view.total === 0 && tableEmptyRow(4)}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </div>
           )}

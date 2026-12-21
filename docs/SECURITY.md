@@ -47,6 +47,13 @@ production release. Operational procedures are in [`RUNBOOK.md`](./RUNBOOK.md).
 - Credentials used at run time live in OpenBao, not in Postgres: a source's warehouse
   password is written by the api (write-only AppRole) and read by worker-agent, worker-ingest
   and crawler through their own read-only AppRoles; only the path is in the database (BR-14).
+- A path a person names for a connection or source must be their Data Space's: every source and
+  connection that used it (deleted ones too) is in that Data Space and at the same server. A path
+  nobody uses yet (put in OpenBao by hand) only an organisation admin (`admin`) may name
+  (`catalog/common.py`). The read AppRoles still read the whole organisation's `tenants/<org>/*`:
+  that check is in the api, not yet in OpenBao.
+- A dataset derived from a personal table or one under an active access policy is `personal` (its
+  maker's) until a data admin opens it: neither the policies nor the scope follow its rows.
 - CI runs a **secret scan** (trivy `secret` scanner) over the tree.
 - **Action for prod:** rotate any credential that ever appeared in a template default;
   the prod overlay must drop all defaults.

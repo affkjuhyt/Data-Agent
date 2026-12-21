@@ -124,6 +124,7 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
     skill.runs_30d === null ? 'chưa chạy trong 30 ngày' : `${formatNumber(skill.runs_30d)} lần`;
   return (
     <Button
+      wrap
       kind="secondary"
       size="sm"
       type="button"

@@ -166,6 +166,7 @@ function ProductCard({
   const never = product.used_by_spaces === null;
   return (
     <Button
+      wrap
       kind="secondary"
       size="sm"
       type="button"

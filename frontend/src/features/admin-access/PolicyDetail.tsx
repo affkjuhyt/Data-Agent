@@ -19,6 +19,7 @@ import {
 } from '../../lib/v1/adminAccess';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { POLICY_KIND, POLICY_STATUS } from './policyLabels';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P11 · Chính sách dữ liệu" (2305:19617, UC-11-02): the rule in mono lines, what one person
@@ -195,7 +196,7 @@ function SimulationRows({ rows }: { rows: { label: string; without: string; with
   return (
     <div className="flex flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm kết quả…" searchLabel="Tìm kết quả mô phỏng" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="label" className="px-da-lg py-da-md font-normal">
@@ -226,7 +227,7 @@ function SimulationRows({ rows }: { rows: { label: string; without: string; with
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

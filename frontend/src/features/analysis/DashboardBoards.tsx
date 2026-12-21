@@ -59,6 +59,7 @@ export function YourBoards({ onOpen }: { onOpen: (workspaceId: string) => void }
               {shown.map((board) => (
                 <li key={board.id}>
                   <Button
+                    wrap
                     kind="ghost"
                     onClick={() => onOpen(board.id)}
                     className="h-auto w-full flex-col items-start gap-da-xs rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"

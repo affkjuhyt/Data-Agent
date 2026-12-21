@@ -1628,6 +1628,43 @@ async def test_summary_of_an_entity_change_says_each_field(team: Team) -> None:
     assert summary["headline"] == "Ngừng dùng thực thể Khách hàng (customer)."
     assert summary["fields"] == [_field("Lý do", "Gộp vào tài khoản")]
 
+    with_parts = proposal(
+        {
+            "action": "create",
+            "name": "Khách hàng",
+            "description": None,
+            "primary_dataset_id": str(customers),
+            "key_columns": ["customer_key"],
+            "dimensions": [{"code": "vung", "name": "Vùng", "expression": "region"}],
+            "measures": [{"code": "so_kh", "name": "Số KH", "expression": "COUNT(*)"}],
+        }
+    )
+    assert (await _summary(team, with_parts))["fields"][-2:] == [
+        _field("Chiều vung", "region"),
+        _field("Measure so_kh", "COUNT(*)"),
+    ]
+    parts = proposal(
+        {
+            "action": "parts",
+            "dimensions": [
+                {"op": "update", "code": "z", "name": "b", "before": {"name": "a"}},
+            ],
+            "measures": [
+                {"op": "add", "code": "x", "name": "X", "expression": "SUM(y)"},
+                {"op": "remove", "code": "w"},
+            ],
+        }
+    )
+    summary = await _summary(team, parts)
+    assert (
+        summary["headline"] == "Sửa chiều, measure của thực thể Khách hàng (customer): 3 thay đổi."
+    )
+    assert summary["fields"] == [
+        _field("Sửa chiều z: tên", "b", "a"),
+        _field("Thêm measure x", "SUM(y)"),
+        _field("Bỏ measure w", None),
+    ]
+
 
 async def test_summary_of_an_example_and_a_glossary_term(team: Team) -> None:
     example = _proposal(

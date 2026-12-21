@@ -361,7 +361,7 @@ class EntityRetire(BaseModel):
 
 
 class EntityPendingChange(BaseModel):
-    action: Literal["create", "update", "retire"]
+    action: Literal["create", "update", "retire", "parts"]
     fields: dict[str, Any]
     requested_at: datetime.datetime
     # The proposal it waits in; null until the worker has checked it and opened one.
@@ -392,10 +392,15 @@ class EntityPart(BaseModel):
     id: uuid.UUID
     code: str
     name: str
+    expression: str
+    # A certified or pending_review metric version reads it: only its name (a measure's unit too)
+    # changes. Not removable while anything names it; used_by says what.
+    in_use: bool = False
+    removable: bool = True
+    used_by: list[str] = Field(default_factory=list)
 
 
 class EntityDimension(EntityPart):
-    expression: str
     parent_dimension_id: uuid.UUID | None
     is_time: bool
 
@@ -404,6 +409,90 @@ class EntityMeasure(EntityPart):
     aggregation: str
     unit: str | None
     additivity: str
+
+
+PartCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")]
+PartExpression = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000)
+]
+Aggregation = Literal["sum", "count", "count_distinct", "avg", "min", "max", "last"]
+
+
+class DimensionValues(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: EntityName | None = None
+    expression: PartExpression | None = None
+    is_time: bool | None = None
+
+
+class MeasureValues(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: EntityName | None = None
+    expression: PartExpression | None = None
+    aggregation: Aggregation | None = None
+    additivity: Literal["full", "semi", "none"] | None = None
+    # The only field an update may clear (null).
+    unit: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
+
+
+_OP_KEYS = {"op", "code", "before"}
+
+
+def _check_op(op: Any, required: set[str]) -> None:
+    """add sends every required field, update the fields it changes with the values it read them
+    with (`before`), remove nothing."""
+    sent = op.model_fields_set - _OP_KEYS
+    if op.op == "add" and (missing := required - sent):
+        raise ValueError(f"add {op.code}: {', '.join(sorted(missing))} required")
+    if op.op == "update" and not (
+        sent and op.before is not None and sent <= op.before.model_fields_set
+    ):
+        raise ValueError(f"update {op.code}: send the fields it changes and their before values")
+    if op.op == "remove" and (sent or op.before is not None):
+        raise ValueError(f"remove {op.code}: only op and code")
+    if nulls := [k for k in sent - {"unit"} if getattr(op, k) is None]:
+        raise ValueError(f"{op.code}: {', '.join(sorted(nulls))} cannot be null")
+
+
+class DimensionOp(DimensionValues):
+    op: Literal["add", "update", "remove"]
+    code: PartCode
+    before: DimensionValues | None = None
+
+    @model_validator(mode="after")
+    def _fields(self) -> DimensionOp:
+        _check_op(self, {"name", "expression"})
+        return self
+
+
+class MeasureOp(MeasureValues):
+    op: Literal["add", "update", "remove"]
+    code: PartCode
+    before: MeasureValues | None = None
+
+    @model_validator(mode="after")
+    def _fields(self) -> MeasureOp:
+        _check_op(self, {"name", "expression", "aggregation"})
+        return self
+
+
+class EntityParts(BaseModel):
+    """One change of the entity: at most one op per code across both lists, so their order does
+    not matter."""
+
+    dimensions: list[DimensionOp] = Field(default_factory=list, max_length=100)
+    measures: list[MeasureOp] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def _one_op_per_code(self) -> EntityParts:
+        codes = [o.code for o in self.dimensions] + [o.code for o in self.measures]
+        if not codes:
+            raise ValueError("send at least one op")
+        if twice := sorted({c for c in codes if codes.count(c) > 1}):
+            raise ValueError(f"one op per code: {', '.join(twice)}")
+        return self
 
 
 class EntityMetric(BaseModel):

@@ -23,6 +23,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
 import { HEAD_ROW, ROW, SidePanel } from './parts';
 import { DateField } from '../../design-system/DateField';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P05 · Hiệu lực văn bản" (2300:19248, UC-05-05): the validity timeline of one document, what
@@ -103,6 +104,7 @@ function ValidityView({ v }: { v: DocumentValidity }) {
           title={
             <span className="flex flex-wrap items-center gap-[10px]">
               <Button
+                wrap
                 kind="ghost"
                 size="sm"
                 className="h-auto px-0 py-0 text-left underline-offset-2 hover:underline"
@@ -279,7 +281,7 @@ function ImpactTable({ rows }: { rows: DocumentValidity['impact'] }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm ảnh hưởng…" searchLabel="Tìm ảnh hưởng" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className={cn(HEAD_ROW, 'bg-transparent')}>
             <SortableTh view={view} column="subject" className="px-da-lg py-da-md font-normal">
@@ -302,7 +304,7 @@ function ImpactTable({ rows }: { rows: DocumentValidity['impact'] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

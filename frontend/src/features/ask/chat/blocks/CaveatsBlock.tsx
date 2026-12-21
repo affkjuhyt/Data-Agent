@@ -13,6 +13,7 @@ export function CaveatsBlock({ items }: { items: string[] }) {
       className="flex flex-col gap-da-xs rounded-md border border-warning/30 bg-warning-subtle px-da-md py-da-sm"
     >
       <Button
+        wrap
         kind="ghost"
         size="sm"
         icon="alert"

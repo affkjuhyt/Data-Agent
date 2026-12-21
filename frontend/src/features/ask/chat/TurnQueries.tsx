@@ -236,6 +236,7 @@ function QueryCard({
       className="flex flex-col gap-da-sm rounded-md border border-border p-da-sm"
     >
       <Button
+        wrap
         ref={header}
         kind="ghost"
         size="sm"

@@ -406,6 +406,7 @@ function TileRow({
             {proposed ? 'Đề xuất của agent' : KIND_LABEL[tile.kind]}
           </span>
           <Button
+            wrap
             kind="ghost"
             size="sm"
             onClick={onSelect}

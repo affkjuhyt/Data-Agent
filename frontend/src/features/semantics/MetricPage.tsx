@@ -23,6 +23,7 @@ import {
 import { listMetrics } from '../../lib/v1/api';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Chỉ số · Định nghĩa" (2301:19011, UC-07-01): one metric of the context layer. The
@@ -203,7 +204,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
             <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
               <h2 className="text-foreground da-heading-3">Người phụ trách và chứng nhận</h2>
               <TableToolbar view={stewards} placeholder="Tìm vai trò…" searchLabel="Tìm vai trò" />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -240,7 +241,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={stewards} />
             </section>
           )}
@@ -253,6 +254,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
               return (
                 <li key={v.id}>
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     type="button"

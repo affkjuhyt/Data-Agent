@@ -11,6 +11,7 @@ import {
 } from '../../design-system/tableView';
 import { KIND_LABEL, listCatalog, type CatalogAsset } from '../../lib/v1/catalog';
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * R1-04: one list of the tables, columns, documents, series and APIs a Data Space answers from.
@@ -54,7 +55,7 @@ export default function CatalogPage() {
               placeholder="Tìm bảng, cột, tài liệu, chuỗi, API…"
               searchLabel="Tìm trong danh mục"
             />
-            <table className="w-full border-collapse" aria-label="Danh mục">
+            <Table className="w-full border-collapse" aria-label="Danh mục">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -86,6 +87,7 @@ export default function CatalogPage() {
                         </td>
                         <td className="px-da-lg py-da-md">
                           <Button
+                            wrap
                             kind="ghost"
                             size="sm"
                             className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
@@ -97,6 +99,7 @@ export default function CatalogPage() {
                         <td className="px-da-lg py-da-md da-body-small">
                           {asset.sourceLink ? (
                             <Button
+                              wrap
                               kind="ghost"
                               size="sm"
                               className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
@@ -111,7 +114,7 @@ export default function CatalogPage() {
                       </tr>
                     ))}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={view} />
           </>
         )}

@@ -9,6 +9,7 @@ import {
 } from '../../design-system/tableView';
 import { getChannelRules, type ChannelRules } from '../../lib/v1/adminPlatform';
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Kênh · Quy tắc" (2112:12987, UC-08-07 step 2): what each outside channel may do per
@@ -94,7 +95,7 @@ function RulesTable({ data }: { data: ChannelRules }) {
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm loại yêu cầu…" searchLabel="Tìm loại yêu cầu" />
       <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <table className="w-full border-collapse">
+        <Table className="w-full border-collapse">
           <thead>
             <tr className="bg-subtle text-left text-muted-foreground da-label">
               <SortableTh
@@ -136,7 +137,7 @@ function RulesTable({ data }: { data: ChannelRules }) {
             ))}
             {view.total === 0 && tableEmptyRow(2 + data.channels.length)}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </div>

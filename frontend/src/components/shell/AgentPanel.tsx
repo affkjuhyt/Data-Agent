@@ -1,5 +1,13 @@
 import { ArrowRight, ArrowUp, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  PromptBox,
+  ScrollToBottom,
+  SuggestionPills,
+  UserBubble,
+  useStickToBottom,
+} from '../../design-system/Chat';
+import { MarkdownContent } from '../../features/ask/components/MarkdownContent';
 import { useQuestionStream } from '../../features/ask/hooks/useQuestionStream';
 import { cn } from '../../lib/utils';
 import { AppLink } from './AppLink';
@@ -37,9 +45,8 @@ export function AgentPanel({
 }) {
   const { messages, sending, conversationId, send, stop } = useQuestionStream();
   const [draft, setDraft] = useState('');
-  const endRef = useRef<HTMLDivElement>(null);
+  const thread = useStickToBottom<HTMLDivElement>(messages);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [messages]);
   useEffect(() => inputRef.current?.focus(), []);
 
   const ask = (text: string) => {
@@ -82,46 +89,48 @@ export function AgentPanel({
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col justify-end gap-2">
-            <p className="text-[14px] leading-6">
-              Hỏi về dữ liệu của Data Space này. Agent đọc nguồn, chỉ số và tài liệu bạn được phép
-              xem, và luôn cho biết câu trả lời dựa trên đâu.
-            </p>
-            <p className="pt-3 text-[12px] text-muted-foreground">Thử hỏi</p>
-            {(SUGGESTIONS[area] ?? SUGGESTIONS.home ?? []).map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                onClick={() => ask(suggestion)}
-                className="flex items-center gap-2 rounded-md bg-muted px-3 py-2.5 text-left text-[13px] leading-5 transition-colors duration-150 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <span className="flex-1">{suggestion}</span>
-                <ArrowRight {...ICON} className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <ol className="flex flex-col gap-4">
-            {messages.map((message) => (
-              <li
-                key={message.id}
-                className={cn(
-                  'text-[14px] leading-6',
-                  message.role === 'user' && 'self-end rounded-lg bg-muted px-3 py-2',
-                  message.status === 'error' && 'text-destructive',
-                )}
-              >
-                {message.content ||
-                  (message.status === 'streaming' ? (
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={thread.ref}
+          onScroll={thread.onScroll}
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        >
+          {messages.length === 0 ? (
+            <div className="flex h-full flex-col justify-end gap-3">
+              <p className="text-[14px] leading-6">
+                Hỏi về dữ liệu của Data Space này. Agent đọc nguồn, chỉ số và tài liệu bạn được phép
+                xem, và luôn cho biết câu trả lời dựa trên đâu.
+              </p>
+              <SuggestionPills
+                label="Thử hỏi"
+                items={SUGGESTIONS[area] ?? SUGGESTIONS.home ?? []}
+                onPick={ask}
+              />
+            </div>
+          ) : (
+            <ol className="flex flex-col gap-4">
+              {messages.map((message) => (
+                <li
+                  key={message.id}
+                  className={cn(
+                    'min-w-0 text-[14px] leading-6',
+                    message.role === 'user' && 'flex justify-end',
+                    message.status === 'error' && 'text-destructive',
+                  )}
+                >
+                  {message.role === 'user' ? (
+                    <UserBubble>{message.content}</UserBubble>
+                  ) : message.content ? (
+                    <MarkdownContent text={message.content} />
+                  ) : message.status === 'streaming' ? (
                     <span className="text-muted-foreground">Đang tìm câu trả lời…</span>
-                  ) : null)}
-              </li>
-            ))}
-            <div ref={endRef} />
-          </ol>
-        )}
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        {!thread.atBottom && <ScrollToBottom onClick={thread.scrollToBottom} />}
       </div>
 
       <form
@@ -131,7 +140,7 @@ export function AgentPanel({
         }}
         className="shrink-0 border-t border-border p-3"
       >
-        <div className="flex items-end gap-2 rounded-lg border border-input bg-card p-2 focus-within:outline-2 focus-within:outline-ring">
+        <PromptBox>
           <textarea
             ref={inputRef}
             name="question"
@@ -146,28 +155,30 @@ export function AgentPanel({
               }
             }}
             placeholder="Bạn muốn tìm hiểu điều gì?"
-            className="min-h-10 flex-1 resize-none bg-transparent text-[14px] leading-5 outline-none placeholder:text-muted-foreground"
+            className="min-h-10 w-full resize-none bg-transparent px-1 text-[14px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:shadow-none"
           />
-          {sending ? (
-            <button
-              type="button"
-              onClick={stop}
-              aria-label="Dừng"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
-            >
-              <Square {...ICON} />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              aria-label="Gửi"
-              disabled={!draft.trim()}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <ArrowUp {...ICON} />
-            </button>
-          )}
-        </div>
+          <div className="flex justify-end">
+            {sending ? (
+              <button
+                type="button"
+                onClick={stop}
+                aria-label="Dừng"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+              >
+                <Square {...ICON} />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                aria-label="Gửi"
+                disabled={!draft.trim()}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <ArrowUp {...ICON} />
+              </button>
+            )}
+          </div>
+        </PromptBox>
         <p className="pt-2 text-[12px] leading-4 text-muted-foreground">
           Câu trả lời có thể sai. Xem nguồn trước khi dùng.
         </p>

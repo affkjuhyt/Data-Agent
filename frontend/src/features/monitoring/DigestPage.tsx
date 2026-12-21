@@ -34,6 +34,7 @@ export default function DigestPage() {
               {page.items.map((d) => (
                 <li key={d.id}>
                   <Button
+                    wrap
                     kind="ghost"
                     aria-current={d.id === id ? 'page' : undefined}
                     onClick={() => navigate('analyst', 'DIGEST', d.id)}
@@ -141,6 +142,7 @@ function Reading({
               >
                 {d.hitl_id ? (
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     onClick={onOpenDecision}

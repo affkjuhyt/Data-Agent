@@ -552,6 +552,18 @@ async def test_ac_11_02_02_policy_backtest_replays_runs_and_records_affected_own
         caller_id=agent_run,
     )
     assert outcome.ok, outcome.error
+    # A run the guard refused never ran: the backtest never replays it.
+    refused = await run_query(
+        org_id=bank.org,
+        data_space_id=bank.space,
+        principal_id=bank.user,
+        source=source,
+        sql="DELETE FROM bank.loan",
+        secrets=StaticReader({source.secret_ref: {"user": "loans_reader", "password": PASSWORD}}),
+        caller_kind="agent_run",
+        caller_id=agent_run,
+    )
+    assert not refused.ok
     backtest = seed.row(
         "governance.policy_backtest",
         org_id=bank.org,

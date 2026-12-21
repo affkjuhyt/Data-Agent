@@ -13,6 +13,7 @@ import { saveAsTemplate } from '../../lib/v1/agentTemplates';
 import { agentsFixture } from '../../mocks/fixtures';
 import { createHandlers } from '../../mocks/handlers';
 import AgentHubPage from './AgentHubPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 const held = vi.hoisted(() => ({ capabilities: new Set<string>() }));
@@ -64,12 +65,12 @@ describe('Agent Hub, tab Mẫu', () => {
     wrap();
     await rowOf('Phân tích biến động');
     await rowOf('Mẫu đối soát của tôi');
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const facet = screen.getByRole('group', { name: 'Nguồn' });
+    const facet = openFacet('Nguồn');
     expect(
       within(facet).getByRole('checkbox', { name: 'Có sẵn' }).closest('div'),
     ).toHaveTextContent('3');
     fireEvent.click(within(facet).getByRole('checkbox', { name: 'Của tổ chức' }));
+    closeFacet();
     await waitFor(() =>
       expect(screen.queryByRole('row', { name: 'Mở Phân tích biến động' })).toBeNull(),
     );

@@ -26,6 +26,7 @@ import { clock, count, dayMonth } from './format';
 import { InviteDialog } from './InviteDialog';
 import { SelfApprovalSwitch } from './SelfApprovalSwitch';
 import { Unavailable } from '../../design-system/Unavailable';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P11 · Người dùng & vai trò" (2305:19433, UC-11-01 · UC-11-08): everyone with access, people
@@ -170,7 +171,7 @@ function UsersTable({ users }: { users: AdminUser[] }) {
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm người, vai trò…" searchLabel="Tìm người" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -252,7 +253,7 @@ function UsersTable({ users }: { users: AdminUser[] }) {
           ))}
           {view.total === 0 && tableEmptyRow(3 + Number(showScope) + Number(showUntil))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );
@@ -278,7 +279,7 @@ function RoleTable({ roles }: { roles: Role[] }) {
   return (
     <div className="flex flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm vai trò…" searchLabel="Tìm vai trò" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -312,7 +313,7 @@ function RoleTable({ roles }: { roles: Role[] }) {
           ))}
           {view.total === 0 && tableEmptyRow(1 + ROLE_COLUMNS.length)}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

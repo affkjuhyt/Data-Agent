@@ -20,6 +20,7 @@ import {
   type KnowledgeFinding,
 } from '../../lib/v1/knowledge';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Rà soát tri thức" (2405:15078, UC-07-11): what the latest lint run found across the
@@ -215,7 +216,7 @@ function FindingsTable({
   return (
     <div className="flex min-w-0 flex-[1.6] flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm phát hiện…" searchLabel="Tìm phát hiện" />
-      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border">
+      <Table className="w-full border-collapse overflow-hidden rounded-md border border-border">
         <thead>
           <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
             <SortableTh
@@ -262,6 +263,7 @@ function FindingsTable({
               <td className="px-da-lg py-[10px] text-foreground">{KIND[f.kind]}</td>
               <td className="px-da-lg py-[10px]">
                 <Button
+                  wrap
                   kind="ghost"
                   size="sm"
                   onClick={() => onSelect(f.id)}
@@ -274,7 +276,7 @@ function FindingsTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

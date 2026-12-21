@@ -33,6 +33,7 @@ import { listUsers } from '../../lib/v1/api';
 import { listMonitors, muteMonitor } from '../../lib/v1/monitors';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { whenText } from './whenText';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P08 · Cảnh báo · Chi tiết" (2271:16093, UC-08-02): one alert — the 30 days around it with the
@@ -513,7 +514,7 @@ function FactorTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm yếu tố…" searchLabel="Tìm yếu tố" />
-      <table className="w-full table-fixed border-collapse da-body-small">
+      <Table className="w-full border-collapse da-body-small">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="label" className="py-da-sm font-normal">
@@ -547,7 +548,7 @@ function FactorTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

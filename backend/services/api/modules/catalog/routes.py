@@ -540,6 +540,7 @@ async def create_source(
                     session,
                     body.credentials,
                     principal,
+                    space,
                     source_id,
                     "credentials",
                     body.host,
@@ -554,6 +555,7 @@ async def create_source(
                 session,
                 body.writeback_credentials,
                 principal,
+                space,
                 source_id,
                 "writeback_credentials",
                 connection.host if connection else body.host,
@@ -637,6 +639,7 @@ async def update_source(
                 session,
                 body.credentials,
                 principal,
+                space,
                 connection.id if connection else source_id,
                 "credentials",
                 row.host,
@@ -1704,7 +1707,7 @@ async def update_dataset(
     request: Request,
 ) -> DatasetDetail:
     sent = body.model_fields_set
-    for name in ("enabled", "description_status"):
+    for name in ("enabled", "description_status", "scope"):
         if name in sent and getattr(body, name) is None:
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
     async with transaction(ROLE, principal) as session:
@@ -1736,6 +1739,7 @@ async def update_dataset(
         for name in (
             "enabled",
             "steward_id",
+            "scope",
             "display_name",
             "description",
             "description_status",

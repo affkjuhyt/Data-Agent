@@ -16,6 +16,7 @@ import {
   type GlossaryEntry,
 } from '../../lib/v1/semanticLayer';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Semantic · Từ điển nghiệp vụ" (2088:7308, UC-07-09): how the agent reads the
@@ -95,7 +96,7 @@ export default function GlossaryPage() {
           {() => (
             <>
               <TableToolbar view={view} placeholder="Tìm thuật ngữ…" searchLabel="Tìm thuật ngữ" />
-              <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+              <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
                 <thead>
                   <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -135,6 +136,7 @@ export default function GlossaryPage() {
                     >
                       <td className="px-da-sm py-[7px]">
                         <Button
+                          wrap
                           kind="ghost"
                           size="sm"
                           type="button"
@@ -157,7 +159,7 @@ export default function GlossaryPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </>
           )}
@@ -182,7 +184,9 @@ export default function GlossaryPage() {
                     <li key={u.id} className="flex items-center gap-da-sm da-body-small">
                       <span className="text-foreground da-mono">“{u.phrase}”</span>
                       <span className="text-muted-foreground da-caption">{u.count} lần</span>
-                      <span className="min-w-0 flex-1 text-foreground">{u.suggestion}</span>
+                      <span className="min-w-0 flex-1 break-words text-foreground">
+                        {u.suggestion}
+                      </span>
                       <Button
                         loading={busy === u.id}
                         disabled={busy !== null}

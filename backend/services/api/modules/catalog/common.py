@@ -9,7 +9,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import Path
-from sqlalchemy import or_, select, union
+from sqlalchemy import and_, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
@@ -92,33 +92,67 @@ def checked_ref(ref: str, principal: Principal, field: str) -> str:
         ) from exc
 
 
-async def _refuse_other_server(
-    session: AsyncSession, principal: Principal, ref: str, host: str | None, field: str
-) -> None:
-    """An account already used at one server never goes to another, not even once the connection
-    that used it is deleted. Without a host nothing is sent, and a new host asks for the account."""
-    source, connection = catalog.Source, catalog.Connection
-    used_at = await session.scalars(
-        union(
-            select(connection.host).where(
-                connection.org_id == principal.org_id, connection.secret_ref == ref
-            ),
-            select(source.host).where(
-                source.org_id == principal.org_id,
-                or_(source.secret_ref == ref, source.writeback_secret_ref == ref),
-            ),
-        )
+def _refused(field: str, code: str, message: str, detail: str) -> Problem:
+    return Problem(
+        422,
+        "validation_failed",
+        message,
+        errors=[FieldError(field=f"{field}.secret_ref", code=code, message=detail)],
     )
-    if host and any(used and used.lower() != host.lower() for used in used_at):
-        raise Problem(
-            422,
-            "validation_failed",
+
+
+async def _allowed_ref(
+    session: AsyncSession,
+    principal: Principal,
+    space: uuid.UUID,
+    ref: str,
+    host: str | None,
+    field: str,
+) -> None:
+    """A named account is the caller's Data Space's: every source and connection that used it,
+    deleted ones too, is there and at the same server. One nobody uses yet (put in OpenBao by hand) only an
+    organisation admin may name, and it then goes to the first server it names."""
+    source, connection = catalog.Source, catalog.Connection
+    users = (
+        await session.execute(
+            union(
+                select(connection.data_space_id, connection.host).where(
+                    connection.org_id == principal.org_id, connection.secret_ref == ref
+                ),
+                # A source on a connection holds the connection's account, not its own.
+                select(source.data_space_id, source.host).where(
+                    source.org_id == principal.org_id,
+                    or_(
+                        and_(source.connection_id.is_(None), source.secret_ref == ref),
+                        source.writeback_secret_ref == ref,
+                    ),
+                ),
+            )
+        )
+    ).all()
+    if not users:
+        if "admin" not in principal.capabilities:
+            raise _refused(
+                field,
+                "secret_ref_unbound",
+                "Only an organisation admin may name an account no source uses yet; "
+                "type the account instead.",
+                "not used by any source",
+            )
+        return
+    if any(used_space != space for used_space, _ in users):
+        raise _refused(
+            field,
+            "secret_ref_other_space",
+            "This account belongs to another Data Space.",
+            "another Data Space's",
+        )
+    if host and any(used and used.lower() != host.lower() for _, used in users):
+        raise _refused(
+            field,
+            "other_server",
             "This account belongs to another server; use a path made for this one.",
-            errors=[
-                FieldError(
-                    field=f"{field}.secret_ref", code="other_server", message="another server's"
-                )
-            ],
+            "another server's",
         )
 
 
@@ -126,6 +160,7 @@ async def credentials_path(
     session: AsyncSession,
     cred: SecretReference,
     principal: Principal,
+    space: uuid.UUID,
     owner_id: uuid.UUID,
     field: str,
     host: str | None,
@@ -135,7 +170,7 @@ async def credentials_path(
     checked."""
     if cred.secret_ref is not None:
         ref = checked_ref(cred.secret_ref, principal, field)
-        await _refuse_other_server(session, principal, ref, host, field)
+        await _allowed_ref(session, principal, space, ref, host, field)
         return ref
     from services.api.modules.catalog.vault import SecretStoreError, put_account
 

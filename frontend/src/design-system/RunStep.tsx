@@ -37,6 +37,7 @@ export function RunStep({
   const time = duration ?? (state === 'running' ? '…' : '—');
   return (
     <Button
+      wrap
       kind="ghost"
       size="sm"
       onClick={onSelect}

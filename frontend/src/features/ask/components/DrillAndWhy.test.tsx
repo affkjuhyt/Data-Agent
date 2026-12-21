@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -53,7 +54,7 @@ const PROPOSAL = {
 };
 
 describe('Đi sâu (UC-01-04)', () => {
-  it('AC-01-04-02 asks the follow-up for the chosen member and cut, from the keyboard too', () => {
+  it('AC-01-04-02 asks the follow-up for the chosen member and cut, from the keyboard too', async () => {
     const onAsk = vi.fn();
     const onPick = vi.fn();
     const drill = { axis: 'Vùng', cuts: [{ code: 'chi_nhanh', name: 'chi nhánh' }] };
@@ -66,7 +67,8 @@ describe('Đi sâu (UC-01-04)', () => {
         onAsk={onAsk}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Vùng'), { target: { value: 'Miền Bắc' } });
+    await userEvent.click(screen.getByRole('button', { name: /Vùng/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Miền Bắc' }));
     expect(onPick).toHaveBeenCalledWith('Miền Bắc');
     rerender(
       <DrillPicker

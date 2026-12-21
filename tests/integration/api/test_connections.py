@@ -272,3 +272,46 @@ async def test_an_operators_account_never_goes_to_a_second_server(o: Org) -> Non
             )
         late = await api.post("/v1/connections", json={**there, **used}, headers=h)
         assert late.status_code == 422
+
+
+async def test_an_account_no_source_uses_is_named_only_by_the_organisations_admin(
+    o: Org,  # noqa: F811
+) -> None:
+    body = {
+        "name": "Hand placed",
+        "kind": "postgresql",
+        "host": "core.bank.local",
+        "database_name": "core",
+        "credentials": _ref(o, "hand-placed"),
+    }
+    async with client(o) as api:
+        # A Data Space's data admin is not enough: the path could be any of the organisation's.
+        refused = await api.post("/v1/connections", json=body, headers=o.headers("adminonly"))
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["errors"][0]["code"] == "secret_ref_unbound"
+        made = await api.post("/v1/connections", json=body, headers=o.headers("admin"))
+        assert made.status_code == 201, made.text
+
+
+async def test_an_account_one_data_space_uses_is_never_another_data_spaces(
+    o: Org,  # noqa: F811
+) -> None:
+    async with client(o) as api:
+        await _connection(api, o, credentials=_ref(o, "credit-core"))
+        theirs = {
+            "name": "Borrowed",
+            "kind": "postgresql",
+            "host": "core.bank.local",
+            "database_name": "core",
+            "credentials": _ref(o, "credit-core"),
+        }
+        # The same server, the organisation's admin, another Data Space: still refused.
+        for url in ("/v1/connections", "/v1/sources"):
+            refused = await api.post(url, json=theirs, headers=o.headers("admin", o.other))
+            assert refused.status_code == 422, refused.text
+            assert refused.json()["errors"][0]["code"] == "secret_ref_other_space"
+        # Its own Data Space names it again, at the same server.
+        again = await api.post(
+            "/v1/connections", json={**theirs, "name": "Again"}, headers=o.headers("admin")
+        )
+        assert again.status_code == 201, again.text

@@ -25,6 +25,7 @@ import {
 } from '../../lib/v1/adminAccess';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { dayMonth, daysUntil } from './format';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P11 · Yêu cầu quyền · Người duyệt" (2305:19774, UC-11-07): one pending request with what is
@@ -231,7 +232,7 @@ function RequestDetail({
             <>
               <h2 className="text-foreground da-heading-3">Nếu cấp</h2>
               <TableToolbar view={impact} placeholder="Tìm thay đổi…" searchLabel="Tìm thay đổi" />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -270,7 +271,7 @@ function RequestDetail({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={impact} />
             </>
           )}
@@ -366,6 +367,7 @@ function QueueRow({
   return (
     <li className="border-b border-border">
       <Button
+        wrap
         kind="secondary"
         size="sm"
         type="button"

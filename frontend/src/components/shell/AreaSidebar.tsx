@@ -1,4 +1,5 @@
-import { PanelLeftClose } from 'lucide-react';
+import { ChevronRight, PanelLeftClose } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { doorLinksFor, railFor, railItemOf, type Surface, visibleRails } from '../../constants';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { cn } from '../../lib/utils';
@@ -7,8 +8,10 @@ import type { AreaId } from './areas';
 import { SpaceMenu, type SpaceOption } from './SpaceMenu';
 
 /**
- * The open app's sidebar: its name and Data Space, then every page in titled sections, each rail
- * page followed by the pages that hang off it.
+ * The open app's sidebar: its name and Data Space, then its pages in titled sections. With more
+ * than one section each folds under its title (the open page's section opens by itself, and what
+ * the person opened stays open across visits); a page's sub-pages show while it or one of them is
+ * open.
  */
 export function AreaSidebar({
   area,
@@ -48,6 +51,13 @@ export function AreaSidebar({
   );
   // A detail page (one source, one table) lights the page it belongs to.
   const activeId = page && listed.has(page) ? page : railItemOf(area, page);
+  const activeGroup = groups.find((group) =>
+    group.items.some(
+      (item) => item.id === activeId || item.children.some((child) => child.id === activeId),
+    ),
+  )?.label;
+  const folds = groups.length > 1;
+  const [open, setOpen] = useOpenGroups(area, activeGroup);
   return (
     <nav
       aria-label="Trang của app"
@@ -65,35 +75,65 @@ export function AreaSidebar({
         />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
-        {groups.map((group) => (
-          <div key={group.label} className="flex flex-col">
-            <span className="px-2 pb-1 text-[11px] font-medium uppercase leading-4 tracking-wider text-muted-foreground">
-              {group.label}
-            </span>
-            {group.items.map((item) => (
-              <div key={item.id} className="flex flex-col">
-                <SidebarLink
-                  area={area}
-                  id={item.id}
-                  label={item.label}
-                  icon={item.icon}
-                  active={activeId === item.id}
-                  count={counts[item.id]}
-                />
-                {item.children.map((child) => (
-                  <SidebarLink
-                    key={child.id}
-                    area={area}
-                    id={child.id}
-                    label={child.label}
-                    active={activeId === child.id}
-                    nested
+        {groups.map((group) => {
+          const expanded = !folds || open.has(group.label);
+          return (
+            <div key={group.label} className="flex flex-col">
+              {folds ? (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setOpen(group.label, !expanded)}
+                  className="flex h-7 items-center gap-1 rounded-md px-2 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <span className="min-w-0 flex-1 truncate text-left text-[11px] font-medium uppercase leading-4 tracking-wider">
+                    {group.label}
+                  </span>
+                  <ChevronRight
+                    className={cn(
+                      'size-3.5 shrink-0 transition-transform duration-150',
+                      expanded && 'rotate-90',
+                    )}
+                    strokeWidth={1.5}
+                    aria-hidden
                   />
-                ))}
-              </div>
-            ))}
-          </div>
-        ))}
+                </button>
+              ) : (
+                <span className="px-2 pb-1 text-[11px] font-medium uppercase leading-4 tracking-wider text-muted-foreground">
+                  {group.label}
+                </span>
+              )}
+              {expanded &&
+                group.items.map((item) => {
+                  const here =
+                    activeId === item.id || item.children.some((child) => child.id === activeId);
+                  return (
+                    <div key={item.id} className="flex flex-col">
+                      <SidebarLink
+                        area={area}
+                        id={item.id}
+                        label={item.label}
+                        icon={item.icon}
+                        active={activeId === item.id}
+                        count={counts[item.id]}
+                      />
+                      {here &&
+                        item.children.map((child) => (
+                          <SidebarLink
+                            key={child.id}
+                            area={area}
+                            id={child.id}
+                            label={child.label}
+                            active={activeId === child.id}
+                            nested
+                          />
+                        ))}
+                    </div>
+                  );
+                })}
+            </div>
+          );
+        })}
       </div>
       <button
         type="button"
@@ -142,4 +182,31 @@ function SidebarLink({
       {count !== undefined && <span className="shrink-0 text-[12px] tabular-nums">{count}</span>}
     </AppLink>
   );
+}
+
+const openGroupsKey = (area: AreaId) => `da.sidebar.open.${area}`;
+
+/** The sections open in `area`'s sidebar, kept in localStorage; `current`'s opens when it changes. */
+function useOpenGroups(
+  area: AreaId,
+  current: string | undefined,
+): [ReadonlySet<string>, (label: string, open: boolean) => void] {
+  const [open, setOpenState] = useState<ReadonlySet<string>>(() => {
+    const kept = window.localStorage.getItem(openGroupsKey(area));
+    const groups = new Set<string>(kept ? (JSON.parse(kept) as string[]) : []);
+    if (current) groups.add(current);
+    return groups;
+  });
+  const setOpen = (label: string, next: boolean) =>
+    setOpenState((prev) => {
+      const groups = new Set(prev);
+      if (next) groups.add(label);
+      else groups.delete(label);
+      window.localStorage.setItem(openGroupsKey(area), JSON.stringify([...groups]));
+      return groups;
+    });
+  useEffect(() => {
+    if (current) setOpenState((prev) => (prev.has(current) ? prev : new Set([...prev, current])));
+  }, [current]);
+  return [open, setOpen];
 }

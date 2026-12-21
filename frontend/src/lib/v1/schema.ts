@@ -2785,6 +2785,28 @@ export interface paths {
         patch: operations["updateEntity"];
         trace?: never;
     };
+    "/v1/entities/{key}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thêm, sửa, bỏ chiều và measure của thực thể trong một thay đổi: bản nháp ghi thẳng, bản đang dùng chờ duyệt (thêm 21/12/2026)
+         * @description Add, change and remove an entity's dimensions and measures as one change of the entity
+         *     (the Aggregate root). A draft's are written at once (200): the agent reads only an active
+         *     entity's parts. An active entity's wait for review in pending_change (202).
+         */
+        post: operations["updateEntityParts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/entities/{key}:retire": {
         parameters: {
             query?: never;
@@ -12327,6 +12349,8 @@ export interface components {
             enabled?: boolean | null;
             /** Knowledge Time Col */
             knowledge_time_col?: string | null;
+            /** Scope */
+            scope?: ("personal" | "data_space") | null;
             /** Steward Id */
             steward_id?: string | null;
         };
@@ -12588,6 +12612,32 @@ export interface components {
             metrics?: string[] | null;
             /** Schedule */
             schedule?: string | null;
+        };
+        /** DimensionOp */
+        DimensionOp: {
+            before?: components["schemas"]["DimensionValues"] | null;
+            /** Code */
+            code: string;
+            /** Expression */
+            expression?: string | null;
+            /** Is Time */
+            is_time?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "add" | "update" | "remove";
+        };
+        /** DimensionValues */
+        DimensionValues: {
+            /** Expression */
+            expression?: string | null;
+            /** Is Time */
+            is_time?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** DirectorySyncAccepted */
         DirectorySyncAccepted: {
@@ -13531,12 +13581,24 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * In Use
+             * @default false
+             */
+            in_use: boolean;
             /** Is Time */
             is_time: boolean;
             /** Name */
             name: string;
             /** Parent Dimension Id */
             parent_dimension_id: string | null;
+            /**
+             * Removable
+             * @default true
+             */
+            removable: boolean;
+            /** Used By */
+            used_by?: string[];
         };
         /** EntityLinkDecision */
         EntityLinkDecision: {
@@ -13600,15 +13662,29 @@ export interface components {
             aggregation: string;
             /** Code */
             code: string;
+            /** Expression */
+            expression: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * In Use
+             * @default false
+             */
+            in_use: boolean;
             /** Name */
             name: string;
+            /**
+             * Removable
+             * @default true
+             */
+            removable: boolean;
             /** Unit */
             unit: string | null;
+            /** Used By */
+            used_by?: string[];
         };
         /** EntityMetric */
         EntityMetric: {
@@ -13623,6 +13699,17 @@ export interface components {
             id: string;
             /** Status */
             status: string;
+        };
+        /**
+         * EntityParts
+         * @description One change of the entity: at most one op per code across both lists, so their order does
+         *     not matter.
+         */
+        EntityParts: {
+            /** Dimensions */
+            dimensions?: components["schemas"]["DimensionOp"][];
+            /** Measures */
+            measures?: components["schemas"]["MeasureOp"][];
         };
         /**
          * EntityPatch
@@ -13644,7 +13731,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "create" | "update" | "retire";
+            action: "create" | "update" | "retire" | "parts";
             /** Fields */
             fields: {
                 [key: string]: unknown;
@@ -17383,6 +17470,40 @@ export interface components {
             time_zone: string;
             /** Username */
             username: string;
+        };
+        /** MeasureOp */
+        MeasureOp: {
+            /** Additivity */
+            additivity?: ("full" | "semi" | "none") | null;
+            /** Aggregation */
+            aggregation?: ("sum" | "count" | "count_distinct" | "avg" | "min" | "max" | "last") | null;
+            before?: components["schemas"]["MeasureValues"] | null;
+            /** Code */
+            code: string;
+            /** Expression */
+            expression?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "add" | "update" | "remove";
+            /** Unit */
+            unit?: string | null;
+        };
+        /** MeasureValues */
+        MeasureValues: {
+            /** Additivity */
+            additivity?: ("full" | "semi" | "none") | null;
+            /** Aggregation */
+            aggregation?: ("sum" | "count" | "count_distinct" | "avg" | "min" | "max" | "last") | null;
+            /** Expression */
+            expression?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Unit */
+            unit?: string | null;
         };
         /** MemberCreate */
         MemberCreate: {
@@ -48621,6 +48742,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityView"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description precondition_required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    updateEntityParts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityParts"];
+            };
+        };
+        responses: {
+            /** @description A draft, written at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityDetail"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityDetail"];
                 };
             };
             /** @description Invalid request */

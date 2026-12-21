@@ -95,6 +95,7 @@ function ThreadList({ collectionId, selectedId }: { collectionId: string; select
             {p.items.map((row) => (
               <li key={row.id}>
                 <Button
+                  wrap
                   kind="ghost"
                   aria-current={row.id === selectedId || undefined}
                   onClick={() => navigate('data', 'DOCUMENT', row.id)}

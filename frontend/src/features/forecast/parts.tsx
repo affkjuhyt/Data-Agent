@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { cn } from '../../lib/utils';
 import type { ForecastStat } from '../../lib/v1/forecast';
+import { Table } from '../../design-system/Table';
 
 /* Pieces the four P15 screens share: the stat tile and the bordered table of the Figma frames. */
 
@@ -100,7 +101,7 @@ export function DataTable<T>({
     <div className="flex w-full flex-col gap-da-md">
       <TableToolbar view={view} placeholder={`Tìm trong ${label}`} searchLabel={`Tìm ${label}`} />
       <div className="w-full overflow-x-auto rounded-md border border-border bg-card">
-        <table aria-label={label} className="w-full border-collapse text-left">
+        <Table aria-label={label} className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-border bg-subtle text-muted-foreground da-caption">
               {columns.map((c) => (
@@ -132,7 +133,7 @@ export function DataTable<T>({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </div>

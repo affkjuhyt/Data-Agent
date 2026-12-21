@@ -99,6 +99,7 @@ export default function HomePage() {
             }
           />
           <Button
+            wrap
             kind="secondary"
             onClick={() => navigate('home', 'HOW_IT_WORKS')}
             className="h-auto items-start justify-start gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left text-foreground da-body-small hover:border-border-strong"

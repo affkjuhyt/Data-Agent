@@ -137,6 +137,7 @@ function SourceTables({
         {tables.map((item) => (
           <li key={item.id}>
             <Button
+              wrap
               kind="ghost"
               aria-pressed={item.id === table?.id}
               onClick={() => setPicked(item.id)}

@@ -43,6 +43,13 @@
     box-shadow: var(--focus-ring);
   }
 
+  /* A cell of a fixed-layout table breaks a word too long for it instead of running into the next
+     column; break-word, not anywhere, so an auto-layout column still sizes to its longest word. */
+  td,
+  th {
+    overflow-wrap: break-word;
+  }
+
   button {
     cursor: pointer;
   }
