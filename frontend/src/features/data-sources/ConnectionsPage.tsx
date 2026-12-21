@@ -43,6 +43,17 @@ const statusOf = (connection: Pick<ConnectionRow, 'status'>) =>
 const checkedText = (c: ConnectionRow) =>
   c.last_checked_at ? formatDateTime(c.last_checked_at) : '—';
 
+const KIND_COLUMN = {
+  id: 'kind',
+  header: 'Loại',
+  cell: (c: ConnectionRow) => (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <ConnectorIcon code={c.kind} size={24} />
+      {c.kind_label}
+    </span>
+  ),
+};
+
 const REFRESHED = [['listConnections'], ['getConnection'], ['listSourceRows'], ['getSource']];
 
 /** Dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
@@ -214,7 +225,7 @@ export default function ConnectionsPage() {
           {
             id: 'name',
             header: 'Kết nối',
-            className: 'max-w-[320px]',
+            className: open ? 'max-w-[180px]' : 'max-w-[240px]',
             cell: (c) => (
               <div className="flex min-w-0 flex-col" title={c.endpoint}>
                 <span className="flex items-center gap-2 font-medium">
@@ -227,16 +238,7 @@ export default function ConnectionsPage() {
               </div>
             ),
           },
-          {
-            id: 'kind',
-            header: 'Loại',
-            cell: (c) => (
-              <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                <ConnectorIcon code={c.kind} size={24} />
-                {c.kind_label}
-              </span>
-            ),
-          },
+          ...(open ? [] : [KIND_COLUMN]),
           {
             id: 'status',
             header: 'Trạng thái',
@@ -254,7 +256,7 @@ export default function ConnectionsPage() {
                 },
                 {
                   id: 'sources',
-                  header: 'Nguồn đang dùng',
+                  header: 'Nguồn',
                   className: 'tabular-nums',
                   cell: (c: ConnectionRow) => formatNumber(c.source_count),
                 },
@@ -327,6 +329,8 @@ function ConnectionInspector({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1 text-[13px]">
+            <dt className="text-muted-foreground">Loại</dt>
+            <dd>{connection.kind_label}</dd>
             <dt className="text-muted-foreground">Kiểm tra cuối</dt>
             <dd>{checkedText(connection)}</dd>
             <dt className="text-muted-foreground">Người tạo</dt>
