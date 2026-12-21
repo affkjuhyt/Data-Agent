@@ -14,13 +14,14 @@ def test_object_counts_match_the_design(db):
         "WHERE c.relkind IN ('r','p') AND NOT c.relispartition "
         "AND n.nspname NOT IN ('pg_catalog','information_schema','public')",
     )
-    # 182 tables of 21 schemas (context.business_condition and business_condition_version since
+    # 183 tables of 21 schemas (context.data_element since 21/12/2026 DF-36,
+    # context.business_condition and business_condition_version since
     # 21/12/2026 DF-28, catalog.connection since 21/12/2026, agent.agent_template since 20/12/2026,
     # agent.tool_def since 12/10/2026, schema pack gone 01/11/2026, qa.memory_fact since 03/11/2026,
     # ingest.job_sample since 11/11/2026, catalog.dataset_snapshot and catalog.dataset_contract since
     # 19/11/2026, qa.compute_run since 23/11/2026, document.element, doc_table and table_cell since
     # 23/11/2026, schema exec's 10 gone 13/12/2026) plus one outbox per schema (D5.1).
-    assert tables == 182 + 21
+    assert tables == 183 + 21
     fks = one(
         db,
         "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace "

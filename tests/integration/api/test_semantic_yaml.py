@@ -528,6 +528,77 @@ async def test_a_business_condition_imports_as_draft_and_a_metric_references_it(
     assert metric["business_conditions"] == ["CHI_BAN_LE"]
 
 
+MODEL_DE = """
+version: 1
+semantic_models:
+  - name: khoan_vay
+    label: Khoản vay
+    model: silver.loan
+    primary_key: [loan_id]
+    dimensions:
+      - {name: san_pham, label: Sản phẩm, type: categorical, expr: product_code}
+    measures:
+      - {name: du_no, label: Dư nợ, agg: sum, expr: balance, additivity: semi}
+data_elements:
+  - code: TIEN_VND
+    name: Số tiền (VND)
+    description: Số tiền bằng đồng, không âm
+    base_type: decimal
+    unit: đồng
+    decimals: 0
+    min_value: 0
+    example_value: "1000000"
+  - code: MA_TRANG_THAI
+    name: Mã trạng thái
+    base_type: enum
+    allowed_values: [MO, DONG, HUY]
+"""
+
+
+async def test_a_data_element_imports_active_and_exports_back_the_same(seed: Seed) -> None:
+    # DF-36: a reusable value-domain is written as read (like a dimension/measure), active at once.
+    space = Space(seed)
+    report = await space.load(MODEL_DE)
+    assert report.created.get("data_element") == 2
+    assert space.all(
+        "SELECT code, status, base_type, unit, decimals, min_value FROM context.data_element"
+        " WHERE data_space_id = %s ORDER BY code"
+    ) == [
+        ("MA_TRANG_THAI", "active", "enum", None, None, None),
+        ("TIEN_VND", "active", "decimal", "đồng", 0, 0),
+    ]
+    # Importing the same file again writes nothing.
+    again = await space.load(MODEL_DE)
+    assert again.unchanged.get("data_element") == 2
+    # It exports back, both elements, only the fields they set.
+    exported = await space.export()
+    assert exported.get("data_elements") == [
+        {
+            "code": "MA_TRANG_THAI",
+            "name": "Mã trạng thái",
+            "base_type": "enum",
+            "allowed_values": ["MO", "DONG", "HUY"],
+        },
+        {
+            "code": "TIEN_VND",
+            "name": "Số tiền (VND)",
+            "description": "Số tiền bằng đồng, không âm",
+            "base_type": "decimal",
+            "unit": "đồng",
+            "decimals": 0,
+            "min_value": 0.0,
+            "example_value": "1000000",
+        },
+    ]
+
+
+async def test_a_data_element_with_min_above_max_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    bad = MODEL_DE.replace("min_value: 0", "min_value: 9\n    max_value: 1")
+    with pytest.raises((sy.ImportProblem, ValueError)):
+        await space.load(bad)
+
+
 async def test_a_metric_naming_an_undefined_business_condition_is_refused(seed: Seed) -> None:
     space = Space(seed)
     bad = MODEL_BC.replace("business_conditions: [CHI_BAN_LE]", "business_conditions: [KHONG_CO]")

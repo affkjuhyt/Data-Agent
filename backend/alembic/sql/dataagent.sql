@@ -1806,6 +1806,43 @@ COMMENT ON COLUMN context.business_condition_version.tree IS 'Cây điều kiệ
 COMMENT ON COLUMN context.business_condition_version.status IS 'draft, testing, pending_review, certified, superseded, broken';
 COMMENT ON COLUMN context.business_condition_version.proposal_id IS 'logic → inbox.proposal';
 
+CREATE TABLE context.data_element (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  data_space_id uuid NOT NULL,
+  code text NOT NULL,
+  name text NOT NULL,
+  description text,
+  base_type text NOT NULL,
+  unit text,
+  decimals smallint,
+  format text,
+  min_value numeric,
+  max_value numeric,
+  min_length integer,
+  max_length integer,
+  validation_pattern text,
+  allowed_values text[] NOT NULL DEFAULT '{}',
+  example_value text,
+  status text NOT NULL DEFAULT 'draft',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT data_element_pkey PRIMARY KEY (id),
+  CHECK (base_type IN ('text','integer','decimal','boolean','date','timestamp','enum')),
+  CHECK (status IN ('draft','active','retired'))
+);
+COMMENT ON TABLE context.data_element IS 'Chuẩn kiểu dữ liệu nghiệp vụ dùng lại (DF-36): một chỗ khai miền giá trị (kiểu nền, đơn vị, số lẻ, định dạng, regex, min/max, độ dài, ví dụ) mà dimension/measure/glossary cùng trỏ tới. Agent planner đọc làm từ vựng miền giá trị. Mã không đổi sau khi phát hành. Use case: UC-07-01.';
+COMMENT ON COLUMN context.data_element.code IS 'Ví dụ TIEN_VND';
+COMMENT ON COLUMN context.data_element.name IS 'Ví dụ Số tiền (VND)';
+COMMENT ON COLUMN context.data_element.base_type IS 'text, integer, decimal, boolean, date, timestamp, enum';
+COMMENT ON COLUMN context.data_element.unit IS 'Ví dụ đồng, %, cái';
+COMMENT ON COLUMN context.data_element.format IS 'Định dạng ngày/số';
+COMMENT ON COLUMN context.data_element.validation_pattern IS 'Regex kiểm giá trị';
+COMMENT ON COLUMN context.data_element.allowed_values IS 'Tập giá trị cho enum';
+COMMENT ON COLUMN context.data_element.status IS 'draft, active, retired';
+
 CREATE TABLE context.relationship (
   id uuid NOT NULL,
   org_id uuid NOT NULL,
@@ -2440,6 +2477,7 @@ CREATE POLICY outbox_relay_publish ON context.outbox FOR UPDATE TO svc_outbox_re
 CREATE POLICY outbox_relay_retry ON context.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
 CREATE UNIQUE INDEX metric_version_metric_id_key ON context.metric_version (metric_id) WHERE status = 'certified';
 CREATE UNIQUE INDEX business_condition_version_business_condition_id_key ON context.business_condition_version (business_condition_id) WHERE status = 'certified';
+CREATE UNIQUE INDEX data_element_data_space_id_code_key ON context.data_element (data_space_id, code) WHERE status <> 'retired';
 CREATE UNIQUE INDEX synonym_data_space_id_phrase_norm_target_kind_ta_key ON context.synonym (data_space_id, phrase_norm, target_kind, target_id) WHERE status = 'active';
 CREATE INDEX value_index_data_space_id_label_norm_idx ON context.value_index (data_space_id, label_norm);
 CREATE UNIQUE INDEX knowledge_page_data_space_id_kind_subject_ref_key ON context.knowledge_page (data_space_id, kind, subject_ref) WHERE subject_ref IS NOT NULL AND status <> 'retired';
@@ -7324,6 +7362,8 @@ ALTER TABLE context.metric_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.metric_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE context.data_element ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON context.data_element USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.relationship ENABLE ROW LEVEL SECURITY;
@@ -7697,6 +7737,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON context.metric_version TO svc_context;
 GRANT SELECT ON context.metric_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition TO svc_context;
 GRANT SELECT ON context.business_condition TO context_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON context.data_element TO svc_context;
+GRANT SELECT ON context.data_element TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition_version TO svc_context;
 GRANT SELECT ON context.business_condition_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.relationship TO svc_context;

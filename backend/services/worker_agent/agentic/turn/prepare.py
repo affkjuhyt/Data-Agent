@@ -28,6 +28,7 @@ from services.worker_agent.agentic import (
     memory,
     narrate,
 )
+from services.worker_agent.agentic import data_elements as space_data_elements
 from services.worker_agent.agentic import edited as edits
 from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import notes as space_notes
@@ -331,6 +332,8 @@ async def prepare(s: State) -> None:
                 personal=conversation.workspace_id is None
                 and question.knowledge_mode != "period_close",
             )
+            # DF-36: the Data Space's reusable value-domains, read by the planner alongside the glossary.
+            s.data_elements = await space_data_elements.load(session, space_id)
     except Exception:
         # The glossary helps read a word the business defines; a turn never fails for it.
         logger.exception("question %s: glossary not read", s.question_id)

@@ -72,6 +72,21 @@ OCC): `loader` chỉ nạp bản **certified**, nên chỉ số trỏ một hạ
 che (bảng ẩn/cột mask), sẽ **gãy biên dịch** `CONTRACT_MISMATCH` thay vì đọc nhầm phạm vi. Khai báo qua YAML
 semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`).
 
+### 3.2 Chuẩn kiểu dữ liệu nghiệp vụ (DF-36)
+
+Một **chuẩn kiểu dữ liệu nghiệp vụ** ("data element", `context.data_element`) khai **một chỗ** miền giá trị của
+một đại lượng — kiểu nền (`text/integer/decimal/boolean/date/timestamp/enum`), đơn vị, số chữ số thập phân, định
+dạng, khoảng `min/max`, độ dài, tập giá trị cho enum, regex kiểm, và một ví dụ — để dimension, measure và glossary
+cùng trỏ tới một định nghĩa thay vì mỗi nơi lặp lại (ví dụ `TIEN_VND`: decimal, đơn vị đồng, 0 chữ số thập phân,
+`≥ 0`). Cấp Data Space, lọc theo quyền như mọi đối tượng ngữ nghĩa. Nó là **metadata agent đọc**, không vào đường
+sinh SQL/compiler.
+
+Khai báo qua YAML semantic model (`data_elements:`, `make semantic-import`); **viết như đọc** giống dimension/measure
+(không có vòng duyệt riêng, khớp theo `code`, import ghi thẳng `active`). Planner đọc các bản `active` làm từ vựng
+miền-giá-trị (`worker_agent/agentic/data_elements.py`, block `<data_elements>` cạnh `<glossary>`): nó nhờ đó biết
+"số tiền" tính bằng đồng, không âm, hay một mã trạng thái thuộc tập cố định khi đọc câu hỏi và viết câu trả lời.
+REST CRUD `/v1/data-elements`, màn quản lý và liên kết `data_element_id` trên measure/dimension là DF-36b (còn mở).
+
 ## 4. Tool `insights`
 
 `agentic/tools/insights.py` đọc một dataset có một thước đo theo một chiều bằng cùng mã đọc kết quả

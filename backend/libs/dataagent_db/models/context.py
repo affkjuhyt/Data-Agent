@@ -33,6 +33,7 @@ __all__ = [
     "SemanticMeasure",
     "Metric",
     "MetricVersion",
+    "DataElement",
     "Relationship",
     "Synonym",
     "ValueIndex",
@@ -373,6 +374,48 @@ class BusinessConditionVersion(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
+
+
+class DataElement(Base):
+    """Chuẩn kiểu dữ liệu nghiệp vụ dùng lại (DF-36): một chỗ khai miền giá trị (kiểu nền, đơn vị, số lẻ, định dạng, regex, min/max, độ dài, ví dụ) mà dimension/measure/glossary cùng trỏ tới. Agent planner đọc làm từ vựng miền giá trị. Mã không đổi sau khi phát hành. Use case: UC-07-01."""
+
+    __tablename__ = "data_element"
+    __table_args__ = ({"schema": "context"},)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    data_space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    code: Mapped[str] = mapped_column(Text, comment="Ví dụ TIEN_VND")
+    name: Mapped[str] = mapped_column(Text, comment="Ví dụ Số tiền (VND)")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    base_type: Mapped[str] = mapped_column(
+        Text, comment="text, integer, decimal, boolean, date, timestamp, enum"
+    )
+    unit: Mapped[str | None] = mapped_column(Text, nullable=True, comment="Ví dụ đồng, %, cái")
+    decimals: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    format: Mapped[str | None] = mapped_column(Text, nullable=True, comment="Định dạng ngày/số")
+    min_value: Mapped[decimal.Decimal | None] = mapped_column(Numeric, nullable=True)
+    max_value: Mapped[decimal.Decimal | None] = mapped_column(Numeric, nullable=True)
+    min_length: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_length: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    validation_pattern: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Regex kiểm giá trị"
+    )
+    allowed_values: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=sql_text("'{}'"), comment="Tập giá trị cho enum"
+    )
+    example_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        Text, server_default=sql_text("'draft'"), comment="draft, active, retired"
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class Relationship(Base):

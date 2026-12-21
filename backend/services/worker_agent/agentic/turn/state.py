@@ -20,6 +20,7 @@ from services.worker_agent import (
     clarify_policy,
 )
 from services.worker_agent.agentic import budget as agent_budget
+from services.worker_agent.agentic import data_elements as space_data_elements
 from services.worker_agent.agentic import edited as edits
 from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import (
@@ -139,6 +140,8 @@ class State:
     business_notes: list[space_notes.Note] = field(default_factory=list)
     # The space's business glossary (glossary.py): the terms its steward defines, for the planner.
     glossary: list[space_glossary.Term] = field(default_factory=list)
+    # The space's reusable value-domains (data_elements.py, DF-36), for the planner.
+    data_elements: list[space_data_elements.DataElement] = field(default_factory=list)
     # The catalogue's signals about the tables read (signals.py): caveats, tables out of time.
     signals: signals.Signals = field(default_factory=lambda: signals.Signals())
     answered: bool = False
