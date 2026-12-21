@@ -228,7 +228,7 @@ async def check_freshness(org_id: uuid.UUID, now: datetime.datetime) -> int:
                     .where(r.job_id == j.id, r.status == "succeeded")
                     .scalar_subquery(),
                     j.created_at,
-                ).where(j.org_id == org_id, j.status == "active")
+                ).where(j.org_id == org_id, j.status == "active", j.deleted_at.is_(None))
             )
         ).all()
     late: dict[uuid.UUID, str] = {}

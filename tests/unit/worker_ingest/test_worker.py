@@ -88,6 +88,29 @@ def test_a_failure_says_whether_the_person_must_act() -> None:
     assert worker.failure_kind(asyncpg.DataError("bad value")) == "system"
 
 
+@pytest.mark.parametrize(
+    ("said", "cause", "kind"),
+    [
+        ("mysql query failed (ProgrammingError)", (1146, "no such table"), "config"),
+        ("mysql query failed (OperationalError)", (1045, "Access denied"), "config"),
+        ("mysql query failed (OperationalError)", (2003, "Can't connect"), "transient"),
+        ("sqlserver query failed (OperationalError)", (18456, b"Login failed for user"), "config"),
+        ("sqlserver query failed (OperationalError)", (18456, b"deadlock victim"), "transient"),
+        ("clickhouse query failed (404)", (), "config"),
+        ("clickhouse query failed (503)", (), "transient"),
+    ],
+)
+def test_a_driver_failure_a_person_must_fix_is_not_retried(
+    said: str, cause: tuple[object, ...], kind: str
+) -> None:
+    from libs import source_drivers
+    from services.worker_ingest import worker
+
+    error = source_drivers.DriverError(said)
+    error.__cause__ = Exception(*cause)
+    assert worker.failure_kind(error) == kind
+
+
 def test_a_retyped_column_is_drift_and_a_new_or_dropped_one_is_not() -> None:
     from services.worker_ingest import worker
 

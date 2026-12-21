@@ -269,3 +269,46 @@ async def test_a_connection_is_tested_like_a_source(
     )
     assert status == "ok" and version
     assert {"login", "select", "read_only"} <= {c["key"] for c in last_test["checks"]}
+
+
+async def test_a_source_test_is_its_connections_unless_it_chose_its_schemas(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = {"kind": "mysql", "host": "db", "conn_options": "{}"}
+    org, admin, source = _source(seed, target, monkeypatch, "reader")
+    connection = seed.row(
+        "catalog.connection",
+        org_id=org,
+        data_space_id=uuid.uuid4(),
+        name="Core DB",
+        kind="mysql",
+        host="db",
+        secret_ref=f"secret/tenants/{org}/sources/core",
+    )
+    outcomes = [source_tests.Outcome(ok, "lý do", "8.4") for ok in (True, False)]
+
+    async def check(tested: Any, org_id: uuid.UUID) -> source_tests.Outcome:
+        return outcomes.pop(0)
+
+    def found() -> object:
+        return seed.one(
+            "SELECT status, status_reason, db_version, last_checked_at IS NOT NULL"
+            " FROM catalog.connection WHERE id = %s",
+            connection,
+        )
+
+    monkeypatch.setattr(source_tests, "_check", check)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET connection_id = %s WHERE id = %s",
+            (str(connection), str(source)),
+        )
+    await _test(org, admin, source)
+    assert found() == ("ok", "lý do", "8.4", True)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET scan_schemas = '{shop}' WHERE id = %s", (str(source),)
+        )
+    await _test(org, admin, source)
+    assert _row(seed, source)[0] == "needs_fix"
+    assert found() == ("ok", "lý do", "8.4", True)

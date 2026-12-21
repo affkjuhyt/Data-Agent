@@ -25758,6 +25758,18 @@
       ],
       "title": "Paused Reason"
      },
+     "retry_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retry At"
+     },
      "retry_policy": {
       "default": "backoff_3",
       "title": "Retry Policy",
@@ -25784,8 +25796,23 @@
       "title": "Source Id",
       "type": "string"
      },
+     "source_name": {
+      "title": "Source Name",
+      "type": "string"
+     },
      "source_object": {
       "title": "Source Object",
+      "type": "string"
+     },
+     "source_state": {
+      "enum": [
+       "in_use",
+       "untested",
+       "paused",
+       "archived",
+       "deleted"
+      ],
+      "title": "Source State",
       "type": "string"
      },
      "status": {
@@ -25828,7 +25855,9 @@
      "paused_at",
      "consecutive_failures",
      "created_at",
-     "updated_at"
+     "updated_at",
+     "source_name",
+     "source_state"
     ],
     "title": "IngestionJobSummary",
     "type": "object"
@@ -95622,6 +95651,141 @@
    }
   },
   "/v1/jobs/{id}": {
+   "delete": {
+    "description": "Only a job that no longer runs: the loaded table and the run history stay.",
+    "operationId": "deleteIngestionJob",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026)",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-09"
+    ]
+   },
    "patch": {
     "operationId": "updateIngestionJob",
     "parameters": [

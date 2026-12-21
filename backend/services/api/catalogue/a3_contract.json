@@ -2086,7 +2086,7 @@
     "status",
     "source_id"
    ],
-   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi",
+   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source_state (in_use, untested, paused, archived, deleted), retry_at khi đang chờ thử lại (21/12/2026)",
    "errors": [],
    "request_text": "?status, ?source_id"
   },
@@ -2110,6 +2110,26 @@
    "returns": "IngestionJob",
    "errors": [],
    "request_text": "name, schedule_cron, freshness_sla, dlq_retention_days, retry_policy, on_schema_change, on_invalid_record, skip_today, merge_key_columns"
+  },
+  "DELETE /v1/jobs/{id}": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Xoá mềm; bảng đã nạp và job_run giữ nguyên (21/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "—"
   },
   "POST /v1/jobs/{id}:pause": {
    "group": "Nạp dữ liệu",
@@ -2152,6 +2172,10 @@
    "query": [],
    "returns": "202, Location tới job_run",
    "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
     [
      422,
      "business_rule_violated"

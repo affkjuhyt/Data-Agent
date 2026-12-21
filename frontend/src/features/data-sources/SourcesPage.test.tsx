@@ -242,6 +242,48 @@ describe('JobsPage', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Tiếp tục' }));
     await waitFor(() => expect(within(row).getByText('Đang chạy')).toBeInTheDocument());
   });
+
+  it('offers no run on a job of a deleted source, and deletes only what no longer runs', async () => {
+    const job = (id: string, source_state: string) => ({
+      id,
+      name: id,
+      mode: 'incremental',
+      source_object: id,
+      source_name: 'demo-shop',
+      source_state,
+      status: 'active',
+      paused_reason: null,
+      last_run: null,
+    });
+    let items = [job('orders', 'in_use'), job('customers', 'deleted')];
+    const asked: unknown[] = [];
+    server.use(
+      http.get('*/v1/jobs', () => HttpResponse.json({ items, next_page_token: '' })),
+      http.get('*/v1/job-runs', () => HttpResponse.json({ items: [], next_page_token: '' })),
+      http.delete('*/v1/jobs/:id', ({ params }) => {
+        asked.push(params.id);
+        items = items.filter((j) => j.id !== params.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage(<JobsPage />);
+    expect(await screen.findByText('Đã ngừng, nguồn đã xoá')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với customers' }));
+    expect(screen.getAllByRole('menuitem')).toEqual([
+      screen.getByRole('menuitem', { name: 'Xoá' }),
+    ]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn cả trang' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Xoá 2 job nạp?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Xoá orders?' })).toHaveTextContent(
+      'tạm dừng trước rồi xoá',
+    );
+    expect(asked).toEqual(['customers']);
+    await waitFor(() => expect(screen.queryByText('customers')).toBeNull());
+  });
 });
 
 describe('UploadPage', () => {
