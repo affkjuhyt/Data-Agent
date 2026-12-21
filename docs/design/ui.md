@@ -252,9 +252,13 @@ Bắt buộc cho mọi danh sách bản ghi: **tạo, xem, sửa, xoá** (xoá c
 theo cursor của API, **lọc**, **tìm kiếm**. Thiếu một thì trang chưa xong; API chưa hỗ trợ thì màn ghi rõ
 và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
 
-- `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: panel lọc, "Tìm thấy
-  X / Y", ô tìm, ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6), panel chi
-  tiết (`detail`, `openKey`). Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage` chỉ đặt chỗ.
+- `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: "Tìm thấy X / Y", ô tìm và
+  ngay cạnh nó một nút lọc cho mỗi facet (`FacetFilter`, kiểu faceted filter của bảng shadcn: nút viền đứt
+  ghi tên facet và giá trị đã chọn, bấm mở danh sách ô chọn kèm số hàng mỗi giá trị còn lại, có ô tìm khi quá
+  8 giá trị), "Bỏ lọc (n)", ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6),
+  panel chi tiết (`detail`, `openKey`). Cột bên trái chỉ còn cho điều hướng riêng của trang (`facetsTop`, vd.
+  danh sách bộ sưu tập), không cho bộ lọc. Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage`
+  chỉ đặt chỗ.
 - Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở
   hay đổi tiêu đề lúc người dùng đang gõ trong một ô chữ (textarea, input chữ) thì focus ở lại ô đó.
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,

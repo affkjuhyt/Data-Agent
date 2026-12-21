@@ -14,6 +14,7 @@ import SourceDetailPage from './SourceDetailPage';
 import SourcesPage from './SourcesPage';
 import TableProfilePage from './TableProfilePage';
 import UploadPage from './UploadPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const app = vi.hoisted(() => ({ navigate: vi.fn(), routeId: undefined as string | undefined }));
 vi.mock('../../AppStateContext', () => ({ useAppState: () => app }));
@@ -75,9 +76,9 @@ describe('SourcesPage', () => {
     expect(screen.getByRole('row', { name: 'Mở Kho dữ liệu doanh nghiệp' })).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm nguồn' }), { target: { value: '' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const mode = screen.getByRole('group', { name: 'Cách đọc' });
+    const mode = openFacet('Cách đọc');
     fireEvent.click(within(mode).getByRole('checkbox', { name: 'Truy vấn tại chỗ' }));
+    closeFacet();
     expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
     expect(screen.getByRole('row', { name: 'Mở DWH bán lẻ' })).toBeInTheDocument();
   });
@@ -491,9 +492,8 @@ describe('UploadPage', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: 'ke_' } });
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 3 tệp');
     fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: '' } });
-    const showFacets = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
-    if (showFacets) fireEvent.click(showFacets);
-    fireEvent.click(screen.getByRole('checkbox', { name: /XLSX/ }));
+    fireEvent.click(within(openFacet('Loại tệp')).getByRole('checkbox', { name: /XLSX/ }));
+    closeFacet();
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 3 tệp, 1 bộ lọc');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn chi_tieu_Q4.xlsx' }));

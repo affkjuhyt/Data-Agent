@@ -24,7 +24,7 @@ export function Checkbox({
     <label
       className={cn(
         // relative: the hidden input is placed in it, and so scrolls with a table's row.
-        'relative inline-flex items-center gap-da-sm da-body-small',
+        'relative inline-flex min-w-0 max-w-full items-center gap-da-sm da-body-small',
         disabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer text-foreground',
       )}
     >

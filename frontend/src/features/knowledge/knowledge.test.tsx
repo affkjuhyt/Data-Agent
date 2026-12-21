@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import KnowledgePageView from './KnowledgePageView';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 let routeId = '';
@@ -44,9 +45,8 @@ describe('Trang tri thức, the list', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: 'casa' } });
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 6 trang');
     fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: '' } });
-    const showFacets = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
-    if (showFacets) fireEvent.click(showFacets);
-    fireEvent.click(screen.getByRole('checkbox', { name: /Thực thể/ }));
+    fireEvent.click(within(openFacet('Loại trang')).getByRole('checkbox', { name: /Thực thể/ }));
+    closeFacet();
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 6 trang, 1 bộ lọc');
     // Only a state that asks for doubt is a chip.
     expect(

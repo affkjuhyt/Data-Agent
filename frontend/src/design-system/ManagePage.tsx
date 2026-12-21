@@ -1,21 +1,14 @@
-import { PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
+import { FacetFilter } from './FacetFilter';
 import { Input } from './Input';
 import { Menu, type MenuEntry } from './Menu';
 import { SkeletonRows } from './SkeletonRow';
-import {
-  ALL_OPTION,
-  SortableTh,
-  tableEmptyRow,
-  TablePager,
-  toggled,
-  type TableView,
-} from './tableView';
+import { SortableTh, tableEmptyRow, TablePager, toggled, type TableView } from './tableView';
 
-const FACET_PREVIEW = 6;
 const TEXT_BUTTON =
   'text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline';
 
@@ -30,9 +23,9 @@ interface ManageColumn<T> {
 }
 
 /**
- * Pattern A of docs/design/ui.md §4.2, the manage page every list of records uses: facets with
- * counts on the left, "Tìm thấy X / Y", search, select-many, the table, a menu per row and the
- * pager. Create, edit and delete are the page's (its dialog and its api); this lays them out.
+ * Pattern A of docs/design/ui.md §4.2, the manage page every list of records uses: "Tìm thấy
+ * X / Y", search with a filter button per facet beside it, select-many, the table, a menu per row
+ * and the pager. Create, edit and delete are the page's (its dialog and its api); this lays them out.
  */
 export function ManagePage<T>({
   view,
@@ -84,18 +77,13 @@ export function ManagePage<T>({
   toolbar?: ReactNode;
   /** Another drawing of the same rows in place of the table (a tree); search and facets still apply. */
   body?: ReactNode;
-  /** Above the facets, in the same column: the page's own navigation (a collection list). */
+  /** A column left of the list: the page's own navigation (a collection list). */
   facetsTop?: ReactNode;
 }) {
-  const [facetsOpen, setFacetsOpen] = useState(
-    () =>
-      typeof window === 'undefined' || window.matchMedia?.('(min-width: 1024px)').matches !== false,
-  );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // A selection belongs to the rows in view: a new page, search or filter starts it again.
   const viewKey = `${view.page}|${view.query}|${view.activeFilters}`;
   useEffect(() => setSelected(new Set()), [viewKey]);
-  const hasFacets = view.filters.length > 0;
   const columnCount = columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0);
   const pageKeys = view.rows.map(rowKey);
   const allOnPage = pageKeys.length > 0 && pageKeys.every((key) => selected.has(key));
@@ -116,46 +104,17 @@ export function ManagePage<T>({
 
   return (
     <div className="flex min-h-0 flex-1 max-[767px]:flex-col">
-      {hasFacets && facetsOpen && (
+      {facetsTop && (
         <aside
-          aria-label="Bộ lọc"
+          aria-label="Điều hướng"
           className="flex w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-card px-4 py-4 max-[767px]:w-full max-[767px]:border-b max-[767px]:border-r-0"
         >
           {facetsTop}
-          <div className="flex items-center gap-2">
-            <h2 className="flex-1 text-[14px] font-semibold">Bộ lọc</h2>
-            {view.activeFilters > 0 && (
-              <button type="button" onClick={view.clearFacets} className={TEXT_BUTTON}>
-                Bỏ lọc ({view.activeFilters})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setFacetsOpen(false)}
-              aria-label="Ẩn bộ lọc"
-              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <PanelLeftClose className="size-4" strokeWidth={1.5} aria-hidden />
-            </button>
-          </div>
-          {view.filters.map((spec) => (
-            <Facet key={spec.id} view={view} spec={spec} />
-          ))}
         </aside>
       )}
 
       <section className="flex min-w-0 flex-1 flex-col gap-3 px-6 py-4 max-[767px]:px-3">
         <div className="flex flex-wrap items-center gap-2">
-          {hasFacets && !facetsOpen && (
-            <Button
-              kind="ghost"
-              size="sm"
-              onClick={() => setFacetsOpen(true)}
-              aria-label="Hiện bộ lọc"
-            >
-              <PanelLeftOpen strokeWidth={1.5} aria-hidden />
-            </Button>
-          )}
           <p className="text-[13px] text-muted-foreground" aria-live="polite">
             Tìm thấy <span className="font-medium text-foreground tabular-nums">{view.total}</span>
             {' / '}
@@ -180,6 +139,14 @@ export function ManagePage<T>({
             value={view.query}
             onChange={(event) => view.setQuery(event.target.value)}
           />
+          {view.filters.map((spec) => (
+            <FacetFilter key={spec.id} view={view} spec={spec} />
+          ))}
+          {view.activeFilters > 0 && (
+            <button type="button" onClick={view.clearFacets} className={TEXT_BUTTON}>
+              Bỏ lọc ({view.activeFilters})
+            </button>
+          )}
           {toolbar}
           {selectedRows.length > 0 && bulkActions && (
             <div className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
@@ -287,51 +254,5 @@ export function ManagePage<T>({
       </section>
       {detail}
     </div>
-  );
-}
-
-function Facet<T>({ view, spec }: { view: TableView<T>; spec: TableView<T>['filters'][number] }) {
-  const { id, label, text } = spec;
-  const [expanded, setExpanded] = useState(false);
-  const picked = view.facet[id];
-  const values = (view.options[id] ?? [])
-    .map((option) => option.value)
-    .filter((value) => value !== ALL_OPTION);
-  const shown = expanded ? values : values.slice(0, FACET_PREVIEW);
-  return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className="pb-1 text-[13px] font-medium">{label}</legend>
-      {shown.map((value) => {
-        const count = view.facetCounts[id]?.get(value) ?? 0;
-        return (
-          <div
-            key={value}
-            className={cn(
-              'flex h-7 items-center gap-2',
-              count === 0 && !picked?.has(value) && 'opacity-60',
-            )}
-          >
-            <Checkbox
-              checked={picked?.has(value) ?? false}
-              onChange={() => view.toggleFacet(id, value)}
-            >
-              <span className="min-w-0 flex-1 truncate">{text ? text(value) : value}</span>
-            </Checkbox>
-            <span className="ml-auto shrink-0 text-[13px] tabular-nums text-muted-foreground">
-              {count}
-            </span>
-          </div>
-        );
-      })}
-      {values.length > FACET_PREVIEW && (
-        <button
-          type="button"
-          onClick={() => setExpanded((open) => !open)}
-          className={cn('self-start', TEXT_BUTTON)}
-        >
-          {expanded ? 'Thu gọn' : `Thêm ${values.length - FACET_PREVIEW}`}
-        </button>
-      )}
-    </fieldset>
   );
 }

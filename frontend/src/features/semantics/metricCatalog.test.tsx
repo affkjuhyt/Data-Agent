@@ -8,6 +8,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHandlers } from '../../mocks/handlers';
 import MetricCatalogPage from './MetricCatalogPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId: '' }) }));
@@ -63,11 +64,11 @@ describe('MetricCatalogPage', () => {
   it('filters and picks another metric', async () => {
     render(<MetricCatalogPage />);
     await screen.findByRole('heading', { level: 2, name: /Nợ xấu \(%\)/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const status = screen.getByRole('group', { name: 'Trạng thái' });
+    const status = openFacet('Trạng thái');
     fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent(/Tìm thấy 1 \//);
     fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
+    closeFacet();
     expect(screen.queryByRole('group', { name: 'Domain' })).toBeNull();
     fireEvent.click(screen.getByRole('row', { name: /GROSS_MARGIN/ }));
     expect(
@@ -104,9 +105,9 @@ describe('MetricCatalogPage', () => {
   it('no domain filter', async () => {
     render(<MetricCatalogPage />);
     await screen.findByRole('row', { name: /GROSS_MARGIN/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    expect(screen.getByRole('group', { name: 'Trạng thái' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Domain' })).toBeNull();
+    expect(openFacet('Trạng thái')).toBeInTheDocument();
+    closeFacet();
+    expect(screen.queryByRole('button', { name: /^Lọc theo Domain/ })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Domain' })).toBeNull();
   });
 
@@ -118,9 +119,9 @@ describe('MetricCatalogPage', () => {
     const confirm = await screen.findByRole('alertdialog');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Ngừng dùng' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const status = screen.getByRole('group', { name: 'Trạng thái' });
+    const status = openFacet('Trạng thái');
     expect(within(status).getByRole('checkbox', { name: 'Lưu trữ' })).toBeInTheDocument();
+    closeFacet();
     const again = screen.getByRole('row', { name: /GROSS_MARGIN/ });
     fireEvent.click(within(again).getByRole('button', { name: /Thao tác với GROSS_MARGIN/ }));
     expect(await screen.findByRole('menuitem', { name: 'Mở định nghĩa' })).toBeInTheDocument();

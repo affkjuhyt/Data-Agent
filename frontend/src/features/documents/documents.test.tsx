@@ -15,6 +15,7 @@ import DocumentViewerPage from './DocumentViewerPage';
 import ExtractionSchemaPage from './ExtractionSchemaPage';
 import QualityQueuePage from './QualityQueuePage';
 import ValidityPage from './ValidityPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 let routeId: string | undefined;
@@ -168,9 +169,6 @@ describe('DocumentsPage, the library', () => {
       screen.getByRole('progressbar', { name: 'Tiến độ Công văn hướng dẫn trích lập 2026' }),
     ).toHaveAttribute('aria-valuenow', '62');
 
-    // Under 1024px (jsdom) the column with the collections starts folded.
-    const unfold = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
-    if (unfold) fireEvent.click(unfold);
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
       target: { value: 'TT 31' },
     });
@@ -178,8 +176,9 @@ describe('DocumentsPage, the library', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
       target: { value: '' },
     });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Hết hiệu lực/ }));
+    fireEvent.click(within(openFacet('Hiệu lực')).getByRole('checkbox', { name: /Hết hiệu lực/ }));
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 9 tài liệu, 1 bộ lọc');
+    closeFacet();
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
     const nav = screen.getByRole('navigation', { name: 'Bộ sưu tập' });
     fireEvent.click(within(nav).getByRole('button', { name: /Văn bản pháp quy/ }));
