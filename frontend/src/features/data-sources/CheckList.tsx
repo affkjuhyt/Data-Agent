@@ -38,8 +38,10 @@ export function CheckList({ checks }: { checks: ConnectionCheck[] }) {
             )}
           >
             <Icon name={tone.icon} size={14} className={tone.mark} label={tone.label} />
-            <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
-            <span className={cn('da-body-small', tone.text)}>{check.detail}</span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-foreground da-body-strong">{check.title}</span>
+              <span className={cn('break-words da-body-small', tone.text)}>{check.detail}</span>
+            </div>
           </li>
         );
       })}
