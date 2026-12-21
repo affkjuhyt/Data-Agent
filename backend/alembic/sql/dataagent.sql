@@ -2719,6 +2719,7 @@ CREATE TABLE qa.answer_receipt (
   models jsonb NOT NULL DEFAULT '[]',
   frontier_used boolean NOT NULL DEFAULT false,
   freshness jsonb NOT NULL DEFAULT '[]',
+  business_condition_version_ids uuid[] NOT NULL DEFAULT '{}',
   figure_count integer NOT NULL DEFAULT 0,
   masked_count integer NOT NULL DEFAULT 0,
   receipt_sha256 text,
@@ -9501,7 +9502,7 @@ CREATE POLICY answer_receipt_answer_visible ON qa.answer_receipt AS RESTRICTIVE 
 CREATE FUNCTION qa.receipt_digest(r qa.answer_receipt) RETURNS text
 LANGUAGE sql STABLE SET TimeZone = 'UTC' AS $$
   SELECT encode(sha256(convert_to(jsonb_build_object(
-    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at'],
+    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at', 'business_condition_version_ids'],
     'figures', coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY f.figure_key)
                          FROM qa.answer_receipt_figure f WHERE f.receipt_id = r.id), '[]'::jsonb)
   )::text, 'UTF8')), 'hex')

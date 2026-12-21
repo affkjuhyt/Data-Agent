@@ -1424,6 +1424,7 @@ Biên nhận của một câu trả lời có số: data product và phiên bả
 | models | jsonb, bắt buộc, mặc định '\[\]' | Mỗi lần gọi mô hình của lượt: {task, provider\_code, provider\_kind, provider\_display\_name, model\_name, model\_config\_version, route\_decision\_id} |
 | frontier\_used | boolean, bắt buộc, mặc định false | Có ít nhất một lời gọi tới provider frontier (BR-181) |
 | freshness | jsonb, bắt buộc, mặc định '\[\]' | Mỗi dataset primary lúc trả lời: {dataset\_id, last\_as\_of, expected\_as\_of, due\_at, state} |
+| business\_condition\_version\_ids | uuid\[\], bắt buộc, mặc định '{}' | Phiên bản hạn định nghiệp vụ đã áp cho số của câu trả lời (DF-28) |
 | figure\_count | integer, bắt buộc, mặc định 0 |  |
 | masked\_count | integer, bắt buộc, mặc định 0 | Số figure bị che do quá hạn hoặc chưa có (BR-178) |
 | receipt\_sha256 | text | SHA-256 của JSON chuẩn hoá gồm các cột trên và mọi dòng answer\_receipt\_figure xếp theo figure\_key; trigger tính khi khoá |
