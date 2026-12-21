@@ -40,6 +40,9 @@ const STATUS = {
 const statusOf = (connection: Pick<ConnectionRow, 'status'>) =>
   STATUS[connection.status as keyof typeof STATUS] ?? STATUS.untested;
 
+const checkedText = (c: ConnectionRow) =>
+  c.last_checked_at ? formatDateTime(c.last_checked_at) : '—';
+
 const REFRESHED = [['listConnections'], ['getConnection'], ['listSourceRows'], ['getSource']];
 
 /** Dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
@@ -239,19 +242,24 @@ export default function ConnectionsPage() {
             header: 'Trạng thái',
             cell: (c) => <StatusChip tone={statusOf(c).tone}>{statusOf(c).label}</StatusChip>,
           },
-          {
-            id: 'checked',
-            header: 'Kiểm tra cuối',
-            className: 'whitespace-nowrap',
-            cell: (c) => (c.last_checked_at ? formatDateTime(c.last_checked_at) : '—'),
-          },
-          {
-            id: 'sources',
-            header: 'Nguồn đang dùng',
-            className: 'tabular-nums',
-            cell: (c) => formatNumber(c.source_count),
-          },
-          { header: 'Người tạo', cell: (c) => c.created_by_name || '—' },
+          // The open panel says the rest, and leaves no room for it here.
+          ...(open
+            ? []
+            : [
+                {
+                  id: 'checked',
+                  header: 'Kiểm tra cuối',
+                  className: 'whitespace-nowrap',
+                  cell: checkedText,
+                },
+                {
+                  id: 'sources',
+                  header: 'Nguồn đang dùng',
+                  className: 'tabular-nums',
+                  cell: (c: ConnectionRow) => formatNumber(c.source_count),
+                },
+                { header: 'Người tạo', cell: (c: ConnectionRow) => c.created_by_name || '—' },
+              ]),
         ]}
         detail={
           open && (
@@ -317,7 +325,15 @@ function ConnectionInspector({
       onClose={onClose}
     >
       <div className="flex flex-col gap-4">
-        <p className="truncate text-muted-foreground da-mono">{connection.endpoint}</p>
+        <div className="flex flex-col gap-1">
+          <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1 text-[13px]">
+            <dt className="text-muted-foreground">Kiểm tra cuối</dt>
+            <dd>{checkedText(connection)}</dd>
+            <dt className="text-muted-foreground">Người tạo</dt>
+            <dd>{connection.created_by_name || '—'}</dd>
+          </dl>
+          <p className="truncate text-muted-foreground da-mono">{connection.endpoint}</p>
+        </div>
         {connection.status === 'failed' && connection.status_reason && (
           <Notice tone="error">{connection.status_reason}</Notice>
         )}
