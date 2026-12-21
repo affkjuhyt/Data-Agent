@@ -317,7 +317,8 @@ async def test_a_proposal_is_compared_with_what_is_in_use_and_a_slip_is_asked_ag
     real_ask, slipped = asking.ask, []
 
     async def ask(org: Any, conversation: Any, asker: Any, seq: int, text: str, **kw: Any) -> Any:
-        planner.down = text == LENDING and not any(slipped)
+        # The drain also runs what another test left in the outbox: only this one's asks count.
+        planner.down = str(org) == str(bank.org) and text == LENDING and not any(slipped)
         slipped.append(planner.down)
         try:
             return await real_ask(org, conversation, asker, seq, text, **kw)
@@ -329,7 +330,8 @@ async def test_a_proposal_is_compared_with_what_is_in_use_and_a_slip_is_asked_ag
     real = prepare.load
 
     async def load(session: Any, space: Any, overlay: Any = None) -> Any:
-        layers.append(overlay)
+        if str(space) == str(bank.space):
+            layers.append(overlay)
         return await real(session, space, overlay)
 
     monkeypatch.setattr(prepare, "load", load)
