@@ -9,7 +9,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import Path
-from sqlalchemy import select, union
+from sqlalchemy import or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
@@ -92,13 +92,51 @@ def checked_ref(ref: str, principal: Principal, field: str) -> str:
         ) from exc
 
 
+async def _refuse_other_server(
+    session: AsyncSession, principal: Principal, ref: str, host: str | None, field: str
+) -> None:
+    """An account already used at one server never goes to another, not even once the connection
+    that used it is deleted. Without a host nothing is sent, and a new host asks for the account."""
+    source, connection = catalog.Source, catalog.Connection
+    used_at = await session.scalars(
+        union(
+            select(connection.host).where(
+                connection.org_id == principal.org_id, connection.secret_ref == ref
+            ),
+            select(source.host).where(
+                source.org_id == principal.org_id,
+                or_(source.secret_ref == ref, source.writeback_secret_ref == ref),
+            ),
+        )
+    )
+    if host and any(used and used.lower() != host.lower() for used in used_at):
+        raise Problem(
+            422,
+            "validation_failed",
+            "This account belongs to another server; use a path made for this one.",
+            errors=[
+                FieldError(
+                    field=f"{field}.secret_ref", code="other_server", message="another server's"
+                )
+            ],
+        )
+
+
 async def credentials_path(
-    cred: SecretReference, principal: Principal, owner_id: uuid.UUID, field: str
+    session: AsyncSession,
+    cred: SecretReference,
+    principal: Principal,
+    owner_id: uuid.UUID,
+    field: str,
+    host: str | None,
 ) -> str:
     """The OpenBao path to store, in the folder of `owner_id` (a connection, or a source for its
-    write-back account). A typed account is written first; a path is only checked."""
+    write-back account), sent to `host`. A typed account is written first; a path is only
+    checked."""
     if cred.secret_ref is not None:
-        return checked_ref(cred.secret_ref, principal, field)
+        ref = checked_ref(cred.secret_ref, principal, field)
+        await _refuse_other_server(session, principal, ref, host, field)
+        return ref
     from services.api.modules.catalog.vault import SecretStoreError, put_account
 
     try:

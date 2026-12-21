@@ -2,6 +2,7 @@ import type { AreaId, RailGroup } from './areas';
 import { useV1 } from '../../lib/v1/useV1';
 import { listWorkspaces } from '../../lib/v1/api';
 import { listSkills, listSkillSuggestions, listTools } from '../../lib/v1/skills';
+import { listConnections } from '../../lib/v1/connections';
 import {
   listCollections,
   listErrorGroups,
@@ -59,6 +60,7 @@ const COUNTERS: Partial<Record<AreaId, Record<string, Counter>>> = {
   },
   data: {
     SOURCES: count(listSourceRows, (s) => s.status !== 'archived'),
+    CONNECTIONS: count(listConnections),
     DRIFT: count(listSourceDrifts),
     ERRORS: count(listErrorGroups),
     COLLECTIONS: count(listCollections),

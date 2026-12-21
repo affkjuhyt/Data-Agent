@@ -160,7 +160,9 @@ async def new_connection(
         database_name=database_name,
         config={"sslmode": sslmode} if sslmode else {},
         secret_ref=(
-            await credentials_path(credentials, principal, connection_id, "credentials")
+            await credentials_path(
+                session, credentials, principal, connection_id, "credentials", host
+            )
             if credentials
             else ""
         ),
@@ -212,6 +214,31 @@ def write_endpoint(
     # Field names only: the account's path stays out of the event.
     session.add(_changed(principal, row, "connection.updated", fields=changed))
     return changed
+
+
+def _refuse_kept_account(
+    row: catalog.Connection, body: ConnectionPatch, sources: Sequence[catalog.Source]
+) -> None:
+    """A stored account goes only to the server it was typed for, never to a new one."""
+    if row.secret_ref and body.credentials is None:
+        raise Problem(
+            422,
+            "validation_failed",
+            "Another host or port needs the account again.",
+            errors=[
+                FieldError(field="credentials", code="required", message="send the account again")
+            ],
+        )
+    writing = sum(1 for s in sources if s.writeback_secret_ref)
+    if writing:
+        raise Problem(
+            409,
+            "invalid_state",
+            f"{writing} source(s) keep a write-back account for this server.",
+            errors=[
+                FieldError(field="host", code="writeback_account", message="write-back account")
+            ],
+        )
 
 
 async def _retest_sources(
@@ -359,8 +386,13 @@ async def update_connection(
         sources = await sources_of(session, row.id, lock=True)
         if body.shared is False and any(s.data_space_id != space for s in sources):
             raise Problem(
-                409, "invalid_state", "Sources of another Data Space still use this connection."
+                409,
+                "invalid_state",
+                "Sources of another Data Space still use this connection.",
+                errors=[FieldError(field="shared", code="in_use", message="used elsewhere")],
             )
+        if any(k in sent and sent[k] != getattr(row, k) for k in ("host", "port")):
+            _refuse_kept_account(row, body, sources)
         labels = {k: sent.pop(k) for k in ("name", "shared") if k in sent}
         relabelled = sorted(k for k, value in labels.items() if getattr(row, k) != value)
         for name in relabelled:
@@ -373,7 +405,12 @@ async def update_connection(
             sent["config"] = {**row.config, "sslmode": body.sslmode}
         if body.credentials is not None:
             sent["secret_ref"] = await credentials_path(
-                body.credentials, principal, row.id, "credentials"
+                session,
+                body.credentials,
+                principal,
+                row.id,
+                "credentials",
+                sent.get("host", row.host),
             )
         if write_endpoint(session, principal, row, sent):
             await _retest_sources(session, principal, sources)

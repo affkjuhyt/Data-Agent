@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import logging
+import socket
 import ssl
 import time
 import uuid
@@ -49,6 +50,19 @@ TLS_UNVERIFIED = (
     "Chứng chỉ TLS của nguồn không xác minh được. Kiểm tra chứng chỉ hoặc chọn chế độ TLS khác."
 )
 TLS_REFUSED = "Nguồn không bật TLS. Bật TLS trên máy chủ, hoặc chọn Tắt nếu nguồn ở mạng nội bộ."
+WRONG_ACCOUNT = (
+    "Sai tài khoản hoặc mật khẩu, hoặc tài khoản không được đăng nhập từ máy của Data Agent."
+)
+WRONG_DATABASE = "Không mở được cơ sở dữ liệu: sai tên, hoặc tài khoản chưa được cấp quyền vào."
+LOGIN_REFUSED = "Máy chủ từ chối đăng nhập: kiểm tra tài khoản, mật khẩu và tên cơ sở dữ liệu."
+UNKNOWN_HOST = "Không tìm thấy máy chủ: kiểm tra lại tên máy chủ."
+NO_ANSWER = "Không tới được máy chủ: kiểm tra địa chỉ, cổng và tường lửa."
+NO_SECRET = "Chưa đọc được tài khoản đã lưu. Thử lại, hoặc nhập lại tài khoản và mật khẩu."
+# MySQL error numbers, PostgreSQL SQLSTATEs and ClickHouse exception codes.
+LOGIN_ERRORS: dict[Any, str] = {
+    **dict.fromkeys((1045, 1698, "28P01", "28000", "192", "193", "194", "516"), WRONG_ACCOUNT),
+    **dict.fromkeys((1044, 1049, "3D000", "81"), WRONG_DATABASE),
+}
 FIX_REASON = "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại."
 
 
@@ -81,6 +95,42 @@ def _unreachable(exc: BaseException | str) -> str:
     if "rejected SSL upgrade" in text or "doesn't support SSL" in text:
         return TLS_REFUSED
     return f"Không kết nối được ({exc if isinstance(exc, str) else type(exc).__name__})."
+
+
+def _known(error: BaseException) -> str | None:
+    if isinstance(error, SecretUnavailable):
+        return NO_SECRET
+    if isinstance(error, socket.gaierror):
+        return UNKNOWN_HOST
+    if isinstance(error, ConnectionError | TimeoutError | httpx.TransportError):
+        return NO_ANSWER
+    # pymssql keeps the number of an earlier failure (18456), so its text is read. It has no reason
+    # for a host it cannot resolve, and one for a wrong password and a wrong database.
+    text = str(error)
+    if "DB-Lib error message 20009" in text or "failed for an unknown reason" in text:
+        return NO_ANSWER
+    if "DB-Lib error message 20018" in text:
+        return LOGIN_REFUSED
+    code = getattr(error, "sqlstate", None) or next(iter(error.args), None)
+    return LOGIN_ERRORS.get(code) if isinstance(code, int | str) else None
+
+
+def _login_reason(exc: BaseException) -> str:
+    """Why the login failed, for the person who fills the form: never a driver's own words, which
+    may name the account."""
+    cause = exc.__cause__ if isinstance(exc, source_drivers.DriverError) else exc
+    if cause is None:
+        return str(exc)  # our own refusal: it names what to change
+    said = _unreachable(cause)
+    if said in (TLS_UNVERIFIED, TLS_REFUSED):
+        return said
+    chain: list[BaseException] = []
+    error: BaseException | None = cause
+    while error is not None and error not in chain:
+        chain.append(error)
+        error = error.__cause__ or error.__context__
+    # The innermost knows most: PyMySQL has one number for an unknown host and a closed port.
+    return next(filter(None, map(_known, reversed(chain))), said)
 
 
 def _login_failed(reason: str) -> Outcome:
@@ -165,7 +215,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
         credentials = await secrets().read(org_id, source.secret_ref)
         url = source_drivers.clickhouse_url(source)
     except (SecretUnavailable, source_drivers.DriverError) as exc:
-        return _login_failed(_unreachable(exc))
+        return _login_failed(_login_reason(exc))
     auth = (credentials.user, credentials.password)
     database = source.database_name or None
     try:
@@ -173,7 +223,8 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
             answer = await _clickhouse_sql(client, url, database, "SELECT version()", auth)
             # Only a 2xx is an answer: a redirect (a proxy, a web page) is not.
             if not answer.is_success:
-                return _login_failed(_unreachable("HTTPStatusError"))
+                code = answer.headers.get("X-ClickHouse-Exception-Code")
+                return _login_failed(LOGIN_ERRORS.get(code) or _unreachable("HTTPStatusError"))
             version = answer.text.strip()[:80] or None
             created = await _clickhouse_sql(
                 client, url, database, "CREATE DATABASE da_connector_probe", auth
@@ -189,7 +240,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
                 passed = read.is_success
                 reason = PASSED if passed else "Không kiểm tra được quyền (HTTPStatusError)."
     except (httpx.HTTPError, OSError, TimeoutError) as exc:
-        return _login_failed(_unreachable(exc))
+        return _login_failed(_login_reason(exc))
     checks = [
         _item("login", LOGIN, True, "Đăng nhập được."),
         _item("read_only", "Không có quyền ghi", passed, READ_ONLY if passed else reason),
@@ -309,9 +360,7 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         run = source_meta.driver_run(source, credentials.user, credentials.password)
         await run("SELECT 1")
     except (SecretUnavailable, source_drivers.DriverError) as exc:
-        # A DriverError names the engine and what to change, never the account or the SQL.
-        reason = str(exc) if isinstance(exc, source_drivers.DriverError) else None
-        return _login_failed(reason or _unreachable(exc))
+        return _login_failed(_login_reason(exc))
     latency = int((time.monotonic() - started) * 1000)
     schemas = source_meta.schemas_of(source)
     try:
@@ -330,7 +379,9 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         selectable = await source_meta.can_select(source, schemas, run)
         written, fix_sql = await writes(run, schemas)
     except source_drivers.DriverError as exc:
-        return _catalog_failed(f"Không kiểm tra được quyền ({exc}).")
+        return _catalog_failed(
+            f"Không kiểm tra được quyền ({type(exc.__cause__ or exc).__name__})."
+        )
     answers = [selectable(str(s), str(t)) for s, t in tables]
     more = f" và {len(written) - 5} mục khác" if len(written) > 5 else ""
     return _verdict(
@@ -399,7 +450,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
         OSError,
         TimeoutError,
     ) as exc:
-        return _login_failed(_unreachable(exc))
+        return _login_failed(_login_reason(exc))
 
     try:
         async with conn.transaction(readonly=True):
