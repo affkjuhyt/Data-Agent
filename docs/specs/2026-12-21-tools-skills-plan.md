@@ -187,6 +187,12 @@ Gộp: thêm ~650, bớt ~110. Không bảng mới, không migration. Backend ch
     khôi phục; All = chụp `allSkillIds` lúc lưu. Không quản → giữ `Fact` read-only.
   - Test: gắn công cụ (ẩn công cụ sai kind) + skills Off → body gửi đúng; Selected qua picker → 2 kỹ năng;
     read-only khi thiếu quyền. frontend-lint sạch, agentBuilder 33/33.
+- **Pha 3 — xong** (gates xanh): ô chọn **loại** (`kind`) ở `CreateAgentPage` — `Select` mặc định theo
+  draft/template, `kindOverride` thắng, reset khi đổi mô tả/chọn mẫu, gửi `AgentCreate.kind`. Map nhãn loại
+  gom vào module dùng chung `features/agents/agentKind.ts` (`KIND_LABEL`/`AGENT_KINDS`), `AgentHubPage` dùng
+  chung (bỏ bản map trùng). Test: đổi loại → body `kind` đúng. frontend-lint sạch, agentBuilder+agentHub+skills 54+.
+  - **Sửa kèm**: commit Pha 2 lỡ lọt 2 lỗi lint (prettier `AgentConfigPage`, knip export thừa `toAgentTool`) do
+    kiểm bằng lệnh ghép che mất mã thoát của `make`; Pha 3 sửa cả hai, main xanh lại.
 
 ## 8. Xoá
 

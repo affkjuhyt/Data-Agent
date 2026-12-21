@@ -17,6 +17,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { KIND_LABEL } from './agentKind';
 import {
   deleteTemplate,
   getAgentTemplate,
@@ -47,16 +48,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'agents', label: 'Agent trong Data Space' },
 ];
 const SOURCE_LABEL = { builtin: 'Có sẵn', org: 'Của tổ chức' } as const;
-const KIND_LABEL: Record<Template['kind'], string> = {
-  analysis: 'Phân tích',
-  monitor: 'Giám sát',
-  report: 'Báo cáo',
-  reconcile: 'Đối soát',
-  data_prep: 'Chuẩn bị dữ liệu',
-  data_quality: 'Chất lượng dữ liệu',
-  document: 'Tài liệu',
-  custom: 'Tuỳ chỉnh',
-};
 const LIMIT_LABEL: Record<string, string> = { max_cost_per_run: 'Chi phí tối đa một lượt' };
 
 export default function AgentHubPage() {

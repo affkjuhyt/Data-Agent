@@ -143,8 +143,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   const skills = useV1(['listSkills'], () => listSkills());
   const toolsCatalog = useV1(['listTools'], listTools);
   const allSkillIds = skills.data?.items.map((s) => s.id) ?? [];
-  const effectiveSkillIds =
-    skillMode === 'all' ? allSkillIds : skillMode === 'off' ? [] : skillIds;
+  const effectiveSkillIds = skillMode === 'all' ? allSkillIds : skillMode === 'off' ? [] : skillIds;
   const [addingMemory, setAddingMemory] = useState(false);
   const test = useTestRun();
   const [dialog, setDialog] = useState<'copy' | 'template' | null>(null);
@@ -630,7 +629,12 @@ function ToolsField({
             <li key={t.tool} className="flex items-center gap-da-sm">
               <span className="min-w-0 flex-1 truncate da-mono">{t.tool}</span>
               {t.requires_checkpoint && <StatusChip tone="warning">cần duyệt</StatusChip>}
-              <Button size="sm" kind="ghost" aria-label={`Bỏ ${t.tool}`} onClick={() => onRemove(t.tool)}>
+              <Button
+                size="sm"
+                kind="ghost"
+                aria-label={`Bỏ ${t.tool}`}
+                onClick={() => onRemove(t.tool)}
+              >
                 Bỏ
               </Button>
             </li>

@@ -15,7 +15,7 @@ import { levelOf, providerText } from './labels';
  * BR-70 sets the checkpoint — external sends always need one, a derived write needs one unless the
  * agent may act then report. The server (create_config) is the real gate.
  */
-export function toAgentTool(tool: Tool, autonomy: Autonomy): AgentTool {
+function toAgentTool(tool: Tool, autonomy: Autonomy): AgentTool {
   const permission_level =
     tool.level === 'external'
       ? 'send_external'

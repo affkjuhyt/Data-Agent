@@ -104,6 +104,28 @@ describe('CreateAgentPage', () => {
     expect(sent?.kind).toBe('reconcile');
   });
 
+  it('offers an agent-kind select and sends the chosen kind on create', async () => {
+    let sent: { kind: string } | undefined;
+    server.use(
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    // The draft proposes a kind; the creator may change it before creating.
+    fireEvent.click(await screen.findByRole('button', { name: 'Loại agent' }, SLOW));
+    fireEvent.click(await screen.findByRole('option', { name: 'Báo cáo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(sent?.kind).toBe('report'));
+  });
+
   it('a short-named template drafts at once and its config is created as drafted', async () => {
     const id = '00000000-0000-4000-8000-00000000abcd';
     const config = {
