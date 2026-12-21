@@ -160,7 +160,9 @@ async def new_connection(
         database_name=database_name,
         config={"sslmode": sslmode} if sslmode else {},
         secret_ref=(
-            await credentials_path(credentials, principal, connection_id, "credentials")
+            await credentials_path(
+                session, credentials, principal, connection_id, "credentials", host
+            )
             if credentials
             else ""
         ),
@@ -403,7 +405,12 @@ async def update_connection(
             sent["config"] = {**row.config, "sslmode": body.sslmode}
         if body.credentials is not None:
             sent["secret_ref"] = await credentials_path(
-                body.credentials, principal, row.id, "credentials"
+                session,
+                body.credentials,
+                principal,
+                row.id,
+                "credentials",
+                sent.get("host", row.host),
             )
         if write_endpoint(session, principal, row, sent):
             await _retest_sources(session, principal, sources)

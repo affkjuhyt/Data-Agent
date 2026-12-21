@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type { RailGroup } from '../../components/shell/areas';
+import { useRailCounts } from '../../components/shell/useRailCounts';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import ConnectionsPage from './ConnectionsPage';
@@ -134,4 +136,16 @@ it('never saves over a change someone made while the form was open', async () =>
   }
   // The second try too carries the version the form was read at, not one read since.
   expect(sent).toEqual(['"2026-10-01T09:00:00+07:00"', '"2026-10-01T09:00:00+07:00"']);
+});
+
+it('brings the sidebar count down with a delete', async () => {
+  const rail = [{ items: [{ id: 'CONNECTIONS' }] }] as RailGroup[];
+  const Count = () => <output>{useRailCounts('data', rail).CONNECTIONS}</output>;
+  render(<Count />);
+  await open();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'));
+  await menuOf('Kho thẻ', 'Xoá');
+  const confirm = await screen.findByRole('alertdialog', { name: 'Xoá Kho thẻ?' });
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Xoá' }));
+  await waitFor(() => expect(screen.getByText('2', { selector: 'output' })).toBeInTheDocument());
 });

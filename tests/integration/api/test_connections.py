@@ -237,3 +237,38 @@ async def test_a_stored_account_never_follows_to_another_server(o: Org) -> None:
         assert o.one("SELECT host FROM catalog.connection WHERE id = %s", made["id"]) == (
             "core.bank.local"
         )
+
+
+async def test_an_operators_account_never_goes_to_a_second_server(o: Org) -> None:  # noqa: F811
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _connection(api, o)
+        used = {"credentials": _ref(o)}
+        await _connection(api, o, name="Dwh", host="CORE.bank.local", database_name="dwh")
+        writer = await _connection(api, o, name="Mine", host="mine.example", credentials=None)
+
+        there = {"name": "There", "kind": "postgresql", "host": "mine.example"}
+        on_mine = {"name": "Writes", "connection_id": writer["id"]}
+        refused = [
+            await api.post("/v1/connections", json={**there, **used}, headers=h),
+            await api.post("/v1/sources", json={**there, **used}, headers=h),
+            await api.post(
+                "/v1/sources", json={**on_mine, "writeback_credentials": _ref(o)}, headers=h
+            ),
+            await _patch(api, h, made["id"], host="mine.example", **used),
+            await _patch(api, h, writer["id"], **used),
+        ]
+        source = (await api.post("/v1/sources", json=on_mine, headers=h)).json()
+        refused.append(await api.patch(f"/v1/sources/{source['id']}", json=used, headers=h))
+        for answer in refused:
+            assert answer.status_code == 422, answer.text
+            assert answer.json()["errors"][0]["code"] == "other_server"
+            assert "core.bank.local" not in answer.text
+
+        # Deleting the connections that used it does not free it.
+        with o.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.connection SET deleted_at = now() WHERE org_id = %s", (o.org,)
+            )
+        late = await api.post("/v1/connections", json={**there, **used}, headers=h)
+        assert late.status_code == 422

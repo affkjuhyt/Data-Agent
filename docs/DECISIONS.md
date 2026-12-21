@@ -117,7 +117,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D107 | 20/12/2026 | Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người | Câu gợi ý không đổi cách agent làm việc nên không cần phiên bản, đánh giá hay triển khai; phạm vi của agent chỉ giao với quyền người hỏi (bất biến 13) | hiệu lực: [agent](design/agent.md) §19 |
 | D108 | 21/12/2026 | DF-29 thêm hai loại luật chất lượng. `time_order` mượn tên expectation so-cặp-cột của GX; `decimal_precision` **không có** trong GX Core 1.x nên giữ hình dạng kết quả GX như một mở rộng (bất biến §8.1 nới từ "GX Core" sang "GX Core cộng hai kind trong hình dạng GX") | qData có 8 loại, ta thiếu hai; so cột↔cột và số chữ số thập phân là kiểm thật, GX Core không phủ hết | hiệu lực: [data](design/data.md) §8.1 |
 | D109 | 21/12/2026 | Kết nối CSDL là bản ghi riêng (`catalog.connection`), thuộc một Data Space, có `shared` để dùng chung trong tổ chức; nguồn giữ bản sao do trigger chép | Ai chọn được kết nối thì đọc được mọi thứ tài khoản đó đọc được, nên việc chia sẻ do nơi sở hữu bật; giữ bản sao để các nơi đọc nguồn không phải đổi | hiệu lực |
-| D110 | 21/12/2026 | Đổi máy chủ hoặc cổng của kết nối phải nhập lại tài khoản; đường dẫn tài khoản api tự lưu không nhận từ người gọi | Ai sửa được kết nối có thể trỏ nó sang máy của mình để lấy mật khẩu đang lưu | hiệu lực |
+| D110 | 21/12/2026 | Đổi máy chủ hoặc cổng của kết nối phải nhập lại tài khoản; đường dẫn tài khoản api tự lưu không nhận từ người gọi; đường dẫn do người vận hành tạo chỉ dùng cho một máy chủ | Ai sửa được kết nối có thể trỏ nó sang máy của mình để lấy mật khẩu đang lưu | hiệu lực |
 
 ## 2. Họ ID cũ
 

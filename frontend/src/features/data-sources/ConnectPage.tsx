@@ -40,7 +40,7 @@ import {
   type NewSource,
   type SslMode,
 } from '../../lib/v1/sources';
-import { useV1 } from '../../lib/v1/useV1';
+import { invalidateV1, useV1 } from '../../lib/v1/useV1';
 import { CheckList } from './CheckList';
 import { ConnectorPicker } from './ConnectorPicker';
 import {
@@ -238,6 +238,8 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
         // No username sends no credentials: the source keeps the account it has.
         if (keepsAccount) changed.config.username = '';
         await updateSource(sourceId, changed);
+      } else {
+        invalidateV1([['railCounts']]);
       }
       setSourceId(id);
       setTest(await testSource(id));

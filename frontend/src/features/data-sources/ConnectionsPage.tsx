@@ -111,7 +111,7 @@ export default function ConnectionsPage() {
   });
   const remove = useBulkAction({
     act: (c: ConnectionRow) => deleteConnection(c.id),
-    invalidates: [['listConnections']],
+    invalidates: [['listConnections'], ['railCounts']],
     verb: 'xoá',
     noun: 'kết nối',
     name: (c) => c.name,

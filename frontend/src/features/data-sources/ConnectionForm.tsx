@@ -134,7 +134,10 @@ export function ConnectionForm({
       };
       return patchConnection(connection.id, body, connection.version);
     },
-    { invalidates: [['listConnections'], ['getConnection']], onSuccess: onSaved },
+    {
+      invalidates: [['listConnections'], ['getConnection'], ['railCounts']],
+      onSuccess: onSaved,
+    },
   );
   const stops =
     connection !== null &&

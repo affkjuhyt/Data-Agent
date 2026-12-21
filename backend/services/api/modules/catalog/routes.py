@@ -49,7 +49,6 @@ from services.api.modules.catalog.common import (
     POLL_AFTER_MS,
     ROLE,
     PathId,
-    checked_ref,
     credentials_path,
     event,
     refs_in_use,
@@ -538,7 +537,12 @@ async def create_source(
                 values["conn_options"] = {"sslmode": body.sslmode}
             if body.credentials:
                 values["secret_ref"] = await credentials_path(
-                    body.credentials, principal, source_id, "credentials"
+                    session,
+                    body.credentials,
+                    principal,
+                    source_id,
+                    "credentials",
+                    body.host,
                 )
         if connection is not None:
             values |= {"connection_id": connection.id, "kind": connection.kind}
@@ -547,7 +551,12 @@ async def create_source(
         values.setdefault("secret_ref", "")
         writeback_ref = (
             await credentials_path(
-                body.writeback_credentials, principal, source_id, "writeback_credentials"
+                session,
+                body.writeback_credentials,
+                principal,
+                source_id,
+                "writeback_credentials",
+                connection.host if connection else body.host,
             )
             if body.writeback_credentials
             else None
@@ -611,13 +620,6 @@ async def update_source(
         raise Problem(422, "validation_failed", "credentials cannot be removed, only replaced.")
     if "role_mapping" in sent and body.role_mapping is None:
         raise Problem(422, "validation_failed", "role_mapping cannot be null; send {} to clear it.")
-    # A path is only checked. A typed account is stored after _source locks the row, on a new
-    # version path, so a caller who cannot see the source never overwrites its account.
-    checked_path = (
-        checked_ref(body.credentials.secret_ref, principal, "credentials")
-        if body.credentials is not None and body.credentials.secret_ref is not None
-        else None
-    )
     async with transaction(ROLE, principal) as session:
         connection = (
             await _own_connection(session, space, source_id, body)
@@ -626,15 +628,18 @@ async def update_source(
         )
         row = await _source(session, principal, space, source_id, lock=True)
         still_current(request, row.updated_at)
-        new_ref = checked_path
-        if body.credentials is not None and body.credentials.secret_ref is None:
-            if row.status == "archived":
+        new_ref = None
+        # After _source locks the row, so a caller who cannot see the source never stores one.
+        if body.credentials is not None:
+            if body.credentials.secret_ref is None and row.status == "archived":
                 raise Problem(409, "invalid_state", "An archived source cannot change account.")
             new_ref = await credentials_path(
+                session,
                 body.credentials,
                 principal,
                 connection.id if connection else source_id,
                 "credentials",
+                row.host,
             )
         previous = row.status
         changed: list[str] = []
