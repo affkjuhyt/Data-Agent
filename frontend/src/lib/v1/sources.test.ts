@@ -1,7 +1,7 @@
 /**
  * Sources as the api sends them (catalog SourceView, DatasetView): the list rows derive what the
- * PROPOSAL fields would say, a source's detail is GET /sources/{id} plus its datasets, the connect form is
- * sent as SourceCreate and the connection test is read back from the source after the 202.
+ * PROPOSAL fields would say, a source's detail is GET /sources/{id} plus its datasets, a source is
+ * created over its connection and the connection test is read back from the source after the 202.
  */
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -164,37 +164,22 @@ describe('sources from the api', () => {
     await expect(getSource('s-missing')).rejects.toMatchObject({ status: 404 });
   });
 
-  it('sends the connect form as SourceCreate', async () => {
-    let body: Record<string, unknown> = {};
+  it('creates a source over its connection, with the schemas it reads', async () => {
+    let body: unknown;
     server.use(
       http.post('*/v1/sources', async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(source({ id: 's-2', status: 'draft', kind: 'rest_api' }), {
-          status: 201,
-        });
+        body = await request.json();
+        return HttpResponse.json(source({ id: 's-2', status: 'draft' }), { status: 201 });
       }),
     );
-    await createSource({
+    const sent = {
       name: 'Core banking',
-      connector: 'rest',
-      mode: 'ingest',
-      config: {
-        host: 'api.noibo',
-        port: 443,
-        database: '',
-        username: 'agent_ro',
-        password: '',
-      },
-    });
-    expect(body).toEqual({
-      name: 'Core banking',
-      kind: 'rest_api',
-      mode: 'ingest',
-      host: 'api.noibo',
-      port: 443,
-      database_name: null,
-      credentials: { username: 'agent_ro', password: '' },
-    });
+      mode: 'ingest' as const,
+      connection_id: 'c-1',
+      scan_schemas: ['public', 'sales'],
+    };
+    await createSource(sent);
+    expect(body).toEqual(sent);
   });
 
   it('says a taken name in words, not as a bare conflict', async () => {
@@ -204,12 +189,7 @@ describe('sources from the api', () => {
       ),
     );
     await expect(
-      createSource({
-        name: 'test-mysql',
-        connector: 'mysql',
-        mode: 'federated',
-        config: { host: 'h', port: 3306, database: 'shop', username: 'ro', password: 'pw' },
-      }),
+      createSource({ name: 'test-mysql', mode: 'federated', connection_id: 'c-1' }),
     ).rejects.toThrow('Đã có nguồn tên "test-mysql"');
   });
 

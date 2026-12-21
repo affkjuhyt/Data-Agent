@@ -528,21 +528,10 @@ export type SslMode = NonNullable<components['schemas']['SourceCreate']['sslmode
 
 export interface NewSource {
   name: string;
-  connector: string;
   mode: 'federated' | 'ingest';
-  /** An existing connection, in place of `config`. */
-  connection_id?: string;
+  connection_id: string;
   /** Unset: the engine's default schema. */
   scan_schemas?: string[];
-  config?: {
-    host: string;
-    port: number;
-    database: string;
-    username: string;
-    password: string;
-    /** Unset: the api keeps the driver's fail-closed default (verify-full). */
-    sslmode?: SslMode;
-  };
 }
 
 export const SSL_MODES = [
@@ -551,40 +540,6 @@ export const SSL_MODES = [
   'verify-ca',
   'verify-full',
 ] as const satisfies SslMode[];
-
-type SourceKind = components['schemas']['SourceCreate']['kind'];
-
-/** The connector codes of the catalogue that are not catalog.source kinds already. */
-const KIND: Record<string, SourceKind> = {
-  rest: 'rest_api',
-  kafka: 'kafka_cdc',
-  folder: 'file',
-  csv: 'file',
-  email: 'other',
-  recording: 'other',
-  custom: 'other',
-};
-
-const kindOf = (connector: string): SourceKind => KIND[connector] ?? (connector as SourceKind);
-
-/*
- * The form as SourceCreate: the database is database_name. The account is sent once; the API
- * writes it to OpenBao and stores only the path. An empty password is a source that has none.
- */
-const sourceBody = (body: Partial<NewSource>) => ({
-  name: body.name,
-  ...(body.config
-    ? {
-        host: body.config.host || null,
-        port: body.config.port || null,
-        database_name: body.config.database || null,
-        sslmode: body.config.sslmode,
-        credentials: body.config.username
-          ? { username: body.config.username, password: body.config.password ?? '' }
-          : null,
-      }
-    : {}),
-});
 
 /** The api answers a taken name with a bare 409 `conflict`: the database's unique index. */
 const nameTaken = async <T>(name: string | undefined, send: () => Promise<T>): Promise<T> => {
@@ -618,21 +573,7 @@ const connectionShared = async <T>(send: () => Promise<T>): Promise<T> => {
 /** POST /v1/sources creates the source as draft; nothing is read before :test passes. */
 export const createSource = async (body: NewSource) =>
   readSourceRow(
-    await nameTaken(body.name, () =>
-      ok<SourceWire>(
-        api.POST('/v1/sources', {
-          body: {
-            ...sourceBody(body),
-            name: body.name,
-            mode: body.mode,
-            // The connection already says its kind; the api refuses both.
-            ...(body.connection_id
-              ? { connection_id: body.connection_id, scan_schemas: body.scan_schemas }
-              : { kind: kindOf(body.connector) }),
-          },
-        }),
-      ),
-    ),
+    await nameTaken(body.name, () => ok<SourceWire>(api.POST('/v1/sources', { body }))),
     [],
   );
 

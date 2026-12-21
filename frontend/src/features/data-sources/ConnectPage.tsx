@@ -311,7 +311,6 @@ function ConnectFlow({
       } else {
         const made = await createSource({
           name: choice.name.trim(),
-          connector: connector.code,
           mode: choice.mode,
           connection_id: connection.id,
           scan_schemas: read,
