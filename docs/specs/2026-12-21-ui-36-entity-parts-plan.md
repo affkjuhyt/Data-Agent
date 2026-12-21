@@ -1,5 +1,7 @@
 # UI-36 Entity Dimensions and Measures — Implementation Plan
 
+Trạng thái: đang làm
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A steward adds, edits and removes an entity's dimensions and measures on Semantic models, through the entity's own review, with expressions locked once a certified metric uses them.
