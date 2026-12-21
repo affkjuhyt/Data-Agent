@@ -53490,7 +53490,7 @@ export interface operations {
                 /** @description 'me' (default without a subject or source_ref: assigned to the caller or a group of theirs) or a user id */
                 assignee?: string | null;
                 /** @description With subject_id: the requests on that object */
-                subject_kind?: ("agent_run" | "metric" | "dataset" | "data_product" | "document" | "knowledge_page" | "skill" | "pipeline" | "forecast_model" | "period_close" | "source" | "report_schedule" | "agent" | "feedback") | null;
+                subject_kind?: ("agent_run" | "metric" | "dataset" | "data_product" | "document" | "knowledge_page" | "skill" | "pipeline" | "forecast_model" | "period_close" | "source" | "report_schedule" | "agent" | "feedback" | "entity") | null;
                 subject_id?: string | null;
                 source_ref?: string | null;
                 page_size?: number;

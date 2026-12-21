@@ -75,6 +75,16 @@ class SemanticEntity(Base):
     status: Mapped[str] = mapped_column(
         Text, server_default=sql_text("'active'"), comment="draft, active, retired"
     )
+    check_result: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm",
+    )
+    pending_change: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có",
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )

@@ -92242,7 +92242,8 @@
           "source",
           "report_schedule",
           "agent",
-          "feedback"
+          "feedback",
+          "entity"
          ],
          "type": "string"
         },

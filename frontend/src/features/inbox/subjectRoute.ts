@@ -23,6 +23,7 @@ export const SUBJECT_PAGE: Record<SubjectKind, { area: AreaId; page: string }> =
   report_schedule: { area: 'analyst', page: 'REPORTS' },
   agent: { area: 'agents', page: 'AGENT' },
   feedback: { area: 'data', page: 'FEEDBACK' },
+  entity: { area: 'data', page: 'ENTITIES' },
 };
 
 type RequestRef = { id: string; subject_kind?: string | null; subject_id?: string | null };
