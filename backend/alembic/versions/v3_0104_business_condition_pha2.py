@@ -39,10 +39,20 @@ LANGUAGE sql STABLE SET TimeZone = 'UTC' AS $$
 $$;
 """
 
+_KINDS = (
+    "'metric_change','synonym','relationship','example','glossary','schema_change',"
+    "'skill_publish','source_authority','writeback','document_validity','feedback_fix',"
+    "'knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity',"
+    "'data_dictionary','entity'"
+)
+
 UP = f"""
 SET LOCAL ROLE da_owner;
 ALTER TABLE qa.answer_receipt
   ADD COLUMN IF NOT EXISTS business_condition_version_ids uuid[] NOT NULL DEFAULT '{{}}';
+ALTER TABLE inbox.proposal DROP CONSTRAINT IF EXISTS proposal_kind_check;
+ALTER TABLE inbox.proposal ADD CONSTRAINT proposal_kind_check
+  CHECK (kind IN ({_KINDS},'business_condition'));
 {_DIGEST_NEW}
 RESET ROLE;
 """
@@ -50,6 +60,8 @@ RESET ROLE;
 DOWN = f"""
 SET LOCAL ROLE da_owner;
 {_DIGEST_OLD}
+ALTER TABLE inbox.proposal DROP CONSTRAINT IF EXISTS proposal_kind_check;
+ALTER TABLE inbox.proposal ADD CONSTRAINT proposal_kind_check CHECK (kind IN ({_KINDS}));
 ALTER TABLE qa.answer_receipt DROP COLUMN IF EXISTS business_condition_version_ids;
 RESET ROLE;
 """

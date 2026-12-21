@@ -54,7 +54,8 @@ TERM = "glossary_term.created"
 ENTITY_CREATED = "entity.created"
 ENTITY_CHANGE = "entity.change_requested"
 ENTITY_RETIRE = "entity.retire_requested"
-KINDS = ("synonym", "relationship", "example", "glossary", "entity")
+BUSINESS_CONDITION_SUBMITTED = "business_condition.submitted"
+KINDS = ("synonym", "relationship", "example", "glossary", "entity", "business_condition")
 THEN = "semantic_proposal"
 
 
@@ -796,6 +797,71 @@ def _requested(proposal: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+async def business_condition_submitted(event: Event) -> None:
+    """A submitted business-condition version (DF-28): open a proposal for a second person to
+    certify. Unlike a synonym or relationship, no standard set is run — a condition scopes nothing
+    until a metric references it, so there is nothing to evaluate until then."""
+    version_id = uuid.UUID(str(event.payload["version_id"]))
+    submitted_by = uuid.UUID(str(event.payload["submitted_by"]))
+    async with scoped_session(ROLE, event.org_id) as session:
+        version = await session.get(context.BusinessConditionVersion, version_id)
+        if version is None or version.status != "pending_review":
+            return
+        bc = await session.get(context.BusinessCondition, version.business_condition_id)
+        if bc is None:
+            return
+        space_id, code, vno, tree = bc.data_space_id, bc.code, version.version, version.tree
+    await _open(
+        event,
+        space_id=space_id,
+        kind="business_condition",
+        target_ref=version_id,
+        title=f"Hạn định nghiệp vụ “{code}” v{vno}",
+        diff={
+            "business_condition_id": str(version.business_condition_id),
+            "code": code,
+            "version": vno,
+            "tree": tree,
+        },
+        proposed_by=submitted_by,
+        eval_run_id=None,
+    )
+
+
+async def _apply_business_condition(
+    session: Any,
+    version: context.BusinessConditionVersion,
+    reviewer: uuid.UUID,
+    now: datetime.datetime,
+    accepted: bool,
+) -> bool:
+    if not accepted:
+        version.status = "draft"
+        return True
+    superseded = (
+        await session.scalars(
+            select(context.BusinessConditionVersion)
+            .where(
+                context.BusinessConditionVersion.business_condition_id
+                == version.business_condition_id,
+                context.BusinessConditionVersion.status == "certified",
+            )
+            .with_for_update()
+        )
+    ).all()
+    for old in superseded:
+        old.status, old.valid_to = "superseded", now
+    version.status = "certified"
+    version.certified_by, version.certified_at, version.valid_from = reviewer, now, now
+    bc = await session.get(
+        context.BusinessCondition, version.business_condition_id, with_for_update=True
+    )
+    if bc is not None:
+        bc.current_version = version.version
+        bc.updated_by, bc.updated_at = reviewer, now
+    return True
+
+
 async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     """Apply a decided semantic proposal; False when its object is gone or has moved on."""
     accepted = event.payload.get("status") == "accepted"
@@ -813,6 +879,11 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             if accepted:
                 entity.updated_by, entity.updated_at = reviewer, now
             return True
+        if kind == "business_condition":
+            version = await session.get(context.BusinessConditionVersion, ref, with_for_update=True)
+            if version is None or version.status != "pending_review":
+                return False
+            return await _apply_business_condition(session, version, reviewer, now, accepted)
         model: Any
         model, waiting, yes, no = {
             "synonym": (context.Synonym, "pending_review", "active", "rejected"),
@@ -845,4 +916,5 @@ HANDLERS: dict[str, Handler] = {
     ENTITY_CREATED: entity_created,
     ENTITY_CHANGE: entity_change_requested,
     ENTITY_RETIRE: entity_retire_requested,
+    BUSINESS_CONDITION_SUBMITTED: business_condition_submitted,
 }
