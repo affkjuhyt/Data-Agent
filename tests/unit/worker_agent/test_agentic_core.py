@@ -1013,6 +1013,7 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
         columns=["vung", "value"],
         certified=False,
         metric_version_id=version.id,
+        business_condition_version_ids=(),
         unit="chuyến",
     )
     monkeypatch.setattr(c, "compile_metric", lambda *_a, **_k: compiled)
