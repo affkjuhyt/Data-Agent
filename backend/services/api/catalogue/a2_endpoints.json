@@ -354,6 +354,18 @@
   {
    "group": "Hỏi đáp",
    "method": "GET",
+   "path": "/v1/answers/{id}/exports",
+   "summary": "Các lần xuất câu trả lời của chính người gọi (thêm 21/12/2026)",
+   "use_cases": [
+    "01-06"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "GET",
    "path": "/v1/exports/{id}",
    "summary": "Trạng thái và liên kết tải (24 giờ)",
    "use_cases": [

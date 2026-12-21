@@ -54,6 +54,7 @@ from services.api.modules.qa.schemas import (
     AnswerView,
     EvalItemAccepted,
     ExportCreate,
+    ExportList,
     ExportView,
     FeedbackCreate,
     FeedbackPatch,
@@ -1260,6 +1261,41 @@ async def create_answer_export(
     return JobAccepted(id=export.id, status=status)
 
 
+def _export_view(export: qa.ExportJob) -> ExportView:
+    view = ExportView.model_validate(export)
+    if export.expires_at is not None and export.expires_at <= _now():
+        view.status = "expired"
+    return view
+
+
+# Newest first; the turn's Tệp tab shows at most this many of the caller's own exports.
+EXPORT_LIST_LIMIT = 20
+
+
+@router.get(
+    "/v1/answers/{id}/exports",
+    response_model=ExportList,
+    **endpoint("GET", "/v1/answers/{id}/exports", operation_id="listAnswerExports"),
+)
+async def list_answer_exports(
+    answer_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> ExportList:
+    async with transaction(ROLE, principal) as session:
+        await _answer(session, answer_id, principal, data_space)
+        rows = await session.scalars(
+            scope.exports_in(principal, data_space)
+            .where(
+                qa.ExportJob.answer_id == answer_id,
+                qa.ExportJob.requested_by == principal.user_id,
+            )
+            .order_by(qa.ExportJob.created_at.desc(), qa.ExportJob.id.desc())
+            .limit(EXPORT_LIST_LIMIT)
+        )
+        # No link here: every download link handed out goes through GET /v1/exports/{id},
+        # which audits it (AC-01-06-05).
+        return ExportList(items=[_export_view(row) for row in rows])
+
+
 @router.get(
     "/v1/exports/{id}",
     response_model=ExportView,
@@ -1277,11 +1313,9 @@ async def get_export(
         )
         if export is None:
             raise Problem(404, "not_found", "Export not found.")
-        if export.status == "expired" or (
-            export.expires_at is not None and export.expires_at <= _now()
-        ):
+        view = _export_view(export)
+        if view.status == "expired":
             raise Problem(410, "gone", "The download link has expired (BR-86).")
-        view = ExportView.model_validate(export)
         key = export.object_key
         # The worker writes da-exports/{org_id}/{job_id}.{ext}; a key outside the caller's
         # organisation is never signed, whatever the row says.

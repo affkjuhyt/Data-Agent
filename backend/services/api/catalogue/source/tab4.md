@@ -80,7 +80,7 @@ Mỗi nhóm ghi dịch vụ sở hữu. Cột Use case dùng số rút gọn (01
 
 ### Hỏi đáp
 
-Dịch vụ: Agent runtime (qa). 24 endpoint.
+Dịch vụ: Agent runtime (qa). 25 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -102,6 +102,7 @@ Dịch vụ: Agent runtime (qa). 24 endpoint.
 | PATCH | /v1/feedback/{id} | Xử lý báo sai (xác nhận, bác) | 01-05 | approve |
 | POST | /v1/feedback/{id}:to-eval | Đưa báo sai đã xác nhận vào bộ đánh giá | 01-05 | approve |
 | POST | /v1/answers/{id}/exports | Xuất kết quả ra tệp | 01-06 | ask |
+| GET | /v1/answers/{id}/exports | Các lần xuất câu trả lời của chính người gọi (thêm 21/12/2026) | 01-06 | ask |
 | GET | /v1/exports/{id} | Trạng thái và liên kết tải (24 giờ) | 01-06 | ask |
 | POST | /v1/explore/queries | Khám phá theo chỉ số không qua câu hỏi | 01-04 | ask |
 | GET | /v1/answers/{id}/receipt | Biên nhận của câu trả lời trong phạm vi data product | 01-07 | ask |
@@ -712,6 +713,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/feedback/{id} | status\*, reason | Feedback | 403 forbidden (người báo tự duyệt khi tổ chức không cho tự duyệt, BR-62); 409 invalid\_state (đã quyết; in\_review: quyết qua yêu cầu duyệt ở hộp việc; rating = up); 412 precondition\_failed |
 | POST /v1/feedback/{id}:to-eval | eval\_set\_id\*, expected, expected\_action | EvalItem; expected mặc định là expected\_value của người báo, expected\_action mặc định answer | 403 forbidden (người báo, BR-62); 409 invalid\_state (chưa confirmed); 422 validation\_failed (expected\_action = answer mà không có đáp án) |
 | POST /v1/answers/{id}/exports | format\*, include\_detail\_rows | 202, Location tới export\_job. Có dòng chi tiết chứa dữ liệu cá nhân thì chuyển waiting\_approval và tạo yêu cầu duyệt (BR-85) | 403 policy\_denied; 422 business\_rule\_violated (vượt giới hạn dòng, BR-86) |
+| GET /v1/answers/{id}/exports | — | {items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires\_at có status expired; không kèm download\_url (lấy link qua GET /v1/exports/{id}, có audit) | 404 not\_found (không xem được câu trả lời) |
 | GET /v1/exports/{id} | — | ExportJob. Khi ready trả kèm download\_url ký có hạn 15 phút; liên kết hết hạn sau 24 giờ | 410 gone (đã hết hạn) |
 | POST /v1/explore/queries | metric\_ids\*, dimensions, filters, as\_of, compare, period, grain | QueryRun. Khám phá theo chỉ số không qua mô hình ngôn ngữ; semantic compiler sinh SQL trực tiếp; period (ISO: 2013, 2013-Q3, 2013-09, khoảng) và grain (day, week, month, quarter, year: chia theo thời gian của chính chỉ số khi chưa có chiều thời gian) | 422 business\_rule\_violated (chiều không hợp lệ với chỉ số) |
 | GET /v1/answers/{id}/receipt | — | AnswerReceipt: receipt\_no, data product và phiên bản (null khi câu trả lời ngoài data product, AE-05), answered\_at, compiler\_version, runtime\_version, models, frontier\_used, freshness, receipt\_sha256, figures (AnswerReceiptFigure, số che theo quyền người xem) | 404 not\_found (câu trả lời không có số nên không có biên nhận; hoặc người xem không xem được câu trả lời) |
