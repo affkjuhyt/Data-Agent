@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from libs.source_drivers import ssl_modes
+
 
 @dataclass(frozen=True)
 class Capabilities:
@@ -32,17 +34,76 @@ class Capabilities:
     columns_sql: str
 
 
+FieldName = Literal["host", "port", "database_name", "username", "secret", "sslmode"]
+
+
+@dataclass(frozen=True)
+class FormField:
+    """One box of a kind's connection form, drawn by the web as declared here. `secret` is the
+    password, token or key: it only ever goes to OpenBao."""
+
+    name: FieldName
+    label: str
+    type: Literal["text", "number", "secret", "select"] = "text"
+    required: bool = False
+    default: str | int | None = None
+    hint: str | None = None
+    placeholder: str | None = None
+    options: tuple[tuple[str, str], ...] = ()  # (value, label)
+
+
+TLS_LABELS = {
+    "verify-full": "Xác minh đầy đủ",
+    "verify-ca": "Xác minh CA",
+    "require": "Bắt buộc, không xác minh chứng chỉ",
+    "disable": "Tắt",
+}
+
+
+def _sql_form(kind: str, port: int, database_hint: str | None = None) -> tuple[FormField, ...]:
+    """The form of an engine reached by host and port with a read-only account."""
+    modes = [mode for mode in TLS_LABELS if mode in ssl_modes(kind)]
+    return (
+        FormField("host", "Máy chủ", required=True, placeholder="card-db.noibo"),
+        FormField("port", "Cổng", "number", required=True, default=port),
+        FormField("database_name", "Database", hint=database_hint),
+        FormField(
+            "username",
+            "Tài khoản",
+            required=True,
+            hint="Tài khoản chỉ đọc. Kiểm tra kết nối sẽ từ chối tài khoản có quyền ghi.",
+            placeholder="agent_ro",
+        ),
+        FormField(
+            "secret",
+            "Mật khẩu",
+            "secret",
+            hint="Chỉ lưu trong kho bí mật.",
+            placeholder="Để trống nếu không có",
+        ),
+        FormField(
+            "sslmode",
+            "Mã hoá TLS",
+            "select",
+            default=modes[0],
+            hint="Chỉ tắt khi máy chủ nằm trong mạng nội bộ không có TLS.",
+            options=tuple((mode, TLS_LABELS[mode]) for mode in modes),
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class Driver:
     kind: str
     name: str
     category: Literal["database", "warehouse"]
     subtitle: str
-    database_label: str
-    default_port: int
+    form: tuple[FormField, ...]
     capabilities: Capabilities
     prep_notes: tuple[str, ...] = field(default_factory=tuple)
     sample_sql: str | None = None
+    # A database holds several schemas, and a source chooses which to read (scan_schemas).
+    schemas: bool = False
 
 
 class UnsupportedKind(ValueError):
@@ -57,8 +118,7 @@ REGISTRY: dict[str, Driver] = {
             name="PostgreSQL",
             category="database",
             subtitle="Cơ sở dữ liệu quan hệ",
-            database_label="Database",
-            default_port=5432,
+            form=_sql_form("postgresql", 5432),
             capabilities=Capabilities(
                 federated=True,
                 ingest=True,
@@ -74,14 +134,14 @@ REGISTRY: dict[str, Driver] = {
             ),
             prep_notes=("Tài khoản đọc chỉ cần quyền CONNECT và SELECT.",),
             sample_sql="GRANT CONNECT ON DATABASE <db> TO <user>;",
+            schemas=True,
         ),
         Driver(
             kind="mysql",
             name="MySQL",
             category="database",
             subtitle="Cơ sở dữ liệu quan hệ",
-            database_label="Database",
-            default_port=3306,
+            form=_sql_form("mysql", 3306, "Bảng được đọc từ database này."),
             capabilities=Capabilities(
                 federated=True,
                 ingest=True,
@@ -103,8 +163,7 @@ REGISTRY: dict[str, Driver] = {
             name="SQL Server",
             category="database",
             subtitle="Cơ sở dữ liệu quan hệ",
-            database_label="Database",
-            default_port=1433,
+            form=_sql_form("sqlserver", 1433),
             capabilities=Capabilities(
                 federated=True,
                 ingest=True,
@@ -120,14 +179,14 @@ REGISTRY: dict[str, Driver] = {
             ),
             prep_notes=("Tài khoản thuộc role db_datareader của database cần dùng.",),
             sample_sql="ALTER ROLE db_datareader ADD MEMBER <user>;",
+            schemas=True,
         ),
         Driver(
             kind="clickhouse",
             name="ClickHouse",
             category="warehouse",
             subtitle="Kho phân tích cột",
-            database_label="Database",
-            default_port=8123,
+            form=_sql_form("clickhouse", 8123, "Bảng được đọc từ database này."),
             capabilities=Capabilities(
                 federated=True,
                 ingest=True,

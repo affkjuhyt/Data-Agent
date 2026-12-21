@@ -170,6 +170,8 @@ screens:
     primary_gets: ["/v1/metrics"]
   data/GLOSSARY:
     primary_gets: ["/v1/terms"]
+  data/DATA_ELEMENTS:
+    primary_gets: ["/v1/data-elements"]
   data/CONTEXT_EVAL:
     primary_gets: ["/v1/eval-sets"]
   data/ANSWER_PRODUCTS:

@@ -17,6 +17,7 @@ import { CreateRelationshipDialog } from './CreateRelationshipDialog';
 import { EntityChanges } from './EntityChanges';
 import { EntityDialog } from './EntityDialog';
 import { EntityLinks } from './EntityLinks';
+import { EntityParts } from './EntityParts';
 import { RelationshipList } from './RelationshipList';
 
 /*
@@ -27,7 +28,7 @@ import { RelationshipList } from './RelationshipList';
  * (entityLayout); a relationship the agent infers arrives pending review (BR-100) and is drawn
  * dashed, marked "chờ duyệt"; so is an entity not yet accepted. The canvas zooms and finds a node
  * by name. A steward creates, edits and retires entities and declares relationships, each waiting
- * for review (EntityChanges); a steward or admin_data decides the entity links waiting on a person.
+ * for review (EntityChanges), and its dimensions and measures (EntityParts); a steward or admin_data decides the entity links waiting on a person.
  * /data/entities/<id> opens on that entity. "Nhờ agent đề xuất quan hệ" (2095:9259) has no
  * endpoint, so it is not drawn.
  */
@@ -249,22 +250,7 @@ function ModelBody({ model, routeId }: { model: EntityModel; routeId?: string })
                   </div>
                 ))}
               </dl>
-              <FieldList
-                title="Chiều"
-                rows={d.dimensions.map((x) => ({
-                  id: x.id,
-                  name: x.name,
-                  detail: [x.code, x.is_time && 'thời gian'].filter(Boolean).join(' · '),
-                }))}
-              />
-              <FieldList
-                title="Measure"
-                rows={d.measures.map((x) => ({
-                  id: x.id,
-                  name: x.name,
-                  detail: [x.code, x.aggregation, x.additivity, x.unit].filter(Boolean).join(' · '),
-                }))}
-              />
+              <EntityParts entity={d} editable={caps.has('steward')} />
               <h3 className="text-muted-foreground da-overline">Ánh xạ nguồn</h3>
               <ul className="flex flex-col gap-da-sm da-body-small">
                 {d.sources.map((s) => (
@@ -312,30 +298,5 @@ function ModelBody({ model, routeId }: { model: EntityModel; routeId?: string })
         </AsyncRegion>
       </aside>
     </div>
-  );
-}
-
-function FieldList({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { id: string; name: string; detail: string }[];
-}) {
-  if (rows.length === 0) return null;
-  return (
-    <>
-      <h3 className="text-muted-foreground da-overline">
-        {title} · {rows.length}
-      </h3>
-      <ul aria-label={title} className="flex flex-col gap-da-xs da-body-small">
-        {rows.map((r) => (
-          <li key={r.id} className="flex items-baseline gap-da-sm">
-            <span className="text-foreground">{r.name}</span>
-            <span className="text-muted-foreground da-mono">{r.detail}</span>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }

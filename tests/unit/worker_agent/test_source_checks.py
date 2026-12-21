@@ -253,6 +253,34 @@ async def test_a_table_grant_on_sql_server_is_revoked_table_by_table(
     assert outcome.fix["sql"] == "REVOKE INSERT, UPDATE, DELETE ON [dbo].[orders] FROM [reader];"
 
 
+async def test_sql_server_is_judged_on_every_schema_until_the_source_chooses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A write grant outside dbo was not seen, and the person may choose that schema next."""
+    answers = {
+        "SELECT DISTINCT TABLE_SCHEMA": [["sales"], ["dbo"]],
+        **_sqlserver([0, 0, 0, 0, 0]),
+        "'SELECT')": [["dbo", "orders", 1], ["sales", "deals", 1], ["sales", "pay", 0]],
+        "INFORMATION_SCHEMA.TABLES": [["dbo", "orders"], ["sales", "deals"], ["sales", "pay"]],
+    }
+    sent = _fake(monkeypatch, answers)
+    source = _source("sqlserver", sslmode="require")
+    outcome = await source_tests._check_information_schema(source, ORG)  # type: ignore[arg-type]
+    writes = next(sql for sql in sent if "'OBJECT', 'INSERT')" in sql)
+    assert "'dbo', 'sales'" in writes
+    # Only tables the account reads are counted.
+    assert outcome.test()["schemas"] == [
+        {"name": "dbo", "tables": 1},
+        {"name": "sales", "tables": 1},
+    ]
+
+    sent.clear()
+    source.scan_schemas = ["sales"]
+    await source_tests._check_information_schema(source, ORG)  # type: ignore[arg-type]
+    writes = next(sql for sql in sent if "'OBJECT', 'INSERT')" in sql)
+    assert "'sales'" in writes and "'dbo'" not in writes
+
+
 async def test_sql_server_with_a_verify_mode_says_what_to_set() -> None:
     # The real driver refuses before it connects; its reason names the fix, not the account.
     outcome = await source_tests._check_information_schema(_source("sqlserver"), ORG)  # type: ignore[arg-type]

@@ -30,15 +30,7 @@ import { CheckList } from './CheckList';
 import { ConnectionEditForm, ConnectionForm } from './ConnectionForm';
 import { ConnectorIcon } from './ConnectorPicker';
 import { doorOf } from './sourceDoors';
-
-const STATUS = {
-  ok: { tone: 'success', label: 'Kết nối được' },
-  failed: { tone: 'error', label: 'Không kết nối được' },
-  testing: { tone: 'info', label: 'Đang kiểm tra' },
-  untested: { tone: 'idle', label: 'Chưa kiểm tra' },
-} as const;
-const statusOf = (connection: Pick<ConnectionRow, 'status'>) =>
-  STATUS[connection.status as keyof typeof STATUS] ?? STATUS.untested;
+import { connectionStatus } from './sourceFormat';
 
 const checkedText = (c: ConnectionRow) =>
   c.last_checked_at ? formatDateTime(c.last_checked_at) : '—';
@@ -76,12 +68,12 @@ export default function ConnectionsPage() {
     search: (c) => `${c.name} ${c.endpoint} ${c.kind_label}`,
     filters: [
       { id: 'kind', label: 'Loại', value: (c) => c.kind_label },
-      { id: 'status', label: 'Trạng thái', value: (c) => statusOf(c).label },
+      { id: 'status', label: 'Trạng thái', value: (c) => connectionStatus(c).label },
     ],
     sorts: [
       { id: 'name', value: (c) => c.name },
       { id: 'kind', value: (c) => c.kind_label },
-      { id: 'status', value: (c) => statusOf(c).label },
+      { id: 'status', value: (c) => connectionStatus(c).label },
       { id: 'checked', value: (c) => c.last_checked_at },
       { id: 'sources', value: (c) => c.source_count },
     ],
@@ -242,7 +234,9 @@ export default function ConnectionsPage() {
           {
             id: 'status',
             header: 'Trạng thái',
-            cell: (c) => <StatusChip tone={statusOf(c).tone}>{statusOf(c).label}</StatusChip>,
+            cell: (c) => (
+              <StatusChip tone={connectionStatus(c).tone}>{connectionStatus(c).label}</StatusChip>
+            ),
           },
           // The open panel says the rest, and leaves no room for it here.
           ...(open
@@ -318,7 +312,7 @@ function ConnectionInspector({
   const detail = useV1(['getConnection', connection.id], () => getConnection(connection.id), {
     keepPrevious: false,
   });
-  const status = statusOf(connection);
+  const status = connectionStatus(connection);
   return (
     <DetailPanel
       label="Chi tiết kết nối"

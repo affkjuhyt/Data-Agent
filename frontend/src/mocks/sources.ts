@@ -22,6 +22,7 @@ import type {
   Connector,
   DocumentDetail,
   IngestionJob,
+  ConnectorField,
   NewSource,
   SecretRef,
   SourceRow,
@@ -418,20 +419,52 @@ function connectorsFixture(): Connector[] {
     connected_count: 0,
     badge: null,
     form: null,
+    schemas: false,
     prep_notes: [],
     sample_sql: null,
     ...extra,
   });
-  const db = (label: string, port: number): Partial<Connector> => ({
-    form: { database_label: label, default_port: port },
+  const field = (
+    name: ConnectorField['name'],
+    label: string,
+    extra: Partial<ConnectorField> = {},
+  ): ConnectorField => ({
+    name,
+    label,
+    type: 'text',
+    required: false,
+    default: null,
+    hint: null,
+    placeholder: null,
+    options: [],
+    ...extra,
+  });
+  const TLS = [
+    { value: 'verify-full', label: 'Xác minh đầy đủ' },
+    { value: 'verify-ca', label: 'Xác minh CA' },
+    { value: 'require', label: 'Bắt buộc, không xác minh chứng chỉ' },
+    { value: 'disable', label: 'Tắt' },
+  ];
+  const db = (label: string, port: number, tls = TLS): Partial<Connector> => ({
+    form: [
+      field('host', 'Máy chủ', { required: true }),
+      field('port', 'Cổng', { type: 'number', required: true, default: port }),
+      field('database_name', label),
+      field('username', 'Tài khoản', { required: true, hint: 'Tài khoản chỉ đọc.' }),
+      field('secret', 'Mật khẩu', { type: 'secret', placeholder: 'Để trống nếu không có' }),
+      field('sslmode', 'Mã hoá TLS', { type: 'select', default: tls[0].value, options: tls }),
+    ],
     prep_notes: DB_PREP,
     sample_sql:
       'CREATE USER {user} IDENTIFIED BY ***;\nGRANT CREATE SESSION TO {user};\nGRANT SELECT ANY TABLE ON SCHEMA card TO {user};',
   });
   return [
     c('oracle', 'Oracle', 'database', db('Service name', 1521)),
-    c('postgresql', 'PostgreSQL', 'database', db('Tên CSDL', 5432)),
-    c('sqlserver', 'SQL Server', 'database', db('Tên CSDL', 1433)),
+    c('postgresql', 'PostgreSQL', 'database', { ...db('Tên CSDL', 5432), schemas: true }),
+    c('sqlserver', 'SQL Server', 'database', {
+      ...db('Tên CSDL', 1433, TLS.slice(2)),
+      schemas: true,
+    }),
     c('mysql', 'MySQL', 'database', db('Tên CSDL', 3306)),
     c('snowflake', 'Snowflake', 'warehouse'),
     c('bigquery', 'BigQuery', 'warehouse'),
@@ -457,39 +490,15 @@ const SECRET_REFS: SecretRef[] = [
   { ref: 'openbao://db/gl-ro', label: 'Lưu trong kho bí mật · openbao://db/gl-ro' },
 ];
 
-function testResult(source: NewSource, passReadOnly: boolean): ConnectionTest {
-  const { host, port, username } = source.config;
-  const checks: ConnectionTest['checks'] = [
-    { key: 'network', title: `Kết nối mạng tới ${host}:${port}`, ok: true, detail: '38 ms' },
-    { key: 'login', title: `Đăng nhập bằng ${username}`, ok: true, detail: 'thành công' },
-    {
-      key: 'catalog',
-      title: 'Đọc được danh mục bảng',
-      ok: true,
-      detail: '46 bảng trong schema CARD',
-    },
-    passReadOnly
-      ? { key: 'read_only', title: 'Tài khoản không có quyền ghi', ok: true, detail: 'chỉ đọc' }
-      : {
-          key: 'read_only',
-          title: 'Tài khoản không có quyền ghi',
-          ok: false,
-          detail: `${username} có quyền INSERT, UPDATE trên CARD.CARD_LIMITS`,
-        },
-    { key: 'version', title: 'Phiên bản và mã ký tự', ok: true, detail: 'Oracle 19c · AL32UTF8' },
-  ];
+/** A source's own test, once its connection passed: read-only, with its tables. */
+function testResult(): ConnectionTest {
   return {
     checked_at: new Date().toISOString(),
-    checks,
-    fix: passReadOnly
-      ? null
-      : {
-          reason:
-            'Data Agent chỉ kết nối bằng tài khoản không ghi được vào nguồn, để agent không bao giờ sửa dữ liệu gốc. Nhờ đội quản trị CSDL thu hồi quyền ghi rồi bấm Kiểm tra lại.',
-          sql: `REVOKE INSERT, UPDATE ON CARD.CARD_LIMITS FROM ${username};`,
-        },
-    schema: 'CARD',
-    table_count: 46,
+    checks: [
+      { key: 'login', title: 'Kết nối và đăng nhập', ok: true, detail: '38 ms' },
+      { key: 'read_only', title: 'Không có quyền ghi', ok: true, detail: 'chỉ đọc' },
+    ],
+    fix: null,
     tables: [
       {
         name: 'card_statements',
@@ -1255,7 +1264,7 @@ function apiConfigsFixture(): Record<string, ApiSourceConfig> {
 export function createSourcesHandlers() {
   let sources = sourceRowsFixture();
   const tables = tablesFixture();
-  const configs: Record<string, NewSource> = {};
+  let made = 0;
   const tests: Record<string, number> = {};
   const passed: Record<string, boolean> = {};
   // What the last connection test found, which the structure scan turns into the source's tables.
@@ -1359,48 +1368,23 @@ export function createSourcesHandlers() {
         sources = [created, ...sources];
         return HttpResponse.json(created, { status: 201 });
       }
-      const created_ = raw as unknown as {
-        name: string;
-        kind: string;
-        mode: SourceRow['mode'];
-        host: string | null;
-        port: number | null;
-        database_name: string | null;
-        credentials: { secret_ref?: string; username?: string; password?: string } | null;
-      };
-      if (!created_.name?.trim() || !created_.host?.trim())
-        return problem(422, 'validation_failed', 'Cần tên và máy chủ.');
-      // The connector the form used, from the source kind it was sent as.
-      const code =
-        { rest_api: 'rest', kafka_cdc: 'kafka', file: 'folder', other: 'custom' }[created_.kind] ??
-        created_.kind;
-      const body: NewSource = {
-        name: created_.name,
-        connector: code,
-        mode: created_.mode,
-        config: {
-          host: created_.host,
-          port: created_.port ?? 0,
-          database: created_.database_name ?? '',
-          username: created_.credentials?.username ?? 'agent_ro',
-          password: created_.credentials?.password ?? '',
-        },
-      };
-      const connector = connectors.find((c) => c.code === body.connector);
-      const id = `src-new-${Object.keys(configs).length + 1}`;
+      if (!raw.name?.trim() || !raw.connection_id)
+        return problem(422, 'validation_failed', 'Cần tên và kết nối.');
+      made += 1;
       const created = row({
-        id,
-        name: body.name,
-        connector: body.connector,
-        connector_label: connector?.name ?? body.connector,
-        endpoint: body.config.host,
-        mode: body.mode,
+        id: `src-new-${made}`,
+        name: raw.name,
+        connector: 'postgresql',
+        connector_label: 'PostgreSQL',
+        endpoint: '',
+        connection_id: raw.connection_id,
+        scan_schemas: raw.scan_schemas ?? [],
+        mode: raw.mode,
         status: 'draft',
         status_label: 'Bản nháp',
         last_checked_at: null,
-        refresh_text: body.mode === 'ingest' ? 'CDC' : null,
+        refresh_text: raw.mode === 'ingest' ? 'CDC' : null,
       });
-      configs[id] = body;
       sources = [created, ...sources];
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -1424,6 +1408,7 @@ export function createSourcesHandlers() {
         'freshness_sla',
         'query_timeout_s',
         'max_concurrency',
+        'scan_schemas',
       ]) {
         if (body[key] !== undefined) Object.assign(source, { [key]: body[key] });
       }
@@ -1505,20 +1490,7 @@ export function createSourcesHandlers() {
       const source = sources.find((s) => s.id === id);
       if (!source) return problem(404, 'not_found', 'Không tìm thấy nguồn.');
       if (verb === 'test') {
-        const config = configs[id] ?? {
-          name: source.name,
-          connector: source.connector,
-          mode: source.mode,
-          config: {
-            host: source.endpoint,
-            port: 1521,
-            database: '',
-            username: 'agent_ro',
-            password: '',
-          },
-        };
-        tests[id] = (tests[id] ?? 0) + 1;
-        const result = testResult(config, tests[id] > 1 || !configs[id]);
+        const result = testResult();
         passed[id] = result.checks.every((c) => c.ok);
         found[id] = result.tables;
         return HttpResponse.json(result);
