@@ -54,7 +54,7 @@ interface Props {
   settled: ConnectionDetail | null;
   onRestart: () => void;
   /** `save` writes the connection first; null when an existing one is used. */
-  onSubmit: (save: (() => Promise<{ id: string }>) | null) => void;
+  onSubmit: (save: (() => Promise<{ id: string; status: string }>) | null) => void;
 }
 
 export function ConnectionStep(props: Props) {

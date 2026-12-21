@@ -625,7 +625,7 @@ async def test_source(event: Event) -> None:
         source = await session.scalar(query)
         if source is None:
             return
-        tested = endpoint_of(source)
+        tested = endpoint_of(source), source.scan_schemas
 
     outcome = await _check(source, event.org_id)
     async with scoped_session(ROLE, event.org_id, actor) as session:
@@ -641,8 +641,8 @@ async def test_source(event: Event) -> None:
             .with_for_update()
         )
         source = await session.scalar(query)
-        # Another address or account since: this outcome says nothing about it.
-        if source is None or endpoint_of(source) != tested:
+        # Another address, account or schemas since: this outcome says nothing about them.
+        if source is None or (endpoint_of(source), source.scan_schemas) != tested:
             return
         _record(source, outcome)
         # A source that chose its schemas was judged on those alone, not on the whole connection.

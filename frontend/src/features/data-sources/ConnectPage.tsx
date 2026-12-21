@@ -18,6 +18,7 @@ import {
   getConnection,
   listConnections,
   testConnection,
+  connectionTested,
   type ConnectionDetail,
   type ConnectionRow,
 } from '../../lib/v1/connections';
@@ -140,7 +141,8 @@ function ConnectFlow({
   );
   const [typed, setTyped] = useState(resumed?.typed);
   const [madeId, setMadeId] = useState(resumed?.madeId ?? null);
-  // The connection chosen or made, as last read: what step 3 shows and the source goes through.
+  // As last read; `connection` is the one step 3 shows and the source goes through.
+  const [made, setMade] = useState<ConnectionDetail | null>(null);
   const [connection, setConnection] = useState<ConnectionDetail | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(resumed?.sourceId ?? null);
   const [schemas, setSchemas] = useState<string[] | null>(resumed?.schemas ?? null);
@@ -155,7 +157,7 @@ function ConnectFlow({
   });
   const [load, setLoad] = useState<LoadPlan>({ ...DEFAULT_LOAD_PLAN, ...resumed?.load });
   const connectionId = choice.way === 'new' ? madeId : choice.existingId;
-  const [restoring, setRestoring] = useState(Boolean(resumed && connectionId));
+  const [restoring, setRestoring] = useState(Boolean(resumed && (connectionId || madeId)));
   const isOwn = (c: ConnectionRow) => !dataSpace || c.data_space_id === dataSpace.id;
   const chosenTables = (test?.tables ?? []).filter((t) => chosen.has(t.name));
   const datasetIds = chosenTables.flatMap((t) => (t.dataset_id ? [t.dataset_id] : []));
@@ -203,31 +205,42 @@ function ConnectFlow({
   ]);
 
   // After a reload the connection, the test and the tables are read again; a connection or a
-  // source gone or archived meanwhile starts the flow over.
-  useEffect(() => {
-    if (!resumed || !connectionId) return;
+  // source gone or archived meanwhile starts the flow over. Until they are read, no step shows.
+  const restore = () => {
+    if (!resumed || !restoring) return;
     const startOver = () => {
       toast({ tone: 'info', message: 'Kết nối hay nguồn đang làm dở không còn; bắt đầu lại.' });
       restart();
     };
     void run(async () => {
-      const [current, rows] = await Promise.all([
-        getConnection(connectionId).catch((e) => {
+      const read = async (id: string | null) => {
+        try {
+          return id ? await getConnection(id) : null;
+        } catch (e) {
           if (e instanceof V1Error && e.status === 404) return null;
           throw e;
-        }),
+        }
+      };
+      const [current, own, rows] = await Promise.all([
+        read(connectionId),
+        read(madeId),
         resumed.sourceId ? listSourceRows() : null,
       ]);
       const row = rows?.items.find((r) => r.id === resumed.sourceId);
-      if (!current || (rows && (!row || row.status === 'archived'))) return startOver();
+      const gone = (connectionId && !current) || (madeId && !own);
+      if (gone || (rows && (!row || row.status === 'archived'))) return startOver();
+      setMade(own);
+      setRestoring(false);
+      if (!current) return;
       setConnection(current);
       setSchemas(schemasToRead(current, resumed.schemas));
       const tables = resumed.step >= 4 && row ? await tablesOf(row.id, resumed.schemas) : [];
       if (resumed.step >= 4 && tables.length === 0) setStep(3);
       setTest({ ...(row ? testFromSource(row) : testFromConnection(current)), tables });
-    }).finally(() => setRestoring(false));
-    // Once, on the draft this flow was opened with.
-  }, []);
+    });
+  };
+  // Once, on the draft this flow was opened with.
+  useEffect(restore, []);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -245,32 +258,47 @@ function ConnectFlow({
   const tablesOf = async (id: string, read: string[] | null) =>
     (await listScannedTables(id)).filter((t) => !read || read.includes(schemaOf(t.name)));
 
-  const checkConnection = async (current: ConnectionDetail) => {
+  const keep = (read: ConnectionDetail) => {
+    setConnection(read);
+    if (choice.way === 'new') setMade(read);
+  };
+  const checkConnection = async (
+    current: ConnectionDetail,
     // Another Data Space's connection is tested only there: its last result is read.
-    const checked = await (isOwn(current) ? testConnection : getConnection)(current.id);
-    setConnection(checked);
+    readTested = isOwn(current) ? testConnection : getConnection,
+  ) => {
+    const checked = await readTested(current.id);
+    keep(checked);
     setSchemas((earlier) => schemasToRead(checked, earlier));
     setTest(testFromConnection(checked));
     setStep(3);
   };
 
-  const toTest = (save: (() => Promise<{ id: string }>) | null) =>
+  const toTest = (save: (() => Promise<{ id: string; status: string }>) | null) =>
     run(async () => {
       if (sourceId && connection) {
         await renameSource(sourceId, choice.name.trim());
         return checkConnection(connection);
       }
-      let id = choice.existingId;
-      if (save) {
-        id = (await save()).id;
-        setMadeId(id);
-        invalidateV1([['listConnections'], ['railCounts']]);
+      let id = choice.way === 'new' ? madeId : choice.existingId;
+      try {
+        const saved = await save?.();
+        if (saved) {
+          id = saved.id;
+          setMadeId(id);
+          invalidateV1([['listConnections'], ['railCounts']]);
+        }
+        if (!id) return;
+        // The api asks for the test of a changed address itself: only its result is awaited.
+        await checkConnection(
+          await getConnection(id),
+          saved?.status === 'testing' ? connectionTested : undefined,
+        );
+      } catch (e) {
+        // The next try is made on the connection as it is now, not as it was before this one.
+        if (id) await getConnection(id).then(keep, () => undefined);
+        throw e;
       }
-      if (!id) return;
-      // Read before the test: an answer that never comes still leaves the form on this version.
-      const current = await getConnection(id);
-      setConnection(current);
-      await checkConnection(current);
     });
 
   const chooseTables = () =>
@@ -379,7 +407,17 @@ function ConnectFlow({
     ),
     3: (
       <>
-        <Button kind="ghost" onClick={() => setStep(2)}>
+        <Button
+          kind="ghost"
+          disabled={busy || restoring}
+          onClick={() =>
+            void run(async () => {
+              // A test may have ended since: the edit starts from the connection as it is now.
+              if (connection) keep(await getConnection(connection.id));
+              setStep(2);
+            })
+          }
+        >
           Quay lại
         </Button>
         <Button
@@ -455,48 +493,64 @@ function ConnectFlow({
       )}
       {error && (
         <div className="px-da-3xl pt-da-lg">
-          <Notice tone="error">{error}</Notice>
+          <Notice
+            tone="error"
+            action={
+              restoring && (
+                <Button kind="secondary" size="sm" loading={busy} onClick={restore}>
+                  Thử lại
+                </Button>
+              )
+            }
+          >
+            {error}
+          </Notice>
         </div>
       )}
-      {step === 2 && !restoring && (
-        <ConnectionStep
-          formId={formId}
-          connector={connector}
-          choice={choice}
-          onChoice={(changed) => setChoice((c) => ({ ...c, ...changed }))}
-          connections={connections}
-          made={connection && connection.id === madeId ? connection : null}
-          typed={typed}
-          onTyped={setTyped}
-          settled={sourceId ? connection : null}
-          onRestart={restart}
-          onSubmit={(saveFirst) => void toTest(saveFirst)}
-        />
-      )}
-      {step === 3 && test && (
-        <>
-          {connection && !isOwn(connection) && (
-            <div className="px-da-3xl pt-da-lg">
-              <Notice tone={connection.status === 'ok' ? 'info' : 'warning'}>
-                {connection.status === 'ok'
-                  ? 'Kết nối dùng chung của Data Space khác: đây là kết quả kiểm tra gần nhất ở đó. Nguồn sẽ được kiểm tra riêng khi tạo.'
-                  : 'Kết nối dùng chung này chưa kiểm tra đạt. Nhờ Data Space sở hữu nó kiểm tra lại ở màn Kết nối.'}
-              </Notice>
-            </div>
-          )}
-          <TestResult test={test} />
-          {connector.schemas && connection?.status === 'ok' && (
-            <SchemaChoice
-              found={connection.last_test?.schemas}
-              chosen={schemas ?? []}
-              onChange={(next) => {
-                setSchemas(next);
-                // What another choice was refused for says nothing about this one.
-                setTest(testFromConnection(connection));
-              }}
+      {/* What a running request started from does not change under it. */}
+      {step <= 3 && (
+        <div inert={busy} className="flex flex-1 flex-col">
+          {step === 2 && !restoring && (
+            <ConnectionStep
+              formId={formId}
+              connector={connector}
+              choice={choice}
+              onChoice={(changed) => setChoice((c) => ({ ...c, ...changed }))}
+              connections={connections}
+              made={made}
+              typed={typed}
+              onTyped={setTyped}
+              settled={sourceId ? connection : null}
+              onRestart={restart}
+              onSubmit={(saveFirst) => void toTest(saveFirst)}
             />
           )}
-        </>
+          {step === 3 && test && (
+            <>
+              {connection && !isOwn(connection) && (
+                <div className="px-da-3xl pt-da-lg">
+                  <Notice tone={connection.status === 'ok' ? 'info' : 'warning'}>
+                    {connection.status === 'ok'
+                      ? 'Kết nối dùng chung của Data Space khác: đây là kết quả kiểm tra gần nhất ở đó. Nguồn sẽ được kiểm tra riêng khi tạo.'
+                      : 'Kết nối dùng chung này chưa kiểm tra đạt. Nhờ Data Space sở hữu nó kiểm tra lại ở màn Kết nối.'}
+                  </Notice>
+                </div>
+              )}
+              <TestResult test={test} />
+              {connector.schemas && connection?.status === 'ok' && (
+                <SchemaChoice
+                  found={connection.last_test?.schemas}
+                  chosen={schemas ?? []}
+                  onChange={(next) => {
+                    setSchemas(next);
+                    // What another choice was refused for says nothing about this one.
+                    setTest(testFromConnection(connection));
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
       )}
       {step === 4 && test && (
         <ChooseTables

@@ -292,6 +292,31 @@ describe('ConnectPage', () => {
     ]);
   });
 
+  it('keeps the connection it made while another is tried, also after a reload', async () => {
+    app.routeId = 'postgresql';
+    const first = open();
+    await screen.findByLabelText('Tên hiển thị');
+    fireEvent.click(screen.getByRole('radio', { name: 'Tạo kết nối mới' }));
+    type('Tên hiển thị', 'Kho mới');
+    type('Máy chủ', 'moi.noibo');
+    type('Tài khoản', 'agent_ro');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    await screen.findByText('Kết quả kiểm tra');
+    fireEvent.click(await enabled('Quay lại'));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Dùng kết nối có sẵn' }));
+    pick('Kết nối có sẵn', 'Core banking · core-db.noibo:5432/core · Kết nối được');
+    fireEvent.click(await enabled('Kiểm tra'));
+    await screen.findByText('Kết quả kiểm tra');
+    first.unmount();
+
+    open();
+    await screen.findByText('Kết quả kiểm tra');
+    fireEvent.click(await enabled('Quay lại'));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Tạo kết nối mới' }));
+    expect(screen.getByLabelText('Máy chủ')).toHaveValue('moi.noibo');
+    expect(screen.getByText(/Đang lưu một tài khoản/)).toBeInTheDocument();
+  });
+
   it("stops at another Data Space's connection that has not passed its test", async () => {
     app.routeId = 'postgresql';
     app.dataSpace = { id: 'ds-rui-ro-tin-dung' };

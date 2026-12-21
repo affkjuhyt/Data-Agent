@@ -269,8 +269,39 @@ async def test_a_connection_is_tested_like_a_source(
     )
     assert status == "ok" and version
     assert {"login", "select", "read_only"} <= {c["key"] for c in last_test["checks"]}
-    # The schemas a source on it may choose, with the tables the account reads in each.
-    assert {"bank"} <= {s["name"] for s in last_test["schemas"] if s["tables"] > 0}
+
+
+async def test_the_schemas_the_account_reads_are_listed_and_a_test_of_others_is_dropped(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    ddl_server: dict[str, str],
+) -> None:
+    with psycopg2.connect(ddl_server["dataagent"]) as conn, conn.cursor() as cur:
+        cur.execute("CREATE SCHEMA IF NOT EXISTS n3_sales")
+        cur.execute("CREATE TABLE IF NOT EXISTS n3_sales.deal (id int)")
+        cur.execute("CREATE TABLE IF NOT EXISTS n3_sales.hidden (id int)")
+        cur.execute("GRANT USAGE ON SCHEMA n3_sales TO loans_reader")
+        cur.execute("GRANT SELECT ON n3_sales.deal TO loans_reader")
+    org, admin, source = _source(seed, _postgres(warehouse), monkeypatch, "loans_reader")
+    await _test(org, admin, source)
+    listed = {s["name"]: s["tables"] for s in _row(seed, source)[4]["schemas"]}
+    assert listed["n3_sales"] == 1 and listed["bank"] > 0
+
+    real_check = source_tests._check
+
+    async def choose_meanwhile(tested: Any, org_id: uuid.UUID) -> source_tests.Outcome:
+        with seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.source SET scan_schemas = '{n3_sales}', status = 'draft'"
+                " WHERE id = %s",
+                (str(source),),
+            )
+        return await real_check(tested, org_id)
+
+    monkeypatch.setattr(source_tests, "_check", choose_meanwhile)
+    await _test(org, admin, source)
+    assert _row(seed, source)[0] == "draft"
 
 
 async def test_a_source_test_is_its_connections_unless_it_chose_its_schemas(
