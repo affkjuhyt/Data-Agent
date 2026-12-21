@@ -7,7 +7,7 @@ import type { components } from './schema';
  * The semantic layer screens of P07 (UC-07-02, UC-07-06, UC-07-09): the entity model and its
  * relationships, the business glossary with the questions the agent did not understand, and the
  * context-layer evaluation. A2: GET/POST /v1/entities, GET/PATCH /v1/entities/{key} and its
- * :submit and :retire, GET/POST /v1/terms,
+ * :submit, :retire and /parts, GET/POST /v1/terms,
  * GET /v1/unmapped-phrases, GET /v1/eval-sets and /v1/eval-sets/{id}, POST /v1/eval-sets/{id}/runs.
  * The screen-only fields (the diagram's layout, an entity's facts in words, a term's reading
  * fields) are not in the api's views: the mock sends them under `display` and the screens do
@@ -65,7 +65,15 @@ export interface EntityReview {
   check_failed: string | null;
   /** Why table and key cannot change and the entity cannot be retired; null when nothing uses it. */
   in_use: string | null;
+  /** The dimension and measure ops waiting for review; null when no such change waits. */
+  pending_parts: PartOps | null;
 }
+
+/** One change of an entity's dimensions and measures (POST /v1/entities/{key}/parts). */
+export type PartOps = {
+  dimensions: components['schemas']['DimensionOp'][];
+  measures: components['schemas']['MeasureOp'][];
+};
 
 export interface EntityRelationshipRow {
   id: string;
@@ -161,6 +169,7 @@ function pendingText(change: EntityDetailWire['pending_change']): string | null 
   if (!change) return null;
   if (change.action === 'create') return 'thực thể mới';
   if (change.action === 'retire') return 'ngừng dùng';
+  if (change.action === 'parts') return 'chiều, measure';
   return Object.keys(change.fields)
     .map((field) => FIELD_NAMES[field] ?? field)
     .join(', ');
@@ -195,7 +204,14 @@ function readReview(raw: EntityDetailWire): EntityReview {
         ? check.reason
         : null,
     in_use: inUseText(raw),
+    pending_parts: partsOf(raw.pending_change),
   };
+}
+
+function partsOf(change: EntityDetailWire['pending_change']): PartOps | null {
+  if (change?.action !== 'parts') return null;
+  const fields = change.fields as Partial<PartOps>;
+  return { dimensions: fields.dimensions ?? [], measures: fields.measures ?? [] };
 }
 
 /** Without `display`: the keys, the primary table and the metrics; the api has no synonyms here. */
@@ -258,6 +274,13 @@ export const createEntity = async (body: components['schemas']['EntityCreate']) 
 export const updateEntity = async (key: string, patch: components['schemas']['EntityPatch']) =>
   ok<components['schemas']['EntityView']>(
     api.PATCH('/v1/entities/{key}', { params: { path: { key } }, body: patch }),
+  );
+
+/** A draft's parts are written at once (200); an active entity's wait for review (202). If-Match
+ * is the entity's, from client.ts. */
+export const updateEntityParts = async (key: string, parts: PartOps) =>
+  ok<EntityDetailWire>(
+    api.POST('/v1/entities/{key}/parts', { params: { path: { key } }, body: parts }),
   );
 
 /** A draft whose key check failed, sent again once its data is fixed. */

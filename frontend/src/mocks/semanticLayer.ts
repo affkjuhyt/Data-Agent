@@ -11,6 +11,7 @@ import type {
   EvalSetWire,
   GlossaryEntry,
   GlossaryWire,
+  PartOps,
   UnknownPhrase,
   UnknownPhraseWire,
 } from '../lib/v1/semanticLayer';
@@ -211,6 +212,7 @@ function entityFixture(key: string): EntityDetail | null {
         unit: 'VND',
         in_use: true,
         removable: false,
+        used_by: ['metric LOAN_BALANCE v2 (certified)', 'metric NPL_RATIO v4 (certified)'],
       },
       {
         id: 'ms-overdue',
@@ -574,7 +576,7 @@ export function createEntityDatasetHandlers() {
 type EntityChange = Partial<EntityViewWire>;
 const ENTITY_CODE = /^[A-Za-z][A-Za-z0-9_]{1,63}$/;
 const pendingOf = (
-  action: 'create' | 'update' | 'retire',
+  action: 'create' | 'update' | 'retire' | 'parts',
   fields: Record<string, unknown> = {},
 ): EntityViewWire['pending_change'] => ({ action, fields, requested_at: AT });
 
@@ -586,6 +588,7 @@ const pendingOf = (
 function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
   const created: EntityViewWire[] = [];
   const changes = new Map<string, EntityChange>();
+  const parts = new Map<string, Pick<EntityDetailWire, 'dimensions' | 'measures'>>();
   const rows = () => [...entityPageWire(declared()).items, ...created];
   const current = (key: string) => {
     const row = rows().find((r) => r.key === key);
@@ -599,17 +602,18 @@ function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
       status,
       headers: { ETag: `W/"${current(key)?.updated_at}"` },
     });
+  const entityDetail = (key: string): EntityDetailWire | undefined => {
+    const fixture = entityFixture(key);
+    const row = current(key);
+    if (!row) return undefined;
+    const base = fixture
+      ? entityDetailWire(fixture)
+      : { ...row, dimensions: [], measures: [], metrics: [] };
+    return { ...base, ...changes.get(key), ...parts.get(key) };
+  };
   return {
     list: () => ({ ...entityPageWire(declared()), items: rows().map((r) => current(r.key)) }),
-    detail: (key: string): EntityDetailWire | undefined => {
-      const fixture = entityFixture(key);
-      const row = current(key);
-      if (!row) return undefined;
-      const base = fixture
-        ? entityDetailWire(fixture)
-        : { ...row, dimensions: [], measures: [], metrics: [] };
-      return { ...base, ...changes.get(key) };
-    },
+    detail: entityDetail,
     handlers: [
       http.post('*/v1/entities', async ({ request }) => {
         const body = (await request.json()) as components['schemas']['EntityCreate'];
@@ -660,6 +664,48 @@ function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
           return problem(409, 'in_use', 'The entity is in use; declare a new entity instead.');
         change(key, { pending_change: pendingOf('update', patch) });
         return view(key, 202);
+      }),
+      http.post('*/v1/entities/:key/parts', async ({ params, request }) => {
+        const key = String(params.key);
+        const row = current(key);
+        const detail = row && entityDetail(key);
+        if (!row || !detail) return problem(404, 'not_found', 'Entity not found.');
+        if (!request.headers.get('If-Match'))
+          return problem(428, 'precondition_required', 'Cần If-Match.');
+        if (row.pending_change)
+          return problem(409, 'pending_change', 'A change of this entity waits for review.');
+        const body = (await request.json()) as Partial<PartOps>;
+        const ops = { dimensions: body.dimensions ?? [], measures: body.measures ?? [] };
+        const codes = [...ops.dimensions, ...ops.measures].map((op) => op.code);
+        if (codes.length === 0 || new Set(codes).size !== codes.length)
+          return problem(422, 'validation_failed', 'At least one op, at most one per code.');
+        const open = { dimensions: ['name'], measures: ['name', 'unit'] };
+        for (const kind of ['dimensions', 'measures'] as const)
+          for (const op of ops[kind]) {
+            const part = (detail[kind] ?? []).find((p) => p.code === op.code);
+            const fields = Object.keys(op).filter((k) => !['op', 'code', 'before'].includes(k));
+            if (op.op === 'update' && part?.in_use && fields.some((k) => !open[kind].includes(k)))
+              return problem(409, 'in_use', `${op.code} is used by a certified metric.`);
+            if (op.op === 'remove' && part && !part.removable)
+              return problem(409, 'in_use', `${op.code} is in use.`);
+          }
+        if (row.status !== 'draft') {
+          change(key, { pending_change: pendingOf('parts', ops) });
+          return HttpResponse.json(entityDetail(key), { status: 202 });
+        }
+        const apply = <T extends { code: string }>(rows: T[], kindOps: PartOps[keyof PartOps]) =>
+          kindOps.reduce<T[]>((all, { op, code, before: _before, ...values }) => {
+            if (op === 'remove') return all.filter((p) => p.code !== code);
+            if (op === 'update') return all.map((p) => (p.code === code ? { ...p, ...values } : p));
+            const fresh = { id: `part-${code}`, code, in_use: false, removable: true, used_by: [] };
+            return [...all, { parent_dimension_id: null, ...fresh, ...values } as unknown as T];
+          }, rows);
+        parts.set(key, {
+          dimensions: apply(detail.dimensions ?? [], ops.dimensions),
+          measures: apply(detail.measures ?? [], ops.measures),
+        });
+        change(key, {});
+        return HttpResponse.json(entityDetail(key));
       }),
       http.post('*/v1/entities/:action', async ({ params, request }) => {
         const [key, verb] = String(params.action).split(':');
