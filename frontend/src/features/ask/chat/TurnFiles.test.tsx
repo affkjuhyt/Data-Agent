@@ -6,7 +6,7 @@ import { queryClient } from '../../../lib/v1/queryClient';
 import type { ExportJob } from '../../../lib/v1/exports';
 import { commandPrompt } from '../chatCommands';
 import type { AskMessage, EvidenceRun } from '../types';
-import { TurnFiles, useTurnFiles } from './TurnFiles';
+import { exportsPollMs, TurnFiles, useTurnFiles } from './TurnFiles';
 
 vi.mock('../../../AppStateContext', () => ({
   useAppState: () => ({ navigate: vi.fn(), spaceScope: undefined }),
@@ -70,6 +70,19 @@ function Files({ message }: { message: AskMessage }) {
 }
 
 const rows = () => within(screen.getByRole('list', { name: 'Tệp của lượt' }));
+
+describe('exportsPollMs', () => {
+  it('reads again quickly while a file is built, slowly while one waits for approval, else never', () => {
+    expect(exportsPollMs([job({ status: 'running' }), job({ status: 'waiting_approval' })])).toBe(
+      2_000,
+    );
+    expect(exportsPollMs([job({ status: 'waiting_approval' }), job({ status: 'ready' })])).toBe(
+      15_000,
+    );
+    expect(exportsPollMs([job({ status: 'ready' }), job({ status: 'expired' })])).toBe(false);
+    expect(exportsPollMs(undefined)).toBe(false);
+  });
+});
 
 describe('TurnFiles', () => {
   it('an export waiting for approval is read from the api, so it is still there after a reload', async () => {

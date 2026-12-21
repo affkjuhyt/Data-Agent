@@ -616,7 +616,9 @@ dòng, dòng nào không có thì không vẽ (`useTurnFiles`).
 | CSV · `<tên khối>` | mỗi khối `table`, `chart` có dòng (câu trả lời cũ: kết quả của nó) | Tải các dòng khối mang, như "Tải CSV" của `ResultCard` (cùng `blockData`) |
 
 Các lần xuất đọc từ `GET /v1/answers/{id}/exports` ([api](api.md) §7.11) qua TanStack Query, đọc lại mỗi 2 giây khi
-còn job `queued` hay `running`; nên tệp chờ duyệt (BR-85) vẫn ở đó sau khi tải lại trang. Danh sách không mang link:
+còn job `queued` hay `running`, mỗi 15 giây khi còn job `waiting_approval` (duyệt ở hộp thư không báo về màn này), và
+không đọc khi tab trình duyệt ẩn (`exportsPollMs`). Tệp chờ duyệt (BR-85) vì thế vẫn ở đó sau khi tải lại trang, và tự
+chuyển sang `Đang tạo` rồi `Sẵn sàng` sau khi được duyệt. Danh sách không mang link:
 Tải đọc `GET /v1/exports/{id}`, route ký link và ghi audit, rồi trình duyệt theo link đó. Tệp Excel chỉ do server tạo.
 
 ### 5.8 Tài liệu trong câu trả lời
