@@ -984,3 +984,54 @@ async def test_a_replay_the_database_refuses_is_counted_and_locks_at_three(
     await worker.handle_replay(replay())
     await worker.handle_replay(replay())
     assert state() == "locked 3"
+
+
+async def test_a_job_does_not_open_a_connection_that_has_not_passed_its_test(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Untested")
+    user, space = uuid.uuid4(), uuid.uuid4()
+    connection = seed.row(
+        "catalog.connection",
+        org_id=org,
+        data_space_id=space,
+        name="Core DB",
+        kind="postgresql",
+        host="moved.example",
+        secret_ref=f"secret/tenants/{org}/sources/core",
+    )
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Core",
+        kind="postgresql",
+        secret_ref="",
+        connection_id=connection,
+        mode="ingest",
+        status="draft",
+    )
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        name="Orders",
+        mode="full",
+        source_object="orders",
+        created_by=user,
+        updated_by=user,
+    )
+    read: list[str] = []
+
+    async def _read(_self: worker.Reader, _org: uuid.UUID, ref: str) -> Credentials:
+        read.append(ref)
+        return Credentials("reader", "secret")
+
+    monkeypatch.setattr(worker.Reader, "read", _read)
+    payload = {"job_id": str(job), "principal_id": str(user)}
+    await worker.handle(
+        Event(uuid.uuid4(), org, "ingestion_job.created", "ingestion_job", job, payload)
+    )
+    assert seed.one("SELECT status FROM ingest.job_run WHERE job_id = %s", job) == "failed"
+    assert read == []

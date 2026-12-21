@@ -114,7 +114,8 @@ SELECT id, org_id, data_space_id, name, kind, host, port, database_name, conn_op
     WHEN jsonb_path_exists(last_test, '$.checks[*] ? (@.ok == false && @.blocking == true)') THEN 'failed'
     ELSE 'ok'
   END,
-  CASE WHEN last_checked_at IS NOT NULL THEN status_reason END,
+  CASE WHEN jsonb_path_exists(last_test, '$.checks[*] ? (@.ok == false && @.blocking == true)')
+    THEN status_reason END,
   last_checked_at, db_version, last_test, created_by, updated_by
 FROM catalog.source
 WHERE connection_id IS NULL AND deleted_at IS NULL

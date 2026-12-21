@@ -930,3 +930,59 @@ async def test_another_data_spaces_dataset_of_the_table_follows_its_structure_an
     assert live["ghi_chu_moi"] == ("other", False, None, "Ghi chú của chuyên viên")
     assert live["cu"][2] == 2  # the table lost it
     assert seed.one("SELECT current_version FROM catalog.dataset WHERE id = %s", linked) == 2
+
+
+async def test_a_scan_reads_only_the_address_that_passed_its_test(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Moved source")
+    connection = seed.row(
+        "catalog.connection",
+        org_id=org,
+        data_space_id=uuid.uuid4(),
+        name="Core DB",
+        kind="postgresql",
+        host="old.example",
+    )
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=uuid.uuid4(),
+        name="Core",
+        kind="postgresql",
+        secret_ref="",
+        connection_id=connection,
+        status="draft",
+    )
+    opened: list[str | None] = []
+
+    async def moved_meanwhile(read: Any, _tables: object) -> list[dict[str, Any]]:
+        opened.append(read.host)
+        with seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.connection SET host = 'new.example' WHERE id = %s",
+                (str(connection),),
+            )
+        return []
+
+    monkeypatch.setattr(schema_scans, "_scan_source", moved_meanwhile)
+
+    async def scan() -> object:
+        run = seed.row(
+            "catalog.scan_run", org_id=org, source_id=source, kind="schema", trigger="manual"
+        )
+        payload = {"scan_run_id": str(run), "source_id": str(source)}
+        with pytest.raises(schema_scans.SourceMoved):
+            await schema_scans.scan_schema(
+                Event(uuid.uuid4(), org, "scan_run.created", "scan_run", run, payload)
+            )
+        return seed.one("SELECT status FROM catalog.scan_run WHERE id = %s", run)
+
+    assert await scan() == "failed"
+    assert opened == []
+
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'active' WHERE id = %s", (str(source),))
+    # Closed as failed, so the next scan of the source can start.
+    assert await scan() == "failed"
+    assert opened == ["old.example"]

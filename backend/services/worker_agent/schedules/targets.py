@@ -152,10 +152,13 @@ async def organisations() -> list[uuid.UUID]:
 
 
 def _source_in_use() -> ColumnElement[bool]:
-    """A job loads only while its source is in use: an archived or deleted source's jobs stop."""
+    """A job loads only while its source is in use: an archived or deleted source's jobs stop, and
+    those of a connection's source wait for its test (a REST source has none and stays draft)."""
     return ingest.IngestionJob.source_id.in_(
         select(catalog.Source.id).where(
-            catalog.Source.deleted_at.is_(None), catalog.Source.status != "archived"
+            catalog.Source.deleted_at.is_(None),
+            catalog.Source.status != "archived",
+            or_(catalog.Source.connection_id.is_(None), catalog.Source.status != "draft"),
         )
     )
 

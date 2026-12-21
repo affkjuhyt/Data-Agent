@@ -9,6 +9,8 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import Path
+from sqlalchemy import select, union
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog
@@ -41,6 +43,41 @@ def event(
         event_type=event_type,
         payload={k: str(v) if isinstance(v, uuid.UUID) else v for k, v in payload.items()},
     )
+
+
+def source_test_requested(
+    principal: Principal, source: catalog.Source, previous_status: str
+) -> catalog.Outbox:
+    return event(
+        principal,
+        "source",
+        source.id,
+        "source.test_requested",
+        source_id=source.id,
+        data_space_id=source.data_space_id,
+        kind=source.kind,
+        status=source.status,
+        previous_status=previous_status,
+        requested_by=principal.user_id,
+    )
+
+
+async def refs_in_use(session: AsyncSession, org_id: uuid.UUID) -> frozenset[str]:
+    """The account paths live sources and connections name: a path may be another one's, so a
+    purge keeps these."""
+    source, connection = catalog.Source, catalog.Connection
+    refs = await session.scalars(
+        union(
+            select(source.secret_ref).where(source.org_id == org_id, source.deleted_at.is_(None)),
+            select(source.writeback_secret_ref).where(
+                source.org_id == org_id, source.deleted_at.is_(None)
+            ),
+            select(connection.secret_ref).where(
+                connection.org_id == org_id, connection.deleted_at.is_(None)
+            ),
+        )
+    )
+    return frozenset(ref for ref in refs if ref)
 
 
 def checked_ref(ref: str, principal: Principal, field: str) -> str:

@@ -1,10 +1,9 @@
 """Connection tests requested by the catalog API, of a source or of a connection.
 
 The API records ``source.test_requested`` or ``connection.test_requested`` and returns 202; the
-handler opens the source with the
-account at its OpenBao path, runs read-only checks one by one and writes the verdict back. One
-check per kind of the driver registry (``CHECKS``); credentials are never stored, and a stored
-reason is never a driver's own message.
+handler opens it with the account at its OpenBao path, runs read-only checks one by one and writes
+the verdict back. One check per kind of the driver registry (``CHECKS``); credentials are never
+stored, and a stored reason is never a driver's own message.
 """
 
 from __future__ import annotations
@@ -509,7 +508,7 @@ async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
     return await check(source, org_id)
 
 
-def _endpoint(source: catalog.Source) -> tuple[Any, ...]:
+def endpoint_of(source: catalog.Source) -> tuple[Any, ...]:
     return (
         source.host,
         source.port,
@@ -536,13 +535,13 @@ async def test_source(event: Event) -> None:
         source = await session.scalar(query)
         if source is None:
             return
-        tested = _endpoint(source)
+        tested = endpoint_of(source)
 
     outcome = await _check(source, event.org_id)
     async with scoped_session(ROLE, event.org_id, actor) as session:
         source = await session.scalar(query)
         # Another address or account since: this outcome says nothing about it.
-        if source is None or _endpoint(source) != tested:
+        if source is None or endpoint_of(source) != tested:
             return
         source.status = "active" if outcome.passed else "needs_fix"
         source.status_reason = outcome.reason
@@ -587,7 +586,7 @@ async def test_connection(event: Event) -> None:
     outcome = await _check(tested, event.org_id)
     async with scoped_session(ROLE, event.org_id, actor) as session:
         connection = await session.scalar(query)
-        if connection is None or _endpoint(_as_source(connection)) != _endpoint(tested):
+        if connection is None or endpoint_of(_as_source(connection)) != endpoint_of(tested):
             return
         connection.status = "ok" if outcome.passed else "failed"
         connection.status_reason = outcome.reason

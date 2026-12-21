@@ -42,7 +42,9 @@ from services.api.modules.catalog.common import (
     PathId,
     credentials_path,
     event,
+    refs_in_use,
     refuse_tls,
+    source_test_requested,
     utc_now,
 )
 from services.api.modules.catalog.schemas import (
@@ -72,30 +74,19 @@ def _readable(principal: Principal, space: uuid.UUID) -> Select[tuple[catalog.Co
 
 
 async def readable_connection(
-    session: AsyncSession, principal: Principal, space: uuid.UUID, connection_id: uuid.UUID
+    session: AsyncSession,
+    principal: Principal,
+    space: uuid.UUID,
+    connection_id: uuid.UUID,
+    *,
+    keep: bool = False,
 ) -> catalog.Connection:
-    """A connection the Data Space may use, kept from being deleted until the transaction ends."""
-    row = await session.scalar(
-        _readable(principal, space)
-        .where(catalog.Connection.id == connection_id)
-        .with_for_update(read=True)
-    )
+    """A connection the Data Space may use; `keep` holds it from being deleted until the
+    transaction ends."""
+    query = _readable(principal, space).where(catalog.Connection.id == connection_id)
+    row = await session.scalar(query.with_for_update(read=True) if keep else query)
     if row is None:
         raise Problem(404, "not_found", "Connection not found.")
-    return row
-
-
-async def lock_connection(
-    session: AsyncSession, principal: Principal, connection_id: uuid.UUID
-) -> catalog.Connection | None:
-    row: catalog.Connection | None = await session.scalar(
-        select(catalog.Connection)
-        .where(
-            catalog.Connection.id == connection_id,
-            catalog.Connection.org_id == principal.org_id,
-        )
-        .with_for_update()
-    )
     return row
 
 
@@ -236,20 +227,7 @@ async def _retest_sources(
         source.last_checked_at = source.db_version = None
         source.updated_at, source.updated_by = utc_now(), principal.user_id
         if previous in RETESTED:
-            session.add(
-                event(
-                    principal,
-                    "source",
-                    source.id,
-                    "source.test_requested",
-                    source_id=source.id,
-                    data_space_id=source.data_space_id,
-                    kind=source.kind,
-                    status=source.status,
-                    previous_status=previous,
-                    requested_by=principal.user_id,
-                )
-            )
+            session.add(source_test_requested(principal, source, previous))
 
 
 async def _detail(
@@ -429,10 +407,14 @@ async def delete_connection(
         row.deleted_at = row.updated_at = utc_now()
         row.updated_by = principal.user_id
         session.add(_changed(principal, row, "connection.deleted"))
+        await session.flush()
+        used = await refs_in_use(session, principal.org_id)
     from services.api.modules.catalog.vault import ACCOUNT, SecretStoreError, purge_accounts
 
     try:
-        await asyncio.to_thread(purge_accounts, principal.org_id, connection_id, only=ACCOUNT)
+        await asyncio.to_thread(
+            purge_accounts, principal.org_id, connection_id, only=ACCOUNT, keep=used
+        )
     except SecretStoreError as exc:
         logger.warning("connection %s deleted; its accounts stay: %s", connection_id, exc)
     return Response(status_code=204)

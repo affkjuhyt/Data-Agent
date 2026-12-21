@@ -66,9 +66,12 @@ và tệp thì không có.
 - **Phạm vi.** Kết nối thuộc một Data Space; `shared` cho Data Space khác trong tổ chức dùng. Sửa, xoá, kiểm tra chỉ ở
   Data Space sở hữu.
 - **Đổi địa chỉ hay tài khoản** đưa các nguồn dùng nó về `draft` (`testing` vẫn truy vấn được), rồi tự kiểm tra lại
-  nguồn đang chạy. Worker bỏ kết quả của lượt kiểm tra chạy trên địa chỉ cũ (`source_tests.py`).
+  nguồn đang chạy. Worker bỏ kết quả của lượt kiểm tra hay quét schema chạy trên địa chỉ cũ; nguồn còn `draft` thì
+  không quét, không nạp, lịch nạp của nó dừng tới khi kiểm tra đạt.
 - **Tài khoản** nằm ở `tenants/<org>/sources/<id kết nối>/account-…`, tài khoản ghi ngược ở thư mục của nguồn
-  (`writeback-…`). Xoá nguồn giữ lại kết nối và tài khoản của nó; xoá kết nối, chỉ khi không còn nguồn nào dùng, mới dọn.
+  (`writeback-…`). Xoá nguồn giữ lại kết nối và tài khoản của nó; xoá kết nối, chỉ khi không còn nguồn nào dùng, mới dọn,
+  trừ đường dẫn mà nguồn hay kết nối khác còn dùng. `GET /v1/secret-refs` không đưa đường dẫn của kết nối thuộc Data
+  Space khác.
 - `POST /v1/sources` nhận `connection_id`, hoặc địa chỉ và tài khoản: khi đó api tạo kết nối cùng tên. Đổi tài khoản hay
   TLS từ nguồn chỉ được khi kết nối không dùng chung.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.

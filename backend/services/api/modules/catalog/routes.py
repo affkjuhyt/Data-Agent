@@ -52,11 +52,12 @@ from services.api.modules.catalog.common import (
     checked_ref,
     credentials_path,
     event,
+    refs_in_use,
     refuse_tls,
+    source_test_requested,
     utc_now,
 )
 from services.api.modules.catalog.connections import (
-    lock_connection,
     new_connection,
     readable_connection,
     write_endpoint,
@@ -270,11 +271,14 @@ async def list_secret_refs(
         rows = (
             await session.execute(
                 select(source.secret_ref, func.min(source.name))
+                .outerjoin(catalog.Connection, catalog.Connection.id == source.connection_id)
                 .where(
                     source.org_id == principal.org_id,
                     source.data_space_id == space,
                     source.deleted_at.is_(None),
                     source.secret_ref != "",
+                    # A shared connection is used, its account's path stays with its owner.
+                    func.coalesce(catalog.Connection.data_space_id, space) == space,
                 )
                 .group_by(source.secret_ref)
                 .order_by(source.secret_ref)
@@ -510,8 +514,9 @@ async def create_source(
         # After the calendar check, so a rejected body does not store an account. The path
         # itself is a new version (vault.account_ref), never a path a source already uses.
         if body.connection_id is not None:
-            connection = await readable_connection(session, principal, space, body.connection_id)
-            values |= {"connection_id": connection.id, "kind": connection.kind}
+            connection = await readable_connection(
+                session, principal, space, body.connection_id, keep=True
+            )
         elif body.kind in registry.REGISTRY:
             connection = await new_connection(
                 session,
@@ -522,8 +527,8 @@ async def create_source(
                 credentials=body.credentials,
                 unique_name=True,
             )
-            values |= {"connection_id": connection.id, "kind": connection.kind}
         else:
+            connection = None
             values |= body.model_dump(include={"kind", "host", "port", "database_name"})
             if body.sslmode is not None:
                 values["conn_options"] = {"sslmode": body.sslmode}
@@ -531,6 +536,8 @@ async def create_source(
                 values["secret_ref"] = await credentials_path(
                     body.credentials, principal, source_id, "credentials"
                 )
+        if connection is not None:
+            values |= {"connection_id": connection.id, "kind": connection.kind}
         values["mode"] = body.mode or rules.default_mode(values["kind"])
         # The trigger fills the address and account of a source with a connection.
         values.setdefault("secret_ref", "")
@@ -609,7 +616,7 @@ async def update_source(
     )
     async with transaction(ROLE, principal) as session:
         connection = (
-            await _own_connection(session, principal, space, source_id)
+            await _own_connection(session, space, source_id, body)
             if body.credentials is not None or body.sslmode is not None
             else None
         )
@@ -712,7 +719,7 @@ async def update_source(
 
 
 async def _own_connection(
-    session: AsyncSession, principal: Principal, space: uuid.UUID, source_id: uuid.UUID
+    session: AsyncSession, space: uuid.UUID, source_id: uuid.UUID, body: SourcePatch
 ) -> catalog.Connection | None:
     """The source's connection, locked before the source, for a change of account or TLS sent on
     the source; refused when that would change another source or another Data Space's connection."""
@@ -726,7 +733,9 @@ async def _own_connection(
     )
     if connection_id is None:
         return None
-    connection = await lock_connection(session, principal, connection_id)
+    connection = await session.get_one(catalog.Connection, connection_id, with_for_update=True)
+    if body.credentials is None and body.sslmode == connection.config.get("sslmode"):
+        return connection  # sent as it is
     others = await session.scalar(
         select(source.id)
         .where(
@@ -736,7 +745,7 @@ async def _own_connection(
         )
         .limit(1)
     )
-    if connection is None or others or connection.data_space_id != space:
+    if others or connection.data_space_id != space:
         raise Problem(
             409,
             "invalid_state",
@@ -775,13 +784,15 @@ async def delete_source(
                 data_space_id=row.data_space_id,
             )
         )
+        await session.flush()
+        used = await refs_in_use(session, principal.org_id)
     # After the commit: a store that fails leaves accounts behind, never a source undeleted. The
     # account of a connection outlives the source.
     from services.api.modules.catalog.vault import WRITEBACK, SecretStoreError, purge_accounts
 
     only = WRITEBACK if row.connection_id else ""
     try:
-        await asyncio.to_thread(purge_accounts, principal.org_id, source_id, only=only)
+        await asyncio.to_thread(purge_accounts, principal.org_id, source_id, only=only, keep=used)
     except SecretStoreError as exc:
         logger.warning("source %s deleted; its accounts stay in OpenBao: %s", source_id, exc)
     return Response(status_code=204)
@@ -859,20 +870,7 @@ async def test_source(
         # The connector worker opens the connection with the account at secret_ref and checks
         # TLS, SELECT, no write privilege, latency and version (UC-04-01 step 2); it writes
         # status, status_reason, db_version and last_checked_at back on the source.
-        session.add(
-            event(
-                principal,
-                "source",
-                row.id,
-                "source.test_requested",
-                source_id=row.id,
-                data_space_id=row.data_space_id,
-                kind=row.kind,
-                status=row.status,
-                previous_status=previous,
-                requested_by=principal.user_id,
-            )
-        )
+        session.add(source_test_requested(principal, row, previous))
     response.headers["Location"] = f"/v1/sources/{row.id}"
     return Accepted(id=row.id, status=row.status, poll_after_ms=POLL_AFTER_MS)
 

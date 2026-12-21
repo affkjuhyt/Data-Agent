@@ -51,16 +51,20 @@ def test_each_live_database_source_gets_a_connection_of_its_own_id(admin):  # no
         for name, (kind, checked, last_test, deleted) in rows.items():
             cur.execute(
                 "INSERT INTO catalog.source (id, org_id, data_space_id, name, kind, mode, host,"
-                " secret_ref, last_checked_at, last_test, deleted_at) VALUES (%s, %s, %s, %s, %s,"
-                f" 'ingest', 'h', 'secret/x', {checked}, {last_test}, {deleted})",
+                " secret_ref, status_reason, last_checked_at, last_test, deleted_at)"
+                " VALUES (%s, %s, %s, %s, %s,"
+                f" 'ingest', 'h', 'secret/x', 'why', {checked}, {last_test}, {deleted})",
                 (ids[name], org, space, name, kind),
             )
     conn.close()
     found = "SELECT string_agg(name || ':' || status, ',' ORDER BY name) FROM catalog.connection"
+    # What a source says of its freshness is not the connection's.
+    reasons = "SELECT string_agg(name, ',') FROM catalog.connection WHERE status_reason = 'why'"
     _alembic(db, "downgrade", "v3_0101")
     assert _one(db, "SELECT to_regclass('catalog.connection')") is None
     for _ in range(2):  # the second time over the rows of the first
         _alembic(db, "upgrade", "head")
         assert _one(db, found) == "new:untested,refused:failed,tested:ok"
+        assert _one(db, reasons) == "refused"
         assert _one(db, "SELECT count(*) FROM catalog.source WHERE connection_id = id") == 3
         _alembic(db, "stamp", "v3_0101")

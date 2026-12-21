@@ -128,3 +128,5 @@ def test_a_purge_removes_only_the_accounts_it_names_and_a_count_removes_none() -
     assert store.purged == []
     assert purge_accounts(org, owner, only="writeback-", vault=store) == 1  # type: ignore[arg-type]
     assert store.purged == [f"tenants/{org}/sources/{owner}/writeback-2"]
+    kept = {f"secret/tenants/{org}/sources/{owner}/account-1"}
+    assert purge_accounts(org, owner, only="account-", keep=kept, vault=store) == 0  # type: ignore[arg-type]

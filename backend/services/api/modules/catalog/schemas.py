@@ -78,12 +78,6 @@ class _Limits(BaseModel):
     query_timeout_s: int | None = Field(default=None, ge=5, le=3600)
 
 
-def _not_null(body: BaseModel, *names: str) -> None:
-    for name in names:
-        if name in body.model_fields_set and getattr(body, name) is None:
-            raise ValueError(f"{name} cannot be null")
-
-
 class ConnectionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -113,7 +107,9 @@ class ConnectionPatch(BaseModel):
 
     @model_validator(mode="after")
     def no_nulls(self) -> Self:
-        _not_null(self, "name", "host", "sslmode", "credentials", "shared")
+        for name in ("name", "host", "sslmode", "credentials", "shared"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
         return self
 
 

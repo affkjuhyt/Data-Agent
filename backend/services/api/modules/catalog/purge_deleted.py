@@ -2,7 +2,7 @@
 
 Deleting a source or a connection purges its accounts after the commit; one deleted
 before that existed, or while OpenBao failed, still has them. This sweeps an organisation's
-deleted sources; it is a list only unless --apply, and running it again finds nothing.
+deleted ones; it is a list only unless --apply, and running it again finds nothing.
 
     python -m services.api.modules.catalog.purge_deleted --org <id> [--apply]
 
@@ -22,7 +22,7 @@ from sqlalchemy import select
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from services.api.kernel import openbao
-from services.api.modules.catalog.common import ROLE
+from services.api.modules.catalog.common import ROLE, refs_in_use
 from services.api.modules.catalog.vault import ACCOUNT, WRITEBACK, purge_accounts
 
 
@@ -45,11 +45,14 @@ async def run(org_id: uuid.UUID, apply: bool) -> dict[str, Any]:
         )
         deleted = [(s.id, s.name, _only(s)) for s in sources]
         deleted += [(c.id, c.name, ACCOUNT) for c in connections]
+        used = await refs_in_use(session, org_id)
     if openbao.vault() is None:
         raise SystemExit("OpenBao is not configured for the api")
     left: dict[str, int] = {}
     for owner_id, name, only in deleted:
-        count = await asyncio.to_thread(purge_accounts, org_id, owner_id, only=only, apply=apply)
+        count = await asyncio.to_thread(
+            purge_accounts, org_id, owner_id, only=only, keep=used, apply=apply
+        )
         if count:
             left[f"{name} ({owner_id})"] = count
     return {"applied": apply, "deleted": len(deleted), "accounts": left}

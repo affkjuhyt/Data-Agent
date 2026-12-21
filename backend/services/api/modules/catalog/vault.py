@@ -8,6 +8,7 @@ purge names which of the two it removes."""
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 
 from libs.dataagent_db import uuid7
 from services.api.kernel import openbao
@@ -65,19 +66,25 @@ def purge_accounts(
     owner_id: uuid.UUID,
     *,
     only: str = "",
+    keep: Collection[str] = (),
     apply: bool = True,
     vault: openbao.OpenBao | None = None,
 ) -> int:
-    """Remove every account the source or connection ever stored (one path per write; `only` the
-    ACCOUNT or the WRITEBACK ones) with all their versions; how many. Without `apply`, only count.
-    A path the source only referred to is not under its folder and
-    stays. The api lists and deletes metadata there, and still reads no secret."""
+    """Remove every account the source or connection ever stored (one path per write) with all
+    their versions; how many. `only` names the ACCOUNT or the WRITEBACK ones, `keep` the references
+    still in use elsewhere; without `apply` they are counted. A path the owner only referred to is
+    not under its folder and stays. The api lists and deletes metadata there, and still reads no
+    secret."""
     store = vault if vault is not None else openbao.vault()
     if store is None:
         return 0
     folder = accounts_folder(org_id, owner_id)
     try:
-        keys = [key for key in store.list_kv(folder) if key.startswith(only)]
+        keys = [
+            key
+            for key in store.list_kv(folder)
+            if key.startswith(only) and f"secret/{folder}{key}" not in keep
+        ]
         for key in keys if apply else ():
             store.purge_kv(folder + key)
     except openbao.OpenBaoError as exc:

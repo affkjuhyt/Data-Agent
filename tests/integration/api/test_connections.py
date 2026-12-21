@@ -122,8 +122,12 @@ async def test_another_data_space_uses_a_shared_connection_and_never_changes_it(
         assert (await _patch(api, there, made["id"], host="x")).status_code == 403
         assert (await api.post(f"{url}:test", headers=there)).status_code == 403
         assert (await api.delete(url, headers=there)).status_code == 403
-        # Nor through the source it made on it.
+        refs = (await api.get("/v1/secret-refs", headers=there)).json()["items"]
+        assert refs == []
+        # Nor through the source it made on it; the same TLS sent back changes nothing.
         source_url = f"/v1/sources/{used.json()['id']}"
+        same = await api.patch(source_url, json={"sslmode": "require"}, headers=there)
+        assert same.status_code == 200, same.text
         account = await api.patch(source_url, json={"credentials": _ref(o, "v2")}, headers=there)
         assert account.status_code == 409
         assert account.json()["errors"][0]["code"] == "connection_shared"

@@ -318,3 +318,39 @@ async def test_an_archived_sources_load_jobs_stop(
     execute(seed, "UPDATE catalog.source SET status = 'archived' WHERE id = %s", source)
     assert f"job:{bank.org}:{job}" not in {t.schedule_id for t in await targets.wanted(bank.org)}
     assert await targets.fire("job", bank.org, job, AT) == "not due"
+
+
+async def test_a_connections_source_loads_only_after_its_test(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    connection = seed.row(
+        "catalog.connection",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        name="Core DB",
+        kind="postgresql",
+        host="moved.example",
+    )
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        source_id=source,
+        name="Loans",
+        mode="full",
+        source_object="public.loan",
+        schedule_cron="0 * * * *",
+        created_by=bank.user,
+        updated_by=bank.user,
+    )
+    schedule = f"job:{bank.org}:{job}"
+    execute(seed, "UPDATE catalog.source SET status = 'draft' WHERE id = %s", source)
+    # A REST source has no connection and stays a draft.
+    assert schedule in {t.schedule_id for t in await targets.wanted(bank.org)}
+
+    execute(seed, "UPDATE catalog.source SET connection_id = %s WHERE id = %s", connection, source)
+    assert schedule not in {t.schedule_id for t in await targets.wanted(bank.org)}

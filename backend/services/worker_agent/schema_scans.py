@@ -32,7 +32,7 @@ from services.worker_agent import rule_proposals as proposed_rules
 from services.worker_agent import schema_changes, source_meta
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.questions import secrets
-from services.worker_agent.source_tests import _clickhouse_sql
+from services.worker_agent.source_tests import _clickhouse_sql, endpoint_of
 from services.worker_agent.understand.value_retrieval import (
     MAX_CATEGORY_CARDINALITY,
     IndexDimension,
@@ -980,6 +980,10 @@ def not_platform_named(
     return kept, refused
 
 
+class SourceMoved(RuntimeError):
+    """What a scan read, or would read, is not the source's tested address."""
+
+
 async def scan_schema(event: Event) -> None:
     run_id = uuid.UUID(str(event.payload["scan_run_id"]))
     source_id = uuid.UUID(str(event.payload["source_id"]))
@@ -1009,6 +1013,9 @@ async def scan_schema(event: Event) -> None:
             else None
         )
     try:
+        if source.connection_id is not None and source.status == "draft":
+            raise SourceMoved("the source's connection has not passed its test")
+        endpoint = endpoint_of(source)
         found = await _scan_source(source, requested if isinstance(requested, list) else None)
         skipped: list[dict[str, str]] = []
         found, refused = not_platform_named(found)
@@ -1033,6 +1040,9 @@ async def scan_schema(event: Event) -> None:
             run = await session.scalar(
                 select(catalog.ScanRun).where(catalog.ScanRun.id == run_id).with_for_update()
             )
+            now_at = await session.get(catalog.Source, source_id, with_for_update={"read": True})
+            if now_at is None or endpoint_of(now_at) != endpoint:
+                raise SourceMoved("the source's address changed while it was scanned")
             datasets_by_name: dict[tuple[str, str], catalog.Dataset] = {}
             for item in found:
                 table_label = f"{item['schema_name']}.{item['table_name']}"
