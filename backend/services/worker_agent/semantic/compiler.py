@@ -1053,6 +1053,18 @@ def compile_metric(request: Request, layer: Layer, *, dialect: str) -> Compiled:
             code = filter_of(raw).dimension
             if not any(_reaches(layer, entity, code) for entity in by_entity):
                 raise CompileError("CONTRACT_MISMATCH", f"filter on an unknown dimension {code}")
+        # A named business condition (DF-28) must be applicable whole on at least one side; else the
+        # per-side skip in _side would drop it from every side silently (fail open). Fail closed.
+        for bc_code in metric.business_condition_codes:
+            node = layer.business_conditions.get(bc_code)
+            if node is None:
+                raise CompileError("CONTRACT_MISMATCH", f"unknown business condition {bc_code}")
+            node_dims = condition_dimensions(node)
+            if not any(all(_reaches(layer, entity, d) for d in node_dims) for entity in by_entity):
+                raise CompileError(
+                    "CONTRACT_MISMATCH",
+                    f"business condition {bc_code} filters on a dimension no side reaches",
+                )
         parts: list[exp.Select] = []
         for entity, balance, entity_codes in groups:
             side = _side(
