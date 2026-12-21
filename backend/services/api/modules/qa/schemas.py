@@ -416,6 +416,10 @@ class ExportView(_Row):
     download_url: str | None = None
 
 
+class ExportList(BaseModel):
+    items: list[ExportView]
+
+
 # ─── receipts and replays ───
 
 

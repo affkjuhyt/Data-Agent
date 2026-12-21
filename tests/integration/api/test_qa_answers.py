@@ -734,6 +734,70 @@ async def test_a_ready_export_gets_a_signed_link_its_requester_only_and_audited(
         assert foreign.json()["download_url"] is None and links.signed == [key]
 
 
+@pytest.mark.req("AC-01-06-05")
+async def test_an_answers_exports_list_only_the_callers_own_without_links(
+    world: World, seed: Seed
+) -> None:
+    small, large = (query_run(seed, world, row_count=n) for n in (2_000, 15_000))
+    links = _Links()
+    async with api_for(world, export_links=links) as api:
+        answer, _ = await answered(
+            api, seed, world, figures=[{"key": "F1", "query_run_id": str(small)}]
+        )
+        url = f"/v1/answers/{answer}/exports"
+        made = {}
+        for name in ("ready", "expired", "running"):
+            made[name] = (
+                await api.post(url, headers=as_(world, "asker"), json={"format": "xlsx"})
+            ).json()["id"]
+        theirs = await api.post(url, headers=as_(world, "voter1"), json={"format": "xlsx"})
+        assert theirs.status_code == 202, theirs.text
+        sql(
+            seed,
+            "UPDATE qa.export_job SET status = 'ready', object_key = %s,"
+            " expires_at = now() + interval '1 day' WHERE id = %s",
+            f"{world.org}/{made['ready']}.xlsx",
+            made["ready"],
+        )
+        sql(
+            seed,
+            "UPDATE qa.export_job SET status = 'ready', object_key = 'x',"
+            " expires_at = now() - interval '1 hour' WHERE id = %s",
+            made["expired"],
+        )
+        sql(seed, "UPDATE qa.export_job SET status = 'running' WHERE id = %s", made["running"])
+        big, _ = await answered(
+            api, seed, world, figures=[{"key": "F1", "query_run_id": str(large)}]
+        )
+        waiting = await api.post(
+            f"/v1/answers/{big}/exports", headers=as_(world, "asker"), json={"format": "xlsx"}
+        )
+
+        listed = await api.get(url, headers=as_(world, "asker"))
+        assert listed.status_code == 200, listed.text
+        items = listed.json()["items"]
+        assert [i["id"] for i in items] == [made["running"], made["expired"], made["ready"]]
+        status = {i["id"]: i["status"] for i in items}
+        assert status == {
+            made["running"]: "running",
+            made["expired"]: "expired",
+            made["ready"]: "ready",
+        }
+        # A link is handed out, and audited, only by GET /v1/exports/{id}.
+        assert all(i["download_url"] is None for i in items) and links.signed == []
+
+        pending = await api.get(f"/v1/answers/{big}/exports", headers=as_(world, "asker"))
+        [held] = pending.json()["items"]
+        assert held["id"] == waiting.json()["id"] and held["status"] == "waiting_approval"
+        assert held["download_url"] is None
+
+        others = await api.get(url, headers=as_(world, "voter1"))
+        assert [i["id"] for i in others.json()["items"]] == [theirs.json()["id"]]
+
+        elsewhere = await api.get(url, headers=as_(world, "asker", world.other_space))
+        assert elsewhere.status_code == 404
+
+
 # --- receipts and replays -----------------------------------------------------------------------
 
 

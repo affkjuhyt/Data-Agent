@@ -84,7 +84,7 @@ const SkillFromSessionPage = React.lazy(
 const SkillTestsPage = React.lazy(() => import('./features/skill-authoring/SkillTestsPage'));
 const SkillRunPage = React.lazy(() => import('./features/skill-authoring/SkillRunPage'));
 const ExplorePage = React.lazy(() => import('./features/explore/ExplorePage'));
-const ArtifactPage = React.lazy(() => import('./features/explore/ArtifactPage'));
+const AnswerReportPage = React.lazy(() => import('./features/ask/report/AnswerReportPage'));
 const HowItWorksPage = React.lazy(() => import('./features/onboarding/HowItWorksPage'));
 const ForecastPage = React.lazy(() => import('./features/forecast/ForecastPage'));
 const CreateForecastModelPage = React.lazy(
@@ -176,8 +176,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     // P15's fuel price forecast screen, unrouted for its 501 pre-period bulletin, was deleted;
     // its ledger stays.
     EXPLORE: { render: () => <ExplorePage /> },
-    // /analyst/artifact/<id>: an answer's or notebook's artifact, full screen.
-    ARTIFACT: { render: () => <ArtifactPage /> },
+    // /analyst/artifact/<answer id>: one turn's answer as a report (ui.md §5.9).
+    ARTIFACT: { render: () => <AnswerReportPage /> },
     FORECAST: { render: () => <ForecastPage /> },
     FORECAST_MODEL_NEW: { render: () => <CreateForecastModelPage /> },
     // A forecast question answered asynchronously; it belongs to a session.

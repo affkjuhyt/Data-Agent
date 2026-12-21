@@ -1,10 +1,9 @@
 /**
  * "Xuất kết quả" (P01 · Hỏi đáp · Xuất kết quả, UC-01-06, 2296:19061): pick a format, then Xuất.
  *
- * Only the formats the backend can produce today are offered: the full result as Excel with its
- * "Nguồn" sheet (GET /api/ask/results/{id}/export.xlsx) and the previewed rows as CSV. The frame's
- * "Ảnh biểu đồ (PNG)", "PDF câu trả lời" and the permission-gated detail export have no backend
- * yet, so they are not drawn.
+ * The answer's Excel with its "Nguồn" sheet, built by the server (POST /v1/answers/{id}/exports and
+ * followed in the turn's Tệp tab), and the previewed rows as CSV. The PDF is the report page's print
+ * (docs/design/ui.md §5.9).
  */
 import { useEffect, useState } from 'react';
 import { Dialog } from '../../../design-system/Dialog';

@@ -2,7 +2,7 @@
  * Renders one chart_spec from the Visualization node. Eight chart types, all
  * fed from real result rows — the node never invents data, so neither can this.
  */
-import { useState, type CSSProperties } from 'react';
+import { cloneElement, useState, type CSSProperties, type ReactElement } from 'react';
 import {
   Area,
   AreaChart,
@@ -45,6 +45,7 @@ const tickFormatter = (v: unknown) =>
       ? formatCompact(v)
       : formatNumber(v)
     : String(v ?? '');
+const CHART_HEIGHT = 220;
 const valueFormatter = (v: unknown) => (typeof v === 'number' ? formatNumber(v) : String(v ?? ''));
 
 /** DA-01: the axis a series of a composed chart is drawn against when the server put a second unit
@@ -63,10 +64,13 @@ export function ChartRenderer({
   spec,
   onPick,
   selected,
+  width,
 }: {
   spec: ChartSpec;
   onPick?: (category: string) => void;
   selected?: string | null;
+  /** A fixed width in px: ResponsiveContainer measures 0 while the browser lays out a print. */
+  width?: number;
 }) {
   const colors = Array.from({ length: 6 }, (_, i) => chartColor(i));
   const grid = 'var(--border)';
@@ -194,7 +198,7 @@ export function ChartRenderer({
     </>
   );
 
-  const body = (() => {
+  const body: ReactElement<{ width?: number; height?: number }> = (() => {
     switch (spec.chart_type) {
       case 'line':
         return (
@@ -385,9 +389,13 @@ export function ChartRenderer({
         <figcaption className="text-foreground da-body-strong">{spec.title}</figcaption>
       )}
       <div className="h-[220px] w-full [&_:focus]:outline-none [&_:focus-visible]:shadow-[var(--focus-ring)]">
-        <ResponsiveContainer width="100%" height="100%">
-          {body}
-        </ResponsiveContainer>
+        {width ? (
+          cloneElement(body, { width, height: CHART_HEIGHT })
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            {body}
+          </ResponsiveContainer>
+        )}
       </div>
     </figure>
   );

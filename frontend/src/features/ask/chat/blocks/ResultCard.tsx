@@ -4,6 +4,7 @@ import { Dialog } from '../../../../design-system/Dialog';
 import { Icon } from '../../../../design-system/Icon';
 import { Menu } from '../../../../design-system/Menu';
 import { Popover } from '../../../../design-system/Popover';
+import { formatCell, isNumericColumn } from '../../../../lib/formatVN';
 import { cn } from '../../../../lib/utils';
 import { ChartRenderer } from '../../components/ChartRenderer';
 import { DataGrid } from '../../components/DataGrid';
@@ -21,6 +22,52 @@ import type { ChartSpec } from '../../types';
 
 type View = 'chart' | 'table';
 
+/** One answer, two presentations: the chat's, with its tools, and the report's (a document). */
+export type AnswerVariant = 'chat' | 'document';
+
+// A4 less its 15 mm margins, at 96 dpi.
+const DOCUMENT_CHART_WIDTH = 680;
+
+/** The report's table: every row the block carries, unpaged, so a print holds them all. */
+function DocumentTable({ columns, rows }: { columns: string[]; rows: Record<string, unknown>[] }) {
+  const numeric = Object.fromEntries(
+    columns.map((c) => [c, isNumericColumn(rows.map((row) => row[c]))]),
+  );
+  const align = (c: string) => (numeric[c] ? 'text-right da-mono' : 'text-left');
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse da-table">
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th
+                key={c}
+                className={cn('border-b border-border px-da-md py-da-sm da-label', align(c))}
+              >
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b border-border last:border-b-0">
+              {columns.map((c) => (
+                <td
+                  key={c}
+                  className={cn('px-da-md py-da-xs text-foreground tabular-nums', align(c))}
+                >
+                  {formatCell(row[c], c)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ResultCard({
   title,
   chart,
@@ -35,7 +82,9 @@ export function ResultCard({
   onOpenExplore,
   selected,
   subtitle,
+  variant = 'chat',
 }: {
+  variant?: AnswerVariant;
   /** The point picked on the chart, kept marked on it (E3). */
   selected?: string | null;
   title: string;
@@ -80,6 +129,20 @@ export function ResultCard({
         title={title}
         pageSize={big ? 20 : 8}
       />
+    );
+
+  if (variant === 'document')
+    return (
+      <section aria-label={`Kết quả: ${title}`} className="flex flex-col gap-da-sm">
+        <h3 className="m-0 text-foreground da-body-strong">{title}</h3>
+        {subtitle && <p className="m-0 text-muted-foreground da-body-small">{subtitle}</p>}
+        {chart && (
+          <div className="overflow-x-auto">
+            <ChartRenderer spec={chart} width={DOCUMENT_CHART_WIDTH} />
+          </div>
+        )}
+        {rows.length > 0 && <DocumentTable columns={columns} rows={rows} />}
+      </section>
     );
 
   const toolButton =

@@ -36,6 +36,28 @@ function Action({ icon, label, onClick }: { icon: IconName; label: string; onCli
   );
 }
 
+type AnsweredByRef = { id: string; name: string; configVersion: number };
+
+/** "Trả lời bởi <agent> · v<version>", the agent's page one click away. */
+export function AnsweredBy({
+  agent,
+  onOpen,
+}: {
+  agent: AnsweredByRef;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <Button
+      kind="ghost"
+      size="sm"
+      onClick={() => onOpen(agent.id)}
+      className="h-6 px-da-xs text-muted-foreground da-caption"
+    >
+      Trả lời bởi {agent.name || 'agent'} · v{agent.configVersion}
+    </Button>
+  );
+}
+
 export function TurnFooter({
   timestamp,
   text,
@@ -51,6 +73,7 @@ export function TurnFooter({
   onExport,
   answeredBy,
   onOpenAgent,
+  onOpenReport,
 }: {
   timestamp: string;
   text: string;
@@ -64,10 +87,14 @@ export function TurnFooter({
   onSaveKnowledge?: () => void;
   onSaveSession?: () => void;
   onExport?: () => void;
-  answeredBy?: { id: string; name: string; configVersion: number };
+  answeredBy?: AnsweredByRef;
   onOpenAgent?: (id: string) => void;
+  onOpenReport?: () => void;
 }) {
   const more = [
+    ...(onOpenReport
+      ? [{ label: 'Mở thành báo cáo', icon: 'file' as const, onSelect: onOpenReport }]
+      : []),
     ...(onExport ? [{ label: 'Xuất…', icon: 'download' as const, onSelect: onExport }] : []),
     ...(onSaveKnowledge
       ? [{ label: 'Lưu vào tri thức', icon: 'bookmark' as const, onSelect: onSaveKnowledge }]
@@ -79,16 +106,7 @@ export function TurnFooter({
   return (
     <div className="flex items-center gap-da-xs">
       <span className="text-muted-foreground da-caption">{when(timestamp)}</span>
-      {answeredBy && onOpenAgent && (
-        <Button
-          kind="ghost"
-          size="sm"
-          onClick={() => onOpenAgent(answeredBy.id)}
-          className="h-6 px-da-xs text-muted-foreground da-caption"
-        >
-          Trả lời bởi {answeredBy.name || 'agent'} · v{answeredBy.configVersion}
-        </Button>
-      )}
+      {answeredBy && onOpenAgent && <AnsweredBy agent={answeredBy} onOpen={onOpenAgent} />}
       <span className="mr-auto" />
       <Action icon="refresh" label="Hỏi lại" onClick={onRetry} />
       {/* A vote read from the server starts it again (a reload, another tab). */}

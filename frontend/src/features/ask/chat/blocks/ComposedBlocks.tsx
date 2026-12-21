@@ -9,7 +9,7 @@ import { csvFileName, downloadCsv, toCsv } from '../../exportCsv';
 import type { AnswerBlockView, ChartSpec, Citation } from '../../types';
 import { CaveatsBlock } from './CaveatsBlock';
 import { filterQuestion, periodOf, PointMenu, whyQuestion } from './PointMenu';
-import { ResultCard } from './ResultCard';
+import { ResultCard, type AnswerVariant } from './ResultCard';
 
 /*
  * An answer the dynamic agent composed (worker_agent/agentic/): its blocks drawn one by one, in
@@ -44,6 +44,7 @@ type Ctx = {
   onOpenExplore?: (handoff: ExploreHandoff) => void;
   /** The question this answer answers: a chart point's filter narrows it. */
   question?: string;
+  variant?: AnswerVariant;
 };
 type Block = Record<string, unknown>;
 
@@ -148,7 +149,10 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
   const spec = block.spec as ChartSpec | undefined;
   // The types the same rows fit, checked by the server (blocks.fitting_charts): changing one
   // redraws the chart from its own data, nothing is asked again (WrenAI's chart adjustment).
-  const alternatives = arr<string>(block.alternatives).filter((t) => t in CHART_LABEL);
+  const asDocument = ctx.variant === 'document';
+  const alternatives = asDocument
+    ? []
+    : arr<string>(block.alternatives).filter((t) => t in CHART_LABEL);
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   // Points the reader left out of this chart (E3 "Loại bỏ điểm này"): hidden here, not re-read.
@@ -241,8 +245,9 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         onSaveToSession={ctx.onSaveToSession}
         onOpenExplore={exploreOf(block, ctx)}
         // A second click on the picked point lets it go.
-        onPick={(c) => setPicked((p) => (p === c ? null : c))}
+        onPick={asDocument ? undefined : (c) => setPicked((p) => (p === c ? null : c))}
         selected={picked}
+        variant={ctx.variant}
       />
       {hidden.length > 0 && (
         <p className="m-0 flex flex-wrap items-center gap-da-sm text-muted-foreground da-caption">
@@ -257,26 +262,28 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
           </Button>
         </p>
       )}
-      <PointMenu
-        axis={spec.x_key}
-        measure={measure}
-        unit={str(block.unit) || undefined}
-        points={points}
-        picked={picked}
-        onPick={setPicked}
-        onFilter={
-          ask && ((c) => ask(filterQuestion(measure, ctx.question || title, spec.x_key, c)))
-        }
-        onExclude={
-          points.length > 1
-            ? (c) => {
-                setHidden((h) => [...h, c]);
-                setPicked(null);
-              }
-            : undefined
-        }
-        onWhy={ask && ((c) => ask(whyQuestion(measure, spec.x_key, points, c, timeAxis)))}
-      />
+      {!asDocument && (
+        <PointMenu
+          axis={spec.x_key}
+          measure={measure}
+          unit={str(block.unit) || undefined}
+          points={points}
+          picked={picked}
+          onPick={setPicked}
+          onFilter={
+            ask && ((c) => ask(filterQuestion(measure, ctx.question || title, spec.x_key, c)))
+          }
+          onExclude={
+            points.length > 1
+              ? (c) => {
+                  setHidden((h) => [...h, c]);
+                  setPicked(null);
+                }
+              : undefined
+          }
+          onWhy={ask && ((c) => ask(whyQuestion(measure, spec.x_key, points, c, timeAxis)))}
+        />
+      )}
       <TrustNote block={block} />
     </div>
   );
@@ -301,6 +308,7 @@ function TableBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         )}
         onSaveToSession={ctx.onSaveToSession}
         onOpenExplore={exploreOf(block, ctx)}
+        variant={ctx.variant}
       />
       <TrustNote block={block} />
     </div>
@@ -387,7 +395,7 @@ const VERDICT: Record<string, { label: string; icon: IconName; tone: string }> =
  *  The server wrote the sentence and the note; this draws the verdict, the two sources and, on
  *  request, the rules, assumptions and what is left open. */
 function ReconciliationBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(ctx.variant === 'document');
   const note = (block.note ?? {}) as Record<string, unknown>;
   const verdict = VERDICT[str(note.verdict)] ?? VERDICT.not_comparable;
   const sources = arr<Record<string, unknown>>(note.sources);
@@ -518,8 +526,9 @@ function Callout({ block, ctx }: { block: Block; ctx: Ctx }) {
   );
 }
 
-function CodeBlock({ block }: { block: Block }) {
-  const [open, setOpen] = useState(false);
+// A report is read on paper too: what is folded in the chat is open there.
+function CodeBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
+  const [open, setOpen] = useState(ctx.variant === 'document');
   const code = str(block.content);
   return (
     <section className="rounded-md border border-border">
@@ -574,7 +583,7 @@ const RENDERERS: Record<string, (block: Block, ctx: Ctx) => ReactNode> = {
   insights: (b, ctx) => <Insights block={b} ctx={ctx} />,
   // A callout with a heading and nothing under it ("Lưu ý:" alone) was drawn as an empty box.
   callout: (b, ctx) => (str(b.content).trim() ? <Callout block={b} ctx={ctx} /> : null),
-  code: (b) => <CodeBlock block={b} />,
+  code: (b, ctx) => <CodeBlock block={b} ctx={ctx} />,
   inference: (b, ctx) => <InferenceBlock block={b} ctx={ctx} />,
   hypothesis: (b, ctx) => <HypothesisBlock block={b} ctx={ctx} />,
   recommendation: (b) => <RecommendationBlock block={b} />,

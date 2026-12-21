@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  readArtifact,
-  readExploreResult,
-  readQueryRows,
-  type ExploreModel,
-  type QueryRunWire,
-} from './explore';
+import { readExploreResult, readQueryRows, type ExploreModel, type QueryRunWire } from './explore';
 import type { components } from './schema';
 
 const model: ExploreModel = {
@@ -145,59 +139,5 @@ describe('readExploreResult', () => {
     ]);
     expect(result.rows[0].values).toEqual([1.5, 2, 100, 120]);
     expect(result.partial_text).toBe('Kết quả được lưu 4 dòng đầu trong 4 dòng');
-  });
-});
-
-describe('readArtifact', () => {
-  it('reads an answer: figures to bars and table, number check, the run behind them', () => {
-    const artifact = readArtifact(
-      {
-        id: 'a-1',
-        question_id: 'q-1',
-        text: 'Nợ xấu tăng.',
-        agent_name: 'Agent Phân tích',
-        created_at: 'not a date',
-        number_check: { numbers_total: 2, untraceable_final: 0 },
-        figures: [
-          { label: 'Bắc', value: '0.61', unit: '%', decimals: 2, query_run_id: 'qr-9' },
-          { label: 'Nam', value: '-0.04', unit: '%', decimals: 2, display_state: 'shown' },
-          { label: 'Ẩn', value: '9', display_state: 'masked_stale' },
-          // Derived (a gap) and comparison-only figures are the text's, not more rows.
-          { label: 'Chênh lệch', value: '0.65', source: { expr: 'F1 - F2' } },
-          { label: 'Đã nộp', value: '0.5', comparison_only: true },
-        ],
-      } as unknown as components['schemas']['AnswerView'],
-      'Nợ xấu tăng ở đâu?',
-    );
-    expect(artifact.title).toBe('Nợ xấu tăng ở đâu?');
-    expect(artifact.checked).toBe(true);
-    expect(artifact.meta_text).toBe('Agent Phân tích');
-    expect(artifact.table.rows).toEqual([
-      ['Bắc', '0,61%'],
-      ['Nam', '-0,04%'],
-      // A masked figure stays a row that says it is hidden.
-      ['Ẩn', 'Đã ẩn: dữ liệu quá hạn cập nhật'],
-    ]);
-    expect(artifact.chart?.bars.map((b) => b.tone)).toEqual(['normal', 'down']);
-    expect(artifact.query_run_id).toBe('qr-9');
-  });
-
-  it('has no chart and is unchecked without traced figures', () => {
-    const artifact = readArtifact(
-      {
-        id: 'a-2',
-        question_id: 'q-2',
-        text: '',
-        agent_name: null,
-        created_at: '2026-10-08T02:58:00Z',
-        number_check: {},
-        figures: [],
-      } as unknown as components['schemas']['AnswerView'],
-      null,
-    );
-    expect(artifact.title).toBe('Câu trả lời');
-    expect(artifact.checked).toBe(false);
-    expect(artifact.chart).toBeNull();
-    expect(artifact.query_run_id).toBeNull();
   });
 });

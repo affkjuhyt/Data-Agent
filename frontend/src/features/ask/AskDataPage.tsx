@@ -203,6 +203,22 @@ export default function AskDataPage() {
     else ask(q);
   }, [routeId, ask, send]);
 
+  // A report's "Hỏi lại" comes back as ?rerun=<question id>: that turn's own "Hỏi lại", once the
+  // conversation is read, and dropped from the URL first so a reload does not ask it again.
+  const rerun = useRef(new URLSearchParams(window.location.search).get('rerun'));
+  useEffect(() => {
+    const questionId = rerun.current;
+    if (!questionId || hydrating || !routeId || conversationId !== routeId) return;
+    rerun.current = null;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('rerun');
+    const rest = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+    const turn = messages.find((m) => m.role === 'assistant' && m.questionId === questionId);
+    if (turn) void retry(turn.id);
+    else toast({ tone: 'error', message: 'Không tìm thấy câu hỏi để hỏi lại.' });
+  }, [hydrating, routeId, conversationId, messages, retry, toast]);
+
   // "Mở đoạn gốc" of the turn panel's Nguồn tab: the viewer, on the cited page.
   const openDocument = (c: Citation) => {
     if (!c.doc_id) return;
@@ -346,6 +362,7 @@ export default function AskDataPage() {
                 onOpenExplore: openExplore,
                 // Another app: a page load.
                 onOpenAgent: (id) => navigate('agents', 'AGENT', id),
+                onOpenReport: (answerId) => navigate('analyst', 'ARTIFACT', answerId),
               }}
               onShowPanel={turnPanel.show}
             />
