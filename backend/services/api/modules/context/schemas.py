@@ -1083,3 +1083,59 @@ class DataProductScope(BaseModel):
     freshness_statement: str
     classification: str
     match: ScopeMatch | None = None
+
+
+# ---------------------------------------------------------------- business conditions (DF-28)
+
+
+class BusinessConditionVersionCreate(BaseModel):
+    """A condition definition: a typed-filter tree {op: and|or|not|leaf, leaf?, children?}."""
+
+    display_name: str | None = Field(default=None, max_length=200)
+    tree: dict[str, Any] = Field(default_factory=dict)
+
+
+class BusinessConditionCreate(BaseModel):
+    code: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
+    display_name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4_000)
+    # The first version's definition; without it the condition starts with no version.
+    definition: BusinessConditionVersionCreate | None = None
+
+
+class BusinessConditionPatch(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4_000)
+
+
+class BusinessConditionVersionView(View):
+    id: uuid.UUID
+    business_condition_id: uuid.UUID
+    version: int
+    display_name: str | None
+    tree: Any
+    status: str
+    certified_by: uuid.UUID | None
+    certified_at: datetime.datetime | None
+    valid_from: datetime.datetime | None
+    valid_to: datetime.datetime | None
+    proposal_id: uuid.UUID | None
+    created_at: datetime.datetime
+
+
+class BusinessConditionView(View):
+    id: uuid.UUID
+    data_space_id: uuid.UUID
+    code: str
+    display_name: str
+    description: str | None
+    current_version: int | None
+    status: str
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+
+class BusinessConditionDetail(BusinessConditionView):
+    versions: list[BusinessConditionVersionView] = Field(default_factory=list)
+    # Codes of metrics whose version in force references this condition (dependency guard).
+    used_by_metric_ids: list[uuid.UUID] = Field(default_factory=list)

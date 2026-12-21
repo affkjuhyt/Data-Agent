@@ -3578,6 +3578,121 @@
    "errors": [],
    "request_text": "periods"
   },
+  "GET /v1/business-conditions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [
+    "q",
+    "status"
+   ],
+   "returns": "Danh sách BusinessCondition",
+   "errors": [],
+   "request_text": "?q, ?status"
+  },
+  "POST /v1/business-conditions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "display_name": true,
+    "description": false,
+    "definition": false
+   },
+   "query": [],
+   "returns": "BusinessCondition kèm phiên bản",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "code*, display_name*, description, definition"
+  },
+  "GET /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "BusinessCondition kèm các phiên bản và chỉ số đang dùng",
+   "errors": [],
+   "request_text": "—"
+  },
+  "PATCH /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "display_name": false,
+    "description": false
+   },
+   "query": [],
+   "returns": "BusinessCondition",
+   "errors": [],
+   "request_text": "display_name, description"
+  },
+  "DELETE /v1/business-conditions/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Hạn định chuyển retired",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/business-conditions/{id}/versions": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "display_name": false,
+    "tree": false
+   },
+   "query": [],
+   "returns": "BusinessConditionVersion",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "display_name, tree"
+  },
+  "POST /v1/business-conditions/{id}/versions/{version}:submit": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "BusinessConditionVersion chuyển pending_review",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "—"
+  },
   "POST /v1/relationships": {
    "group": "Lớp ngữ cảnh",
    "groups": [

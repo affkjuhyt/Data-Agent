@@ -2337,6 +2337,90 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/business-conditions",
+   "summary": "Danh sách hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions",
+   "summary": "Tạo hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Hạn định nghiệp vụ và các phiên bản",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Sửa thuộc tính hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "DELETE",
+   "path": "/v1/business-conditions/{id}",
+   "summary": "Ngừng dùng hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions/{id}/versions",
+   "summary": "Tạo phiên bản hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/business-conditions/{id}/versions/{version}:submit",
+   "summary": "Gửi duyệt phiên bản hạn định nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "POST",
    "path": "/v1/metrics",
    "summary": "Tạo chỉ số",
