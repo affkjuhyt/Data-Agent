@@ -25637,6 +25637,8 @@ export interface components {
              * @default native
              */
             provider: string;
+            /** Restricted Agent Kinds */
+            restricted_agent_kinds?: string[];
         };
         /**
          * Accepted

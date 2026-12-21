@@ -52071,6 +52071,13 @@
       "default": "native",
       "title": "Provider",
       "type": "string"
+     },
+     "restricted_agent_kinds": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Restricted Agent Kinds",
+      "type": "array"
      }
     },
     "required": [

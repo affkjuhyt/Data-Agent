@@ -416,6 +416,7 @@ async def test_tools_lists_the_active_rows_of_tool_def(
         "executed_by",
         "default_checkpoint",
         "provider",
+        "restricted_agent_kinds",
     }
     # R1: every tool_def is native; outbound MCP tools arrive with wire-into-agent Part A.
     assert all(t["provider"] == "native" for t in items)

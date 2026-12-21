@@ -5,6 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
@@ -29,11 +30,15 @@ import {
   saveTriggers,
   type AgentConfig,
   type AgentDetail,
+  type AgentTool,
   type AgentTrigger,
   type Autonomy,
   type Checkpoint,
   type TriggerKind,
 } from '../../lib/v1/agentBuilder';
+import { listSkills, listTools } from '../../lib/v1/skills';
+import { ToolLibrary } from '../skills/ToolLibrary';
+import { SkillPickerDialog } from './SkillPickerDialog';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { agentStatus } from '../agents/agentStatus';
 import { runStatus } from '../agents/runStatus';
@@ -63,6 +68,13 @@ import { SubjectRequests } from '../inbox/SubjectRequests';
  * schedule without its cron.
  */
 type Tab = 'config' | 'versions' | 'runs' | 'memory';
+type SkillMode = 'off' | 'all' | 'selected';
+
+const SKILL_MODE: { value: SkillMode; label: string }[] = [
+  { value: 'off', label: 'Không dùng' },
+  { value: 'all', label: 'Tất cả' },
+  { value: 'selected', label: 'Chọn riêng' },
+];
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'config', label: 'Cấu hình' },
@@ -121,6 +133,18 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   );
   const [autonomy, setAutonomy] = useState<Autonomy>(agent.config.autonomy);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>(agent.config.checkpoints);
+  const [tools, setTools] = useState<AgentTool[]>(agent.config.tools);
+  // "All" is a save-time snapshot (owner decision), so a loaded config with ids reads as Selected.
+  const [skillMode, setSkillMode] = useState<SkillMode>(
+    agent.config.skill_ids.length ? 'selected' : 'off',
+  );
+  const [skillIds, setSkillIds] = useState<string[]>(agent.config.skill_ids);
+  const [picker, setPicker] = useState<'tools' | 'skills' | null>(null);
+  const skills = useV1(['listSkills'], () => listSkills());
+  const toolsCatalog = useV1(['listTools'], listTools);
+  const allSkillIds = skills.data?.items.map((s) => s.id) ?? [];
+  const effectiveSkillIds =
+    skillMode === 'all' ? allSkillIds : skillMode === 'off' ? [] : skillIds;
   const [addingMemory, setAddingMemory] = useState(false);
   const test = useTestRun();
   const [dialog, setDialog] = useState<'copy' | 'template' | null>(null);
@@ -165,10 +189,22 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     },
   });
 
+  const toolsChanged =
+    tools.length !== agent.config.tools.length ||
+    tools.some(
+      (t, i) =>
+        t.tool !== agent.config.tools[i]?.tool ||
+        t.permission_level !== agent.config.tools[i]?.permission_level ||
+        t.requires_checkpoint !== agent.config.tools[i]?.requires_checkpoint,
+    );
+  const sortedIds = (ids: string[]) => [...ids].sort().join(',');
+  const skillsChanged = sortedIds(effectiveSkillIds) !== sortedIds(agent.config.skill_ids);
   const configDirty =
     goal !== agent.config.goal ||
     autonomy !== agent.config.autonomy ||
-    checkpoints.some((c, i) => c.enabled !== agent.config.checkpoints[i]?.enabled);
+    checkpoints.some((c, i) => c.enabled !== agent.config.checkpoints[i]?.enabled) ||
+    toolsChanged ||
+    skillsChanged;
   const nextVersion = agent.config.version + 1;
 
   // Leaving "Cấu hình" with unsaved edits asks first ("Xác nhận · cancelEdit" 2094:8561);
@@ -182,6 +218,9 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     setGoal(agent.config.goal);
     setAutonomy(agent.config.autonomy);
     setCheckpoints(agent.config.checkpoints);
+    setTools(agent.config.tools);
+    setSkillMode(agent.config.skill_ids.length ? 'selected' : 'off');
+    setSkillIds(agent.config.skill_ids);
     setTriggers(savedTriggers);
     if (leavingTo) setTab(leavingTo);
     setLeavingTo(null);
@@ -191,14 +230,14 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
 
   const saveEdits = useV1Mutation(
     () => {
-      const { denied_actions, tools, skill_ids, limits, data_scope } = agent.config;
+      const { denied_actions, limits, data_scope } = agent.config;
       return saveConfig(agent.id, {
         goal,
         autonomy,
         checkpoints,
         denied_actions,
         tools,
-        skill_ids,
+        skill_ids: effectiveSkillIds,
         limits,
         data_scope,
       });
@@ -436,9 +475,34 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
               value={agent.owner.name ? `${agent.owner.name} (chủ sở hữu)` : 'Chủ sở hữu agent'}
             />
             <Fact label="Dữ liệu" value={agent.config.data_scope_text} />
-            <Fact label="Công cụ" value={agent.config.tools.map((t) => t.tool).join(', ')} />
-            {agent.config.skill_ids.length > 0 && (
-              <Fact label="Kỹ năng" value={`${agent.config.skill_ids.length} kỹ năng`} />
+            {canManage ? (
+              <ToolsField
+                tools={tools}
+                onAdd={() => setPicker('tools')}
+                onRemove={(name) => setTools((list) => list.filter((t) => t.tool !== name))}
+              />
+            ) : (
+              <Fact
+                label="Công cụ"
+                value={agent.config.tools.map((t) => t.tool).join(', ') || 'Chưa gắn công cụ'}
+              />
+            )}
+            {canManage ? (
+              <SkillsField
+                mode={skillMode}
+                selectedCount={skillIds.length}
+                allCount={allSkillIds.length}
+                onMode={(m) => {
+                  setSkillMode(m);
+                  if (m === 'off') setSkillIds([]);
+                  if (m === 'selected') setPicker('skills');
+                }}
+                onPick={() => setPicker('skills')}
+              />
+            ) : (
+              agent.config.skill_ids.length > 0 && (
+                <Fact label="Kỹ năng" value={`${agent.config.skill_ids.length} kỹ năng`} />
+              )
             )}
             {Object.entries(agent.config.limits).map(([key, value]) => (
               <Fact key={key} label={`Giới hạn ${key}`} value={String(value)} />
@@ -503,6 +567,118 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
         agent={dialog === 'template' ? agent : null}
         onClose={() => setDialog(null)}
       />
+      <Dialog
+        open={picker === 'tools'}
+        size="lg"
+        title="Thêm công cụ"
+        description="Công cụ gửi ra ngoài luôn cần duyệt; lưu tạo phiên bản mới phải qua bộ đánh giá."
+        onClose={() => setPicker(null)}
+        footer={
+          <Button kind="primary" onClick={() => setPicker(null)}>
+            Xong
+          </Button>
+        }
+      >
+        <div className="flex min-h-[360px] flex-col">
+          <ToolLibrary
+            mode="pick"
+            tools={toolsCatalog.data?.items ?? []}
+            value={tools}
+            onChange={setTools}
+            agentKind={agent.kind}
+            autonomy={autonomy}
+          />
+        </div>
+      </Dialog>
+      <SkillPickerDialog
+        open={picker === 'skills'}
+        value={skillIds}
+        skills={skills.data?.items ?? []}
+        onClose={() => setPicker(null)}
+        onSave={(ids) => {
+          setSkillIds(ids);
+          setSkillMode(ids.length ? 'selected' : 'off');
+          setPicker(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function ToolsField({
+  tools,
+  onAdd,
+  onRemove,
+}: {
+  tools: AgentTool[];
+  onAdd: () => void;
+  onRemove: (tool: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-da-xs">
+      <div className="flex items-center gap-da-sm">
+        <span className="min-w-0 flex-1 text-muted-foreground da-caption">Công cụ</span>
+        <Button size="sm" kind="ghost" onClick={onAdd}>
+          Thêm công cụ
+        </Button>
+      </div>
+      {tools.length === 0 ? (
+        <span className="text-muted-foreground da-body-small">Chưa gắn công cụ.</span>
+      ) : (
+        <ul className="flex flex-col gap-da-xs">
+          {tools.map((t) => (
+            <li key={t.tool} className="flex items-center gap-da-sm">
+              <span className="min-w-0 flex-1 truncate da-mono">{t.tool}</span>
+              {t.requires_checkpoint && <StatusChip tone="warning">cần duyệt</StatusChip>}
+              <Button size="sm" kind="ghost" aria-label={`Bỏ ${t.tool}`} onClick={() => onRemove(t.tool)}>
+                Bỏ
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SkillsField({
+  mode,
+  selectedCount,
+  allCount,
+  onMode,
+  onPick,
+}: {
+  mode: SkillMode;
+  selectedCount: number;
+  allCount: number;
+  onMode: (mode: SkillMode) => void;
+  onPick: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-da-xs">
+      <span className="text-muted-foreground da-caption">Kỹ năng</span>
+      <Segmented<SkillMode>
+        variant="outline"
+        label="Chế độ kỹ năng"
+        items={SKILL_MODE}
+        value={mode}
+        onChange={onMode}
+      />
+      {mode === 'all' && (
+        <span className="text-muted-foreground da-caption">
+          Chụp tất cả {allCount} kỹ năng trong phạm vi khi lưu.
+        </span>
+      )}
+      {mode === 'selected' && (
+        <div className="flex items-center gap-da-sm">
+          <span className="min-w-0 flex-1 text-foreground da-body-small">
+            {selectedCount} kỹ năng đã chọn
+          </span>
+          <Button size="sm" kind="ghost" onClick={onPick}>
+            Chọn kỹ năng
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

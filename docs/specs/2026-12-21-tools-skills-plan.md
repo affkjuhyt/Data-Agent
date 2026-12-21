@@ -176,6 +176,17 @@ Gộp: thêm ~650, bớt ~110. Không bảng mới, không migration. Backend ch
     `autonomy` và trường `restricted_agent_kinds` chưa lộ ở `ToolView`) — tránh mã suy đoán (rule kỹ thuật).
     Pha 2 vì thế gồm: thêm `restricted_agent_kinds` vào `ToolView`, thêm chế độ `pick` cho `ToolLibrary`, nối
     aside builder. Pha 1 thuần frontend, mọi dòng được dùng (knip sạch).
+- **Pha 2 — xong** (gates xanh):
+  - Backend: `restricted_agent_kinds` trên `ToolView` (native, từ `tool_def`); `Tool` + mock nhận trường; test
+    field-set. mypy V3 sạch, 9/9 test `/v1/tools`.
+  - `ToolLibrary` thêm chế độ `pick` (nút Gắn/Bỏ mỗi dòng, `toAgentTool` map mức quyền + BR-70 checkpoint, lọc
+    bỏ `system` và `restricted_agent_kinds` sai `agentKind`).
+  - `SkillPickerDialog` mới (chọn kỹ năng, tìm; server là chốt phạm vi).
+  - `AgentConfigPage` aside sửa được khi `canManage`: `ToolsField` (danh sách + "Thêm công cụ" → Dialog chứa
+    `ToolLibrary pick`), `SkillsField` Segmented Off/All/Selected; lưu = `saveConfig` (version mới), `discard`
+    khôi phục; All = chụp `allSkillIds` lúc lưu. Không quản → giữ `Fact` read-only.
+  - Test: gắn công cụ (ẩn công cụ sai kind) + skills Off → body gửi đúng; Selected qua picker → 2 kỹ năng;
+    read-only khi thiếu quyền. frontend-lint sạch, agentBuilder 33/33.
 
 ## 8. Xoá
 
