@@ -158,7 +158,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
 | UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
 | UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
-| UI-36 | Tạo và sửa chiều, measure của thực thể | api, ui | | todo | Thực thể đã tạo, sửa, ngừng dùng qua duyệt (D111); chiều và measure vẫn chỉ nạp bằng YAML |
 
 ## 8. Đánh giá
 
