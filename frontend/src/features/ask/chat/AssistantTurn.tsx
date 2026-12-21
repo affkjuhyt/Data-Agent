@@ -15,7 +15,7 @@ import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
 import { useOpenTurnPanel } from '../hooks/useTurnPanel';
 import { reportOutline } from '../report/reportOutline';
-import { answerTrust, type AnswerTrust } from '../trust';
+import { turnTrust, type AnswerTrust } from '../trust';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
 import { isComposed } from './blocks/ComposedBlocks';
@@ -98,10 +98,9 @@ export function AssistantTurn({
   // Under review by the server's word (it ends with the decision), or just reported here.
   const reported = reportedNow || Boolean(message.underReview);
   const run = message.evidence?.runs[0] ?? null;
-  // Every finished answer carries a trust label (invariant 14): the one the server gave, else the
-  // one its runs and citations imply, down to "no evidence".
+  // Every finished answer carries a trust label (invariant 14).
   const trust = useMemo(
-    () => message.trust ?? answerTrust(message.evidence?.runs ?? [], message.citations ?? []),
+    () => turnTrust(message),
     [message.trust, message.evidence, message.citations],
   );
   const metricCount = (message.blocks ?? []).filter((b) => b.type === 'metric').length;

@@ -4,7 +4,7 @@ import { hrefOf } from '../../../appHosts';
 import { LinkButton } from '../../../components/shell/AppLink';
 import { Button, buttonClass } from '../../../design-system/Button';
 import { StatusChip } from '../../../design-system/StatusChip';
-import { formatDateTime, formatTime } from '../../../lib/formatVN';
+import { formatDateTime } from '../../../lib/formatVN';
 import {
   exportAnswer,
   exportDownloadUrl,
@@ -14,8 +14,9 @@ import {
 import { invalidateV1, useV1, useV1Mutation } from '../../../lib/v1/useV1';
 import { hasReport } from '../answerMessage';
 import { csvFileName, downloadCsv, toCsv } from '../exportCsv';
-import type { AskMessage, ChartSpec } from '../types';
-import { isComposed } from './blocks/ComposedBlocks';
+import { commandSubject } from '../chatCommands';
+import type { AskMessage } from '../types';
+import { blockData, isComposed } from './blocks/ComposedBlocks';
 
 /*
  * "Tệp": what a turn can be taken away as (docs/design/ui.md §5.7) — its report, the Excel the
@@ -29,7 +30,7 @@ const BUILDING = new Set(['queued', 'running']);
 const exportsKey = (answerId: string | undefined) => ['listAnswerExports', answerId];
 
 /** The caller's exports of an answer, read again every 2 s while one is being built. */
-export function useAnswerExports(answerId: string | undefined) {
+function useAnswerExports(answerId: string | undefined) {
   return useV1(exportsKey(answerId), answerId ? () => listAnswerExports(answerId) : null, {
     refetchInterval: (data) =>
       data?.items.some((job) => BUILDING.has(job.status)) ? POLL_MS : false,
@@ -38,50 +39,23 @@ export function useAnswerExports(answerId: string | undefined) {
 
 /** Ask the server for the answer's Excel; the list of exports then follows the job. */
 export async function requestXlsx(answerId: string) {
-  await exportAnswer(answerId, 'xlsx');
+  const job = await exportAnswer(answerId, 'xlsx');
   invalidateV1([exportsKey(answerId)]);
+  return job.id;
 }
-
-interface CsvFile {
-  title: string;
-  columns: string[];
-  rows: Record<string, unknown>[];
-}
-
-const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const list = <T,>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
 
 /** The rows each data block carries, as its "Tải CSV" downloads them. */
-function csvFiles(message: AskMessage): CsvFile[] {
+function csvFiles(message: AskMessage) {
   const blocks = message.blocks ?? [];
-  if (!isComposed(blocks)) {
-    const run = message.evidence?.runs[0];
-    return run?.rows.length
-      ? [{ title: message.questionText || 'Kết quả', columns: run.columns, rows: run.rows }]
-      : [];
-  }
-  return blocks
-    .flatMap((block): CsvFile[] => {
-      if (block.type === 'table')
-        return [
-          {
-            title: str(block.title) || 'Bảng dữ liệu',
-            columns: list<string>(block.columns),
-            rows: list<Record<string, unknown>>(block.rows),
-          },
-        ];
-      const spec = block.spec as ChartSpec | undefined;
-      if (block.type === 'chart' && spec && Array.isArray(spec.data))
-        return [
-          {
-            title: spec.title || str(block.title) || 'Biểu đồ',
-            columns: [spec.x_key, ...spec.y_keys],
-            rows: spec.data,
-          },
-        ];
-      return [];
-    })
-    .filter((file) => file.rows.length > 0);
+  if (isComposed(blocks))
+    return blocks.flatMap((block) => {
+      const data = blockData(block);
+      return data?.rows.length ? [data] : [];
+    });
+  const run = message.evidence?.runs[0];
+  return run?.rows.length
+    ? [{ title: message.questionText || 'Kết quả', columns: run.columns, rows: run.rows }]
+    : [];
 }
 
 /** What the tab lists for a turn; its count is the tab's. */
@@ -123,7 +97,7 @@ function Row({
 }
 
 /** A job's state as words, and Tải while its link is still to be had. */
-export function ExportState({ job }: { job: ExportJob }) {
+function ExportState({ job }: { job: ExportJob }) {
   const download = useV1Mutation(exportDownloadUrl, {
     onSuccess: (url) => window.location.assign(url),
     // A 410 means it expired meanwhile: the list says so once read again.
@@ -136,7 +110,7 @@ export function ExportState({ job }: { job: ExportJob }) {
   return (
     <>
       <StatusChip tone="success">
-        Sẵn sàng{job.expires_at ? ` · hết hạn ${formatTime(job.expires_at)}` : ''}
+        Sẵn sàng{job.expires_at ? ` · hết hạn ${formatDateTime(job.expires_at)}` : ''}
       </StatusChip>
       <Button
         kind="ghost"
@@ -152,6 +126,36 @@ export function ExportState({ job }: { job: ExportJob }) {
   );
 }
 
+/** Asks the server for the answer's Excel; with `followJob`, the job it started shows beside it. */
+export function ExcelExport({
+  answerId,
+  label,
+  followJob = false,
+}: {
+  answerId: string;
+  label: string;
+  followJob?: boolean;
+}) {
+  const create = useV1Mutation(() => requestXlsx(answerId));
+  const exports = useAnswerExports(followJob && create.data ? answerId : undefined);
+  const job = exports.data?.items.find((item) => item.id === create.data);
+  return (
+    <>
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="sheet"
+        loading={create.pending}
+        onClick={() => create.run()}
+      >
+        {label}
+      </Button>
+      {job && <ExportState job={job} />}
+      {create.error && <span className="text-error da-caption">{create.error.message}</span>}
+    </>
+  );
+}
+
 export function TurnFiles({
   message,
   files,
@@ -161,8 +165,8 @@ export function TurnFiles({
 }) {
   const { spaceScope } = useAppState();
   const answerId = message.answerId ?? '';
-  const question = message.questionText || message.content.slice(0, 80) || 'Câu trả lời';
-  const create = useV1Mutation(() => requestXlsx(answerId));
+  const question =
+    commandSubject(message.questionText ?? '') || message.content.slice(0, 80) || 'Câu trả lời';
   return (
     <ul aria-label="Tệp của lượt" className="m-0 flex list-none flex-col p-0">
       {files.report && (
@@ -190,16 +194,7 @@ export function TurnFiles({
           title="Excel của câu trả lời"
           detail="Kèm trang Nguồn ghi cách tính và thời điểm dữ liệu"
         >
-          <Button
-            kind="ghost"
-            size="sm"
-            icon="sheet"
-            loading={create.pending}
-            onClick={() => create.run()}
-          >
-            Tạo tệp
-          </Button>
-          {create.error && <span className="text-error da-caption">{create.error.message}</span>}
+          <ExcelExport answerId={answerId} label="Tạo tệp" />
         </Row>
       )}
       {files.jobs.map((job) => (

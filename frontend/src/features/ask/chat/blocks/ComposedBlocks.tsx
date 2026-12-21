@@ -25,10 +25,29 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 
 /** "Tải CSV" on a block downloads that block's rows: the answer's figures are only the first
  *  table or the KPIs, so exporting them from every block gave a table's reader the KPI values. */
-const blockCsv = (ctx: Ctx, title: string, columns: string[], rows: Record<string, unknown>[]) =>
+const blockCsv = (ctx: Ctx, { title, columns, rows }: ReturnType<typeof tableOf>) =>
   ctx.onExportCsv && rows.length
     ? () => void downloadCsv(csvFileName(title), toCsv(columns, rows))
     : undefined;
+
+const tableOf = (block: Block) => ({
+  title: str(block.title) || 'Bảng dữ liệu',
+  columns: arr<string>(block.columns),
+  rows: arr<Record<string, unknown>>(block.rows),
+});
+
+/** A table or chart block's title and the rows it carries, as its "Tải CSV" and the Tệp tab take
+ *  them; null for any other block. */
+export function blockData(block: Block) {
+  if (block.type === 'table') return tableOf(block);
+  const spec = block.spec as ChartSpec | undefined;
+  if (block.type !== 'chart' || !spec || !Array.isArray(spec.data)) return null;
+  return {
+    title: spec.title || str(block.title) || 'Biểu đồ',
+    columns: [spec.x_key, ...spec.y_keys],
+    rows: spec.data,
+  };
+}
 
 /** A block the agent composed carries `composed: true` (blocks.py). */
 export const isComposed = (blocks: AnswerBlockView[] | undefined) =>
@@ -174,7 +193,8 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
   }, [picked]);
   if (!spec || !Array.isArray(spec.data)) return null;
   const type = (chosen ?? spec.chart_type) as ChartSpec['chart_type'];
-  const title = spec.title || str(block.title) || 'Biểu đồ';
+  const carried = blockData(block)!;
+  const { title } = carried;
   const measure = spec.y_keys[0] ?? '';
   const categoryOf = (row: Record<string, unknown>) => String(row[spec.x_key] ?? '');
   const data = hidden.length
@@ -236,12 +256,7 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         rowCount={data.length}
         reading={[]}
         queryRunId={arr<string>(block.query_run_ids)[0] ?? null}
-        onExportCsv={blockCsv(
-          ctx,
-          spec.title || str(block.title) || 'bieu-do',
-          [spec.x_key, ...spec.y_keys],
-          spec.data,
-        )}
+        onExportCsv={blockCsv(ctx, carried)}
         onSaveToSession={ctx.onSaveToSession}
         onOpenExplore={exploreOf(block, ctx)}
         // A second click on the picked point lets it go.
@@ -290,22 +305,16 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
 }
 
 function TableBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
+  const table = tableOf(block);
   return (
     <div className="flex flex-col gap-da-xs">
       <ResultCard
-        title={str(block.title) || 'Bảng dữ liệu'}
+        {...table}
         chart={null}
-        columns={arr<string>(block.columns)}
-        rows={arr<Record<string, unknown>>(block.rows)}
         rowCount={num(block.row_count)}
         reading={[]}
         queryRunId={arr<string>(block.query_run_ids)[0] ?? null}
-        onExportCsv={blockCsv(
-          ctx,
-          str(block.title) || 'bang-du-lieu',
-          arr<string>(block.columns),
-          arr<Record<string, unknown>>(block.rows),
-        )}
+        onExportCsv={blockCsv(ctx, table)}
         onSaveToSession={ctx.onSaveToSession}
         onOpenExplore={exploreOf(block, ctx)}
         variant={ctx.variant}
@@ -575,6 +584,7 @@ const RENDERERS: Record<string, (block: Block, ctx: Ctx) => ReactNode> = {
       text={str(b.content)}
       citations={ctx.citations}
       onOpenCitation={ctx.onOpenCitation}
+      outlined={ctx.variant === 'document'}
     />
   ),
   kpi: (b) => <Kpis block={b} />,

@@ -74,16 +74,42 @@ export function parseChatInput(input: string): ParsedChatInput {
   return { command, argument: match[2]?.trim() ?? '' };
 }
 
+type PromptedCommand = Exclude<ChatCommandName, 'status' | 'help' | 'new'>;
+
+/** The instruction each command wraps its subject in: the text before it and after it. */
+const PROMPTS: Record<PromptedCommand, [string, string]> = {
+  chart: ['Phân tích dữ liệu và ưu tiên tạo biểu đồ phù hợp cho: ', ''],
+  sql: ['Phân tích câu hỏi sau, đồng thời hiển thị SQL đã chạy và giải thích kết quả: ', ''],
+  data: [
+    'Khám phá dữ liệu trong Data Space cho yêu cầu sau, gồm các chiều và kết quả phù hợp: ',
+    '',
+  ],
+  report: [
+    'Chuẩn bị báo cáo phân tích cho yêu cầu sau, chia thành các phần có tiêu đề ## theo thứ tự: Tóm tắt, Kết quả chính, Phân tích, Lưu ý và giới hạn, Đề xuất. Phần nào không có căn cứ trong dữ liệu thì bỏ, không bịa: ',
+    '',
+  ],
+  forecast: [
+    'Dự báo ',
+    ': dùng mô hình đã phát hành, trả mean và khoảng tin cậy 80%/95% theo kỳ; không what-if trong chat',
+  ],
+};
+
 export function commandPrompt(command: ChatCommandName, argument: string): string {
   const subject = argument.trim();
-  const prompts: Record<Exclude<ChatCommandName, 'status' | 'help' | 'new'>, string> = {
-    chart: `Phân tích dữ liệu và ưu tiên tạo biểu đồ phù hợp cho: ${subject}`,
-    sql: `Phân tích câu hỏi sau, đồng thời hiển thị SQL đã chạy và giải thích kết quả: ${subject}`,
-    data: `Khám phá dữ liệu trong Data Space cho yêu cầu sau, gồm các chiều và kết quả phù hợp: ${subject}`,
-    report: `Chuẩn bị báo cáo phân tích cho yêu cầu sau, chia thành các phần có tiêu đề ## theo thứ tự: Tóm tắt, Kết quả chính, Phân tích, Lưu ý và giới hạn, Đề xuất. Phần nào không có căn cứ trong dữ liệu thì bỏ, không bịa: ${subject}`,
-    forecast: `Dự báo ${subject}: dùng mô hình đã phát hành, trả mean và khoảng tin cậy 80%/95% theo kỳ; không what-if trong chat`,
-  };
-  return prompts[command as Exclude<ChatCommandName, 'status' | 'help' | 'new'>] ?? subject;
+  const prompt = PROMPTS[command as PromptedCommand];
+  return prompt ? `${prompt[0]}${subject}${prompt[1]}` : subject;
+}
+
+/** A question asked through a command, for a title: its subject without the instruction around it. */
+export function commandSubject(text: string): string {
+  for (const [before, after] of Object.values(PROMPTS))
+    if (
+      text.length > before.length + after.length &&
+      text.startsWith(before) &&
+      text.endsWith(after)
+    )
+      return text.slice(before.length, text.length - after.length);
+  return text;
 }
 
 export function commandHelp(): string {

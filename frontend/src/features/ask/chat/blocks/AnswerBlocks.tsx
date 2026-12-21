@@ -147,6 +147,7 @@ export function AnswerBlocks({
             text={str(block.content)}
             citations={message.citations}
             onOpenCitation={onOpenCitation}
+            outlined={variant === 'document'}
           />
         ),
       });

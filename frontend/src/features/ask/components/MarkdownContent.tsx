@@ -13,6 +13,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { SKIP, visit } from 'unist-util-visit';
+import { outlineId } from '../report/reportOutline';
 import type { Citation } from '../types';
 
 type OpenCitation = (citation: Citation) => void;
@@ -90,9 +91,13 @@ function CitationMarker({
 const heading2 = ({ children }: { children?: ReactNode }) => (
   <p className="mt-da-md da-heading-2">{children}</p>
 );
-// A report's outline is its "##" headings (report/reportOutline.ts); its links find them by this mark.
-const section = ({ children }: { children?: ReactNode }) => (
-  <p data-outline className="mt-da-md da-heading-2">
+type HastNode = { value?: unknown; children?: HastNode[] };
+const textOf = (node?: HastNode): string =>
+  typeof node?.value === 'string' ? node.value : (node?.children ?? []).map(textOf).join('');
+// A report's outline links to the "##" headings of its markdown blocks by this anchor
+// (report/reportOutline.ts).
+const section = ({ children, node }: { children?: ReactNode; node?: HastNode }) => (
+  <p id={outlineId(textOf(node))} data-outline className="mt-da-md da-heading-2">
     {children}
   </p>
 );
@@ -104,14 +109,17 @@ export function MarkdownContent({
   text,
   citations,
   onOpenCitation,
+  outlined = false,
 }: {
   text: string;
   citations?: Citation[];
   onOpenCitation?: OpenCitation;
+  /** A report's section: its "##" headings are the outline's anchors. */
+  outlined?: boolean;
 }) {
   const components = {
     h1: heading2,
-    h2: section,
+    h2: outlined ? section : heading2,
     h3: heading3,
     h4: heading3,
     h5: heading3,

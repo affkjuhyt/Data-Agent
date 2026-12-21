@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useAppState } from '../../../AppStateContext';
-import { AppLink } from '../../../components/shell/AppLink';
+import { AppLink, LinkButton } from '../../../components/shell/AppLink';
 import { AsyncRegion } from '../../../design-system/AsyncRegion';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
@@ -10,18 +11,21 @@ import { formatDateTime } from '../../../lib/formatVN';
 import { getAnswerReceipt } from '../../../lib/v1/answerReceipts';
 import { V1Error } from '../../../lib/v1/client';
 import { getQuestion, type AskOptions } from '../../../lib/v1/questions';
-import { useV1, useV1Mutation } from '../../../lib/v1/useV1';
+import { useV1 } from '../../../lib/v1/useV1';
 import { hasReport, loadAnswerMessage } from '../answerMessage';
 import { TrustLabel } from '../chat/AssistantTurn';
 import { AnswerBlocks } from '../chat/blocks/AnswerBlocks';
+import { isComposed } from '../chat/blocks/ComposedBlocks';
 import { askedLabels } from '../chat/composerState';
 import { HowCalculated } from '../chat/HowCalculated';
 import { AnsweredBy } from '../chat/TurnFooter';
-import { ExportState, requestXlsx, useAnswerExports } from '../chat/TurnFiles';
+import { ExcelExport } from '../chat/TurnFiles';
+import { commandSubject } from '../chatCommands';
 import { AnswerTheme } from '../components/AnswerTheme';
 import { CitationPanel } from '../components/CitationPanel';
 import { MarkdownContent } from '../components/MarkdownContent';
-import { answerTrust } from '../trust';
+import { answeredByOf } from '../hooks/useQuestionStream';
+import { turnTrust } from '../trust';
 import type { AskMessage } from '../types';
 import { reportOutline } from './reportOutline';
 import './report.css';
@@ -30,10 +34,8 @@ import './report.css';
  * "Báo cáo của một lượt" (docs/design/ui.md §5.9): the answer of GET /v1/answers/{id} drawn as a
  * document — the chat's blocks in their 'document' presentation (Presenter), so every number,
  * masked figure and trust label is the chat's. "Tải PDF" is the browser's print of this page.
+ * An answer is never rewritten: a turn asked again has a newer answer, which this page links to.
  */
-
-const STILL_RUNNING = new Set(['received', 'planning', 'running']);
-const POLL_MS = 3_000;
 
 type Question = Awaited<ReturnType<typeof getQuestion>>;
 
@@ -47,21 +49,7 @@ export default function AnswerReportPage() {
   const question = useV1(
     ['getQuestion', questionId],
     questionId ? () => getQuestion(questionId) : null,
-    { refetchInterval: (q) => (q && STILL_RUNNING.has(q.status) ? POLL_MS : false) },
   );
-  // A turn asked again (a chip edited) is read again once it ends, not followed live here.
-  const status = question.data?.status;
-  const { reload } = message;
-  const wasRunning = useRef(false);
-  useEffect(() => {
-    if (!status) return;
-    if (STILL_RUNNING.has(status)) wasRunning.current = true;
-    else if (wasRunning.current) {
-      wasRunning.current = false;
-      reload();
-    }
-  }, [status, reload]);
-
   return (
     <AsyncRegion state={message} what="câu trả lời" skeletonRows={6}>
       {(m) => (
@@ -75,41 +63,51 @@ export default function AnswerReportPage() {
 
 function Report({ message, question }: { message: AskMessage; question: Question }) {
   const { navigate } = useAppState();
-  const backToChat = () => navigate('analyst', 'ASK', question.conversation_id);
-
-  if (STILL_RUNNING.has(question.status))
+  const onBack = () => navigate('analyst', 'ASK', question.conversation_id);
+  const newer = question.answer_id !== message.answerId ? question.answer_id : null;
+  const askedAgain = newer && (
+    <Notice
+      tone="info"
+      className="mb-da-lg"
+      action={
+        <LinkButton area="analyst" page="ARTIFACT" id={newer} kind="ghost" size="sm">
+          Mở báo cáo mới
+        </LinkButton>
+      }
+    >
+      Câu hỏi này đã được hỏi lại.
+    </Notice>
+  );
+  if (hasReport(message))
     return (
-      <EmptyState
-        icon="clock"
-        title="Câu trả lời chưa xong"
-        description="Trang này đọc lại câu trả lời khi lượt hỏi xong."
-        action={<Button onClick={backToChat}>Về cuộc trò chuyện</Button>}
-      />
+      <ReportDocument message={message} question={question} onBack={onBack} notice={askedAgain} />
     );
-  if (!hasReport(message))
-    return (
+  return (
+    <div className="mx-auto w-full max-w-[1120px] px-da-2xl py-da-xl">
+      {askedAgain}
       <EmptyState
         icon="info"
         title="Lượt này không có câu trả lời để làm báo cáo"
         description="Lượt bị từ chối hoặc agent đang hỏi lại người hỏi."
-        action={<Button onClick={backToChat}>Về cuộc trò chuyện</Button>}
+        action={<Button onClick={onBack}>Về cuộc trò chuyện</Button>}
       />
-    );
-  return <ReportDocument message={message} question={question} onBack={backToChat} />;
+    </div>
+  );
 }
 
 function ReportDocument({
   message,
   question,
   onBack,
+  notice,
 }: {
   message: AskMessage;
   question: Question;
   onBack: () => void;
+  notice: ReactNode;
 }) {
   const { navigate, user, dataSpace, searchStr } = useAppState();
   const answerId = message.answerId!;
-  const autoPrint = new URLSearchParams(searchStr).get('print') === '1';
   // An answer without figures has no receipt (404): then there is nothing to check again.
   const receipt = useV1(['getAnswerReceipt', answerId], () =>
     getAnswerReceipt(answerId).catch((e: unknown) => {
@@ -118,20 +116,9 @@ function ReportDocument({
     }),
   );
   const receiptCode = receipt.data?.code;
-  const excel = Boolean(message.evidence?.runs[0]);
-  const exports = useAnswerExports(excel ? answerId : undefined);
-  const xlsx = useV1Mutation(() => requestXlsx(answerId));
-  const [startedExport, setStartedExport] = useState(false);
-  const latestJob = startedExport ? exports.data?.items[0] : undefined;
-
-  const outline = reportOutline(message.blocks);
-  const body = useRef<HTMLDivElement>(null);
-  const goTo = (index: number) =>
-    body.current
-      ?.querySelectorAll('[data-outline]')
-      [index]?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-
-  const trust = message.trust ?? answerTrust(message.evidence?.runs ?? [], message.citations ?? []);
+  const blocks = message.blocks ?? [];
+  const outline = reportOutline(blocks);
+  const citationsDrawn = !isComposed(blocks) && blocks.some((b) => b.type === 'citations');
   const asked = {
     answer_depth: question.answer_depth,
     knowledge_mode: question.knowledge_mode as AskOptions['knowledge_mode'],
@@ -141,19 +128,26 @@ function ReportDocument({
     question.knowledge_mode === 'at' && question.knowledge_at
       ? question.knowledge_at
       : (question.answered_at ?? message.timestamp);
+  const { answeredBy } = answeredByOf(question);
 
+  // Drawn at once: "Tải PDF" prints inside its click, where a plain update would wait until after.
   const [printedAt, setPrintedAt] = useState(() => new Date());
   useEffect(() => {
-    const stamp = () => setPrintedAt(new Date());
+    const stamp = () => flushSync(() => setPrintedAt(new Date()));
     window.addEventListener('beforeprint', stamp);
     return () => window.removeEventListener('beforeprint', stamp);
   }, []);
-  // ?print=1 (the Tệp tab's "Tải PDF"): the print dialog once the page and its receipt are drawn.
+  // ?print=1 (the Tệp tab's "Tải PDF"): the print dialog once the page and its receipt are drawn,
+  // and the parameter dropped so a reload or Back does not open it again.
   const printed = useRef(false);
+  const autoPrint = new URLSearchParams(searchStr).get('print') === '1';
   const receiptSettled = receipt.data !== undefined || receipt.error !== undefined;
   useEffect(() => {
     if (!autoPrint || printed.current || !receiptSettled) return;
     printed.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('print');
+    window.history.replaceState(window.history.state, '', url);
     void (document.fonts?.ready ?? Promise.resolve()).then(() => window.print());
   }, [autoPrint, receiptSettled]);
 
@@ -191,30 +185,17 @@ function ReportDocument({
             Kiểm lại số
           </Button>
         )}
-        {excel && (
-          <Button
-            kind="ghost"
-            size="sm"
-            icon="sheet"
-            loading={xlsx.pending}
-            onClick={() => xlsx.run(undefined, { onSuccess: () => setStartedExport(true) })}
-          >
-            Xuất Excel
-          </Button>
+        {message.evidence?.runs[0] && (
+          <ExcelExport answerId={answerId} label="Xuất Excel" followJob />
         )}
-        {latestJob && <ExportState job={latestJob} />}
         <Button kind="primary" size="sm" icon="download" onClick={() => window.print()}>
           Tải PDF
         </Button>
       </nav>
-      {xlsx.error && (
-        <Notice tone="error" className="mb-da-md print:hidden">
-          Không xuất được: {xlsx.error.message}
-        </Notice>
-      )}
+      {notice}
 
       <header className="mb-da-xl flex flex-col gap-da-xs border-b border-border pb-da-lg">
-        <h1 className="m-0 text-foreground da-heading-1">{question.text}</h1>
+        <h1 className="m-0 text-foreground da-heading-1">{commandSubject(question.text)}</h1>
         <p className="m-0 text-muted-foreground da-caption">
           {[
             dataSpace?.name,
@@ -225,18 +206,11 @@ function ReportDocument({
             .join(' · ')}
         </p>
         <div className="flex flex-wrap items-center gap-da-sm">
-          {question.agent && (
-            <AnsweredBy
-              agent={{
-                id: question.agent.id,
-                name: question.agent.name ?? '',
-                configVersion: question.agent.config_version,
-              }}
-              onOpen={(id) => navigate('agents', 'AGENT', id)}
-            />
+          {answeredBy && (
+            <AnsweredBy agent={answeredBy} onOpen={(id) => navigate('agents', 'AGENT', id)} />
           )}
           <span className="mr-auto" />
-          <TrustLabel trust={trust} />
+          <TrustLabel trust={turnTrust(message)} />
           {message.underReview && <Badge tone="warning">Đang kiểm tra</Badge>}
         </div>
       </header>
@@ -248,21 +222,15 @@ function ReportDocument({
             className="flex shrink-0 flex-col gap-da-xs min-[1280px]:sticky min-[1280px]:top-da-xl min-[1280px]:w-[200px] min-[1280px]:self-start print:hidden"
           >
             <span className="text-muted-foreground da-caption">Mục lục</span>
-            {outline.map((title, i) => (
-              <Button
-                key={`${title}-${i}`}
-                kind="ghost"
-                size="sm"
-                onClick={() => goTo(i)}
-                className="h-auto justify-start px-0 py-0 text-left text-foreground da-body-small"
-              >
+            {outline.map(({ id, title }, i) => (
+              <a key={`${id}-${i}`} href={`#${id}`} className="text-foreground da-body-small">
                 {title}
-              </Button>
+              </a>
             ))}
           </nav>
         )}
-        <article ref={body} className="flex min-w-0 max-w-[760px] flex-1 flex-col gap-da-xl">
-          {message.blocks?.length ? (
+        <article className="flex min-w-0 max-w-[760px] flex-1 flex-col gap-da-xl">
+          {blocks.length ? (
             <AnswerBlocks message={message} variant="document" />
           ) : (
             <MarkdownContent text={message.content} citations={message.citations} />
@@ -275,7 +243,9 @@ function ReportDocument({
             <h2 className="m-0 text-foreground da-heading-3">Phụ lục</h2>
             <div className="flex flex-col gap-da-md">
               <HowCalculated message={message} defaultOpen />
-              {message.citations?.length ? <CitationPanel citations={message.citations} /> : null}
+              {!citationsDrawn && message.citations?.length ? (
+                <CitationPanel citations={message.citations} />
+              ) : null}
               {receiptCode && (
                 <p className="m-0 text-muted-foreground da-body-small">
                   Biên nhận{' '}

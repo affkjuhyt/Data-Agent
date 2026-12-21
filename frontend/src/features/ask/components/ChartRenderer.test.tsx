@@ -68,4 +68,15 @@ describe('ChartRenderer', () => {
     render(<ChartRenderer spec={dual} />);
     expect(screen.getByRole('application')).toBeInTheDocument();
   });
+
+  it("a document's chart is drawn finished, so a print taken at once has every bar and line", () => {
+    const bars = render(<ChartRenderer spec={spec} width={640} />);
+    expect(bars.container.querySelectorAll('.recharts-bar-rectangle path')).toHaveLength(2);
+    bars.unmount();
+    const line = render(<ChartRenderer spec={{ ...spec, chart_type: 'line' }} width={640} />);
+    // Drawing in, a line is dashed from nothing to its length.
+    expect(line.container.querySelector('.recharts-line-curve')).not.toHaveAttribute(
+      'stroke-dasharray',
+    );
+  });
 });

@@ -102,6 +102,9 @@ export function ChartRenderer({
     ? { onClick: pickAt, onMouseLeave: () => setLeft((n) => n + 1), style: { cursor: 'pointer' } }
     : {};
 
+  // A print takes the page as it is when the dialog opens: a document's chart is drawn finished.
+  const still = width ? { isAnimationActive: false } : {};
+
   const axisOf = (key: string) => yAxisOf(spec, key);
   const dual = axisOf(spec.y_keys[0] ?? '') !== undefined;
 
@@ -206,6 +209,7 @@ export function ChartRenderer({
             {axes()}
             {spec.y_keys.map((k, i) => (
               <Line
+                {...still}
                 key={k}
                 type="monotone"
                 dataKey={k}
@@ -223,6 +227,7 @@ export function ChartRenderer({
             {axes()}
             {spec.y_keys.map((k, i) => (
               <Area
+                {...still}
                 key={k}
                 type="monotone"
                 dataKey={k}
@@ -243,6 +248,7 @@ export function ChartRenderer({
               {...pinned}
             />
             <Pie
+              {...still}
               data={spec.data}
               dataKey={spec.y_keys[0]}
               nameKey={spec.x_key}
@@ -284,7 +290,7 @@ export function ChartRenderer({
               width={72}
             />
             <Tooltip contentStyle={tooltipStyle} cursor={{ strokeDasharray: '3 3' }} />
-            <Scatter data={spec.data} fill={colors[0]} />
+            <Scatter {...still} data={spec.data} fill={colors[0]} />
           </ScatterChart>
         );
       case 'radar':
@@ -296,6 +302,7 @@ export function ChartRenderer({
             <Tooltip contentStyle={tooltipStyle} />
             {spec.y_keys.map((k, i) => (
               <Radar
+                {...still}
                 key={k}
                 dataKey={k}
                 stroke={colors[i % colors.length]}
@@ -309,7 +316,7 @@ export function ChartRenderer({
         return (
           <RadialBarChart data={spec.data} innerRadius="20%" outerRadius="90%">
             <Tooltip contentStyle={tooltipStyle} />
-            <RadialBar dataKey={spec.y_keys[0]} background>
+            <RadialBar {...still} dataKey={spec.y_keys[0]} background>
               {spec.data.map((_, i) => (
                 <Cell key={i} fill={colors[i % colors.length]} />
               ))}
@@ -328,6 +335,7 @@ export function ChartRenderer({
                 if (s.type === 'line')
                   return (
                     <Line
+                      {...still}
                       {...onAxis}
                       key={s.key}
                       type="monotone"
@@ -340,6 +348,7 @@ export function ChartRenderer({
                 if (s.type === 'area')
                   return (
                     <Area
+                      {...still}
                       {...onAxis}
                       key={s.key}
                       type="monotone"
@@ -350,7 +359,14 @@ export function ChartRenderer({
                     />
                   );
                 return (
-                  <Bar {...onAxis} key={s.key} dataKey={s.key} fill={color} radius={[2, 2, 0, 0]}>
+                  <Bar
+                    {...still}
+                    {...onAxis}
+                    key={s.key}
+                    dataKey={s.key}
+                    fill={color}
+                    radius={[2, 2, 0, 0]}
+                  >
                     {barCells(i)}
                   </Bar>
                 );
@@ -364,7 +380,13 @@ export function ChartRenderer({
           <BarChart data={spec.data}>
             {axes()}
             {spec.y_keys.map((k, i) => (
-              <Bar key={k} dataKey={k} fill={colors[i % colors.length]} radius={[2, 2, 0, 0]} />
+              <Bar
+                {...still}
+                key={k}
+                dataKey={k}
+                fill={colors[i % colors.length]}
+                radius={[2, 2, 0, 0]}
+              />
             ))}
           </BarChart>
         );
@@ -374,7 +396,13 @@ export function ChartRenderer({
           <BarChart data={spec.data} {...clickable}>
             {axes()}
             {spec.y_keys.map((k, i) => (
-              <Bar key={k} dataKey={k} fill={colors[i % colors.length]} radius={[2, 2, 0, 0]}>
+              <Bar
+                {...still}
+                key={k}
+                dataKey={k}
+                fill={colors[i % colors.length]}
+                radius={[2, 2, 0, 0]}
+              >
                 {barCells(i)}
               </Bar>
             ))}

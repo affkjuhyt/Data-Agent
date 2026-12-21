@@ -6,7 +6,9 @@ import { ToastProvider } from '../../../design-system/Toast';
 import type { Answer } from '../../../lib/v1/questions';
 import type { components } from '../../../lib/v1/schema';
 import { createAnswerReceiptHandlers } from '../../../mocks/answerReceipts';
+import { commandPrompt } from '../chatCommands';
 import AnswerReportPage from './AnswerReportPage';
+import reportCss from './report.css?raw';
 
 const navigate = vi.fn();
 let routeId = 'answer-e5ron92-0207';
@@ -27,6 +29,42 @@ const ROWS = Array.from({ length: 30 }, (_, i) => ({
   'Doanh thu': 1000 + i,
 }));
 
+const BLOCKS = [
+  { type: 'markdown', id: 'b1', composed: true, content: '## Tóm tắt\nDoanh thu tăng 12%.' },
+  {
+    type: 'kpi',
+    id: 'b2',
+    composed: true,
+    items: [{ label: 'Doanh thu năm', value: 16351550.34, unit: 'USD' }],
+  },
+  { type: 'markdown', id: 'b3', composed: true, content: '## Kết quả chính\n### Theo sản phẩm' },
+  {
+    type: 'table',
+    id: 'b4',
+    composed: true,
+    title: 'Doanh thu theo sản phẩm',
+    columns: ['Sản phẩm', 'Doanh thu'],
+    rows: ROWS,
+    row_count: 30,
+  },
+];
+
+const CHART = {
+  type: 'chart',
+  id: 'b5',
+  composed: true,
+  spec: {
+    chart_type: 'bar',
+    title: 'Doanh thu theo năm',
+    x_key: 'Năm',
+    y_keys: ['Doanh thu'],
+    data: [
+      { Năm: '2013', 'Doanh thu': 100 },
+      { Năm: '2014', 'Doanh thu': 120 },
+    ],
+  },
+};
+
 const answer = (over: Partial<Answer> = {}): Answer =>
   ({
     id: routeId,
@@ -45,30 +83,7 @@ const answer = (over: Partial<Answer> = {}): Answer =>
     product_scope: 'in_scope',
     created_at: '2026-12-21T09:12:00+07:00',
     trust_code: 'GOVERNED',
-    blocks: [
-      { type: 'markdown', id: 'b1', composed: true, content: '## Tóm tắt\nDoanh thu tăng 12%.' },
-      {
-        type: 'kpi',
-        id: 'b2',
-        composed: true,
-        items: [{ label: 'Doanh thu năm', value: 16351550.34, unit: 'USD' }],
-      },
-      {
-        type: 'markdown',
-        id: 'b3',
-        composed: true,
-        content: '## Kết quả chính\n### Theo sản phẩm',
-      },
-      {
-        type: 'table',
-        id: 'b4',
-        composed: true,
-        title: 'Doanh thu theo sản phẩm',
-        columns: ['Sản phẩm', 'Doanh thu'],
-        rows: ROWS,
-        row_count: 30,
-      },
-    ],
+    blocks: BLOCKS,
     ...over,
   }) as Answer;
 
@@ -138,16 +153,20 @@ describe('AnswerReportPage', () => {
     const table = screen.getByRole('region', { name: 'Kết quả: Doanh thu theo sản phẩm' });
     expect(within(table).getAllByRole('row')).toHaveLength(31);
     expect(within(table).getByText('SP-30')).toBeInTheDocument();
+    expect(within(table).queryByText(/dòng$/)).toBeNull();
+    expect(screen.queryByText('Câu hỏi này đã được hỏi lại.')).toBeNull();
   });
 
   it("has an outline of its ## sections and none of the chat's tools", async () => {
     draw();
     const outline = await screen.findByRole('navigation', { name: 'Mục lục' });
-    expect(
-      within(outline)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Tóm tắt', 'Kết quả chính']);
+    const links = within(outline).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['Tóm tắt', 'Kết quả chính']);
+    // Each entry is an anchor to its heading, whatever else on the page draws an h2.
+    for (const link of links)
+      expect(document.getElementById(link.getAttribute('href')!.slice(1))).toHaveTextContent(
+        link.textContent!,
+      );
     expect(screen.queryByRole('button', { name: /Hỏi tiếp/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Thêm thao tác với kết quả' })).toBeNull();
     expect(screen.queryByRole('tablist', { name: 'Cách hiển thị' })).toBeNull();
@@ -186,22 +205,26 @@ describe('AnswerReportPage', () => {
   it('without a receipt there is nothing to check again', async () => {
     routeId = 'answer-without-receipt';
     served = answer();
+    // The print waits for the receipt to be read, so it has been once the dialog opens.
+    searchStr = 'print=1';
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     draw();
-    await screen.findByRole('heading', { name: 'Doanh thu Internet theo quý năm 2013' });
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tải PDF' })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: 'Kiểm lại số' })).toBeNull();
+    print.mockRestore();
   });
 
-  it('?print=1 opens the print dialog once the page is drawn', async () => {
+  it('?print=1 opens the print dialog once the page is drawn, then leaves the URL', async () => {
     searchStr = 'print=1';
+    window.history.replaceState(null, '', `/analyst/artifact/${routeId}?print=1`);
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { rerender } = draw();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(
       screen.getByText(/In bởi Nguyễn B lúc .* · dữ liệu tới 21\/12\/2026 09:13/),
     ).toBeInTheDocument();
+    // A reload or Back to this page does not open it again.
+    expect(window.location.search).toBe('');
     rerender(
       <ToastProvider>
         <AnswerReportPage />
@@ -209,5 +232,69 @@ describe('AnswerReportPage', () => {
     );
     expect(print).toHaveBeenCalledTimes(1);
     print.mockRestore();
+  });
+
+  it('the footer says when the page was printed, also from the Tải PDF button', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-21T10:00:00+07:00'));
+    draw();
+    await screen.findByRole('heading', { name: 'Doanh thu Internet theo quý năm 2013' });
+    vi.setSystemTime(new Date('2026-12-21T11:30:00+07:00'));
+    let onPaper = '';
+    // As a browser does: beforeprint, then the page as it is, all inside the click.
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      onPaper = screen.getByText(/^In bởi/).textContent ?? '';
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tải PDF' }));
+    expect(onPaper).toContain('lúc 21/12/2026 11:30');
+    print.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('a turn asked again draws this answer, and links to the report of the newer one', async () => {
+    asked = question({ status: 'running', answer_id: 'answer-newer' });
+    draw();
+    expect(await screen.findByText('Câu hỏi này đã được hỏi lại.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mở báo cáo mới' })).toHaveAttribute(
+      'href',
+      '/analyst/artifact/answer-newer',
+    );
+    expect(screen.getAllByTestId('answer-block')).toHaveLength(BLOCKS.length);
+  });
+
+  it('a chart is printed finished and within the page', async () => {
+    served = answer({ blocks: [...BLOCKS, CHART] as Answer['blocks'] });
+    draw();
+    const chart = await screen.findByRole('region', { name: 'Kết quả: Doanh thu theo năm' });
+    expect(chart.querySelectorAll('.recharts-bar-rectangle path')).toHaveLength(2);
+    // A4 less its 15 mm margins is 680 px; the figure's padding and border take 34 of them.
+    const width = Number(chart.querySelector('svg.recharts-surface')?.getAttribute('width'));
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(680 - 34);
+  });
+
+  it('on paper nothing scrolls, so nothing is cut: a wide table wraps', () => {
+    expect(reportCss).toMatch(
+      /\.answer-report \.overflow-x-auto \{\s*overflow: visible !important;/,
+    );
+    expect(reportCss).toMatch(/\.answer-report td \{[^}]*overflow-wrap: anywhere/);
+  });
+
+  it('a table that carries part of the result says how many rows the result has', async () => {
+    served = answer({
+      blocks: BLOCKS.map((b) => (b.type === 'table' ? { ...b, row_count: 15_000 } : b)),
+    });
+    draw();
+    const table = await screen.findByRole('region', { name: 'Kết quả: Doanh thu theo sản phẩm' });
+    expect(within(table).getByText('30 trong 15.000 dòng')).toBeInTheDocument();
+  });
+
+  it('a /report turn is titled by its subject, not by the instruction it was sent with', async () => {
+    asked = question({ text: commandPrompt('report', 'Doanh thu Internet 2013') });
+    draw();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Doanh thu Internet 2013' }),
+    ).toBeInTheDocument();
   });
 });
