@@ -166,7 +166,18 @@ export function fromAnswer(answer: Answer): Partial<AskMessage> {
 export const hasReceipt = (msg: Pick<AskMessage, 'answerId' | 'content'>) =>
   !!(msg.answerId && msg.content);
 
-/** Load one answer for Notebook "Cách tính" / interpretation chips. */
+/** A finished answer with something to read opens as a report (docs/design/ui.md §5.9): not a
+ *  refusal, a question back or a turn that failed. */
+export const hasReport = (
+  msg: Pick<AskMessage, 'answerId' | 'status' | 'refusal' | 'clarification' | 'content' | 'blocks'>,
+) =>
+  !!msg.answerId &&
+  msg.status === 'done' &&
+  !msg.refusal &&
+  !msg.clarification &&
+  !!(msg.content || msg.blocks?.length);
+
+/** Load one answer for Notebook "Cách tính", interpretation chips and the turn's report. */
 export async function loadAnswerMessage(answerId: string): Promise<AskMessage> {
   const answer = await getAnswer(answerId);
   const drawn = fromAnswer(answer);
@@ -179,6 +190,7 @@ export async function loadAnswerMessage(answerId: string): Promise<AskMessage> {
     timestamp: answer.created_at,
     status: 'done',
     answerId,
+    questionId: answer.question_id,
     ...drawn,
     ...(reading.length ? { reading } : {}),
   };

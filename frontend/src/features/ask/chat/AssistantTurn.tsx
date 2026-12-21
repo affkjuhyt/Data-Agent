@@ -3,9 +3,8 @@ import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
 import { StatusChip } from '../../../design-system/StatusChip';
-import { exportAnswer } from '../../../lib/v1/exports';
 import type { ExploreHandoff } from '../../explore/handoff';
-import { hasReceipt } from '../answerMessage';
+import { hasReceipt, hasReport } from '../answerMessage';
 import { ClarificationCard } from '../components/ClarificationCard';
 import { ConfidenceMeter } from '../components/ConfidenceMeter';
 import { DecompositionCard } from '../components/DecompositionCard';
@@ -15,7 +14,8 @@ import { MarkdownContent } from '../components/MarkdownContent';
 import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
 import { useOpenTurnPanel } from '../hooks/useTurnPanel';
-import { answerTrust } from '../trust';
+import { reportOutline } from '../report/reportOutline';
+import { answerTrust, type AnswerTrust } from '../trust';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
 import { isComposed } from './blocks/ComposedBlocks';
@@ -23,6 +23,7 @@ import { AnswerBlocks } from './blocks/AnswerBlocks';
 import { HowCalculated } from './HowCalculated';
 import { stepsSummary, useElapsedSeconds } from './StepTimeline';
 import { TurnFooter } from './TurnFooter';
+import { requestXlsx } from './TurnFiles';
 
 /*
  * One turn, top to bottom (docs/design/ui.md §5.4): the number and chart as soon as a
@@ -32,20 +33,21 @@ import { TurnFooter } from './TurnFooter';
  * The steps, SQL and document passages open in the turn panel (Thread binds it to this turn).
  */
 
-/** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
- *  signed link; the browser follows it. */
-async function downloadAnswerXlsx(answerId: string) {
-  const job = await exportAnswer(answerId, 'xlsx');
-  if (job.download_url) window.location.assign(job.download_url);
+/** The answer's trust label in words, with how its results split when they differ (§5.6). */
+export function TrustLabel({ trust }: { trust: AnswerTrust }) {
+  return (
+    <span
+      data-testid="trust-label"
+      title={trust.meaning}
+      className="inline-flex items-center gap-da-sm"
+    >
+      <StatusChip tone={trust.tone}>{trust.label}</StatusChip>
+      {trust.breakdown && (
+        <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
+      )}
+    </span>
+  );
 }
-
-const TRUST_DOT = {
-  success: 'success',
-  primary: 'primary',
-  warning: 'warning',
-  info: 'info',
-  neutral: 'neutral',
-} as const;
 
 export function AssistantTurn({
   message,
@@ -62,6 +64,7 @@ export function AssistantTurn({
   onExportCsv,
   onOpenExplore,
   onOpenAgent,
+  onOpenReport,
   answeredWith,
 }: {
   /** The question that answered this turn's question back: the card is then read only. */
@@ -82,6 +85,8 @@ export function AssistantTurn({
   onOpenExplore?: (handoff: ExploreHandoff) => void;
   /** The badge "Trả lời bởi …" opens the agent's page. */
   onOpenAgent?: (id: string) => void;
+  /** The answer as a document, at /analyst/artifact/<answer id> (§5.9). */
+  onOpenReport?: (answerId: string) => void;
 }) {
   const running = message.status === 'streaming';
   const failed = message.status === 'error';
@@ -109,6 +114,8 @@ export function AssistantTurn({
   const elapsed = useElapsedSeconds(running, message.steps?.[0]?.startedAt);
   const waiting =
     running && !hasBlocks && !message.content && !message.refusal && !message.clarification;
+  const openReport =
+    onOpenReport && hasReport(message) ? () => onOpenReport(message.answerId!) : undefined;
 
   const openPanel = useOpenTurnPanel();
   // A document's passage is read in the panel's Nguồn tab.
@@ -176,6 +183,12 @@ export function AssistantTurn({
             onOpenExplore={onOpenExplore}
             trust={trustOnFigure ? trust : undefined}
           />
+          {/* A report in sections, as /report asks for, is read best as one. */}
+          {openReport && reportOutline(message.blocks).length >= 2 && (
+            <Button kind="secondary" size="sm" icon="file" onClick={openReport} className="w-fit">
+              Mở báo cáo
+            </Button>
+          )}
         </>
       ) : (
         message.content && (
@@ -237,18 +250,7 @@ export function AssistantTurn({
         (message.content || hasBlocks) &&
         (!trustOnFigure || trust.breakdown || message.verification || reported) && (
           <div className="flex flex-wrap items-center gap-da-md">
-            {!trustOnFigure && (
-              <span
-                data-testid="trust-label"
-                title={trust.meaning}
-                className="inline-flex items-center gap-da-sm"
-              >
-                <StatusChip tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusChip>
-                {trust.breakdown && (
-                  <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
-                )}
-              </span>
-            )}
+            {!trustOnFigure && <TrustLabel trust={trust} />}
             {trustOnFigure && trust.breakdown && (
               <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
             )}
@@ -285,6 +287,7 @@ export function AssistantTurn({
           onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
           answeredBy={message.answeredBy}
           onOpenAgent={onOpenAgent}
+          onOpenReport={openReport}
           onExport={
             run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
           }
@@ -306,7 +309,14 @@ export function AssistantTurn({
           run={run}
           onClose={() => setExportOpen(false)}
           onExportCsv={run.rows.length && onExportCsv ? () => onExportCsv(message) : undefined}
-          onExportXlsx={message.answerId ? () => downloadAnswerXlsx(message.answerId!) : undefined}
+          onExportXlsx={
+            message.answerId
+              ? async () => {
+                  await requestXlsx(message.answerId!);
+                  openPanel?.('files');
+                }
+              : undefined
+          }
         />
       )}
     </article>

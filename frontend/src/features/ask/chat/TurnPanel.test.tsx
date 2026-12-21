@@ -89,6 +89,14 @@ describe('TurnPanel', () => {
     expect(screen.getByRole('tab', { name: /Các bước/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Dữ liệu/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('tab', { name: /Nguồn/ })).toHaveAttribute('aria-disabled', 'true');
+    // No answer to open, export or download yet.
+    expect(screen.getByRole('tab', { name: /Tệp/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('the Tệp tab counts what a finished answer can be taken away as', () => {
+    render(panel(turn({ answerId: 'answer-1', content: 'Doanh thu 10 tỷ.' })));
+    expect(screen.getByRole('tab', { name: /Tệp/ })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('tab', { name: /Tệp/ })).toHaveTextContent('1');
   });
 
   it('a step that ran a query opens the Dữ liệu tab on it', () => {

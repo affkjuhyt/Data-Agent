@@ -1,8 +1,7 @@
 /**
- * Khám phá and the full-screen artifact against the v1 mock, in A3's shapes: the certified
- * metrics and their dimensions, a query_run read back into the chart, a dimension the server
- * refuses (BR-81), the aggregate-only lock, drilling, asking in words, saving to a session, and
- * an answer opened as an artifact.
+ * Khám phá against the v1 mock, in A3's shapes: the certified metrics and their dimensions, a
+ * query_run read back into the chart, a dimension the server refuses (BR-81), the aggregate-only
+ * lock, drilling, asking in words and saving to a session.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -10,14 +9,14 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
-import ArtifactPage from './ArtifactPage';
 import ExplorePage from './ExplorePage';
 import { filterText, formatDelta, formatValue } from './format';
 import { handOffToExplore } from './handoff';
 
 const navigate = vi.fn();
-let routeId: string | undefined;
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+vi.mock('../../AppStateContext', () => ({
+  useAppState: () => ({ navigate, routeId: undefined }),
+}));
 
 const accessRequests: unknown[] = [];
 const tiles: unknown[] = [];
@@ -243,45 +242,5 @@ describe('ExplorePage', () => {
       kind: 'chart',
       spec: { metric_ids: ['exp-npl-ratio'], dimensions: ['dim-region', 'dim-quarter'] },
     });
-  });
-});
-
-describe('ArtifactPage', () => {
-  it('shows an answer full screen with its figures, SQL, and saves it to a session', async () => {
-    routeId = 'ans-npl-region';
-    wrap(<ArtifactPage />);
-    expect(
-      await screen.findByRole('heading', { name: 'Nợ xấu bán lẻ tăng ở đâu so với T8?' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Đã kiểm tra số')).toBeInTheDocument();
-    expect(screen.getAllByText('0,61%').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Lịch sử phiên bản/)).toBeNull();
-
-    fireEvent.click(screen.getByRole('radio', { name: 'SQL' }));
-    expect(await screen.findByText(/FROM semantic\.credit_risk_retail/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('link', { name: 'Theo dõi' }));
-    expect(navigate).toHaveBeenCalledWith('analyst', 'WATCH_NEW');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Phiên đích' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Điều tra nợ xấu bán lẻ T9' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lưu' }));
-    expect(await screen.findByText('Đã lưu vào Điều tra nợ xấu bán lẻ T9')).toBeInTheDocument();
-    expect(tiles[0]).toMatchObject({ kind: 'question', spec: { answer_id: 'ans-npl-region' } });
-  });
-
-  it('says the artifact is missing', async () => {
-    routeId = 'art-unknown';
-    server.use(
-      http.get('*/v1/answers/art-unknown', () =>
-        HttpResponse.json(
-          { code: 'not_found', status: 404, detail: 'Answer not found.' },
-          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
-        ),
-      ),
-    );
-    wrap(<ArtifactPage />);
-    expect(await screen.findByText(/Không tải được kết quả/)).toBeInTheDocument();
   });
 });

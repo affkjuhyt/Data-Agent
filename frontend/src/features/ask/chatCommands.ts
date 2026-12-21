@@ -80,7 +80,7 @@ export function commandPrompt(command: ChatCommandName, argument: string): strin
     chart: `Phân tích dữ liệu và ưu tiên tạo biểu đồ phù hợp cho: ${subject}`,
     sql: `Phân tích câu hỏi sau, đồng thời hiển thị SQL đã chạy và giải thích kết quả: ${subject}`,
     data: `Khám phá dữ liệu trong Data Space cho yêu cầu sau, gồm các chiều và kết quả phù hợp: ${subject}`,
-    report: `Chuẩn bị nội dung báo cáo phân tích cho yêu cầu sau, gồm kết quả, biểu đồ và insight: ${subject}`,
+    report: `Chuẩn bị báo cáo phân tích cho yêu cầu sau, chia thành các phần có tiêu đề ## theo thứ tự: Tóm tắt, Kết quả chính, Phân tích, Lưu ý và giới hạn, Đề xuất. Phần nào không có căn cứ trong dữ liệu thì bỏ, không bịa: ${subject}`,
     forecast: `Dự báo ${subject}: dùng mô hình đã phát hành, trả mean và khoảng tin cậy 80%/95% theo kỳ; không what-if trong chat`,
   };
   return prompts[command as Exclude<ChatCommandName, 'status' | 'help' | 'new'>] ?? subject;

@@ -18,8 +18,17 @@ describe('chat commands', () => {
 
   it('turns supported modes into explicit agent prompts', () => {
     expect(commandPrompt('sql', 'doanh thu 2026')).toContain('hiển thị SQL đã chạy');
-    expect(commandPrompt('report', 'doanh thu 2026')).toContain('nội dung báo cáo');
     expect(commandPrompt('forecast', 'DOANH_THU_INTERNET 3 tháng')).toContain('Dự báo');
+  });
+
+  it('asks /report for a report in five titled sections, in order', () => {
+    const prompt = commandPrompt('report', 'doanh thu 2026');
+    const sections = ['Tóm tắt', 'Kết quả chính', 'Phân tích', 'Lưu ý và giới hạn', 'Đề xuất'];
+    expect(prompt).toContain('##');
+    const at = sections.map((title) => prompt.indexOf(title));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+    expect(prompt.endsWith(': doanh thu 2026')).toBe(true);
   });
 
   it('provides a discoverable help message', () => {
