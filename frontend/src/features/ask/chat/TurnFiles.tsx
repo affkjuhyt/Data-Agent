@@ -24,16 +24,22 @@ import { blockData, isComposed } from './blocks/ComposedBlocks';
  * are read from the api, so one waiting for approval is still here after a reload.
  */
 
-const POLL_MS = 2_000;
 const BUILDING = new Set(['queued', 'running']);
 
 const exportsKey = (answerId: string | undefined) => ['listAnswerExports', answerId];
 
-/** The caller's exports of an answer, read again every 2 s while one is being built. */
+/** How soon the list is read again: every 2 s while a file is built; every 15 s while one waits
+ *  for a steward, since approval in the inbox is not pushed here and may take hours. */
+export function exportsPollMs(jobs: ExportJob[] | undefined): number | false {
+  if (jobs?.some((job) => BUILDING.has(job.status))) return 2_000;
+  if (jobs?.some((job) => job.status === 'waiting_approval')) return 15_000;
+  return false;
+}
+
+/** The caller's exports of an answer, read again while one is built or waits for approval. */
 function useAnswerExports(answerId: string | undefined) {
   return useV1(exportsKey(answerId), answerId ? () => listAnswerExports(answerId) : null, {
-    refetchInterval: (data) =>
-      data?.items.some((job) => BUILDING.has(job.status)) ? POLL_MS : false,
+    refetchInterval: (data) => exportsPollMs(data?.items),
   });
 }
 

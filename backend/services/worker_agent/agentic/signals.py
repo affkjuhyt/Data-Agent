@@ -125,7 +125,7 @@ async def late_data(
                     select(func.max(r.finished_at))
                     .where(r.job_id == j.id, r.status == "succeeded")
                     .scalar_subquery(),
-                ).where(j.target_dataset_id.in_(dataset_ids))
+                ).where(j.target_dataset_id.in_(dataset_ids), j.deleted_at.is_(None))
             )
         ).all()
     if not jobs:

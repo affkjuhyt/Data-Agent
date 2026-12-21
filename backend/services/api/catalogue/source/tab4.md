@@ -225,6 +225,7 @@ Dịch vụ: Ingestion service (ingest). 22 endpoint.
 | POST | /v1/sources/{id}/jobs | Tạo job nạp | 04-06 | admin\_data |
 | GET | /v1/jobs | Giám sát job nạp | 04-09 | admin\_data |
 | PATCH | /v1/jobs/{id} | Sửa job | 04-06 | admin\_data |
+| DELETE | /v1/jobs/{id} | Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026) | 04-09 | admin\_data |
 | POST | /v1/jobs/{id}:pause | Tạm dừng, bắt buộc lý do | 04-09 | admin\_data |
 | POST | /v1/jobs/{id}:resume | Chạy tiếp | 04-07, 04-09 | admin\_data |
 | POST | /v1/jobs/{id}:backfill | Nạp lại một khoảng | 04-06 | admin\_data |
@@ -336,6 +337,11 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | DELETE | /v1/business-conditions/{id} | Ngừng dùng hạn định nghiệp vụ | 07-01 | steward |
 | POST | /v1/business-conditions/{id}/versions | Tạo phiên bản hạn định nghiệp vụ | 07-01 | steward |
 | POST | /v1/business-conditions/{id}/versions/{version}:submit | Gửi duyệt phiên bản hạn định nghiệp vụ | 07-01 | steward |
+| GET | /v1/data-elements | Chuẩn kiểu dữ liệu nghiệp vụ | 07-01 | ask |
+| POST | /v1/data-elements | Tạo chuẩn kiểu dữ liệu | 07-01 | steward |
+| GET | /v1/data-elements/{id} | Một chuẩn kiểu dữ liệu | 07-01 | ask |
+| PATCH | /v1/data-elements/{id} | Sửa chuẩn kiểu dữ liệu | 07-01 | steward |
+| POST | /v1/data-elements/{id}:retire | Ngừng dùng chuẩn kiểu dữ liệu | 07-01 | steward |
 | PATCH | /v1/metric-versions/{id} | Sửa phiên bản nháp (chỉ khi còn draft) | 07-01 | steward |
 | POST | /v1/metric-versions/{id}:preview | Chạy thử, so với bản đang dùng và số đã nộp | 07-01 | steward |
 | POST | /v1/relationships | Khai báo quan hệ | 07-02 | steward |
@@ -378,7 +384,7 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | POST | /v1/entities | Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026) | 07-02 | steward |
 | PATCH | /v1/entities/{key} | Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026) | 07-02 | steward |
 | POST | /v1/entities/{key}:submit | Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026) | 07-02 | steward |
-| POST | /v1/entities/{key}:retire | Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:retire | Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026) | 07-02 | steward |
 | GET | /v1/examples | Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026) | 07-02, 07-06 | ask |
 | PATCH | /v1/examples/{id} | Sửa SQL hoặc xác nhận câu hỏi mẫu; SQL chạy lại trước khi lưu (thêm 12/10/2026) | 07-02, 07-06 | steward |
 | GET | /v1/synonyms | Từ đồng nghĩa (thêm 12/10/2026) | 07-02 | ask |
@@ -841,11 +847,12 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
 | POST /v1/sources/{id}/jobs | name\*, mode\*, source\_object\*, target\_dataset\_id, cursor\_column, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns, ?dry\_run | IngestionJob; ?dry\_run=true chạy thử cấu hình trên 1.000 dòng, không ghi, trả mẫu và lỗi (thêm 12/10/2026) | 422 validation\_failed (incremental thiếu cursor\_column) |
-| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi | — |
+| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source\_state (in\_use, untested, paused, archived, deleted), retry\_at khi đang chờ thử lại (21/12/2026) | — |
 | PATCH /v1/jobs/{id} | name, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns | IngestionJob | — |
+| DELETE /v1/jobs/{id} | — | 204. Xoá mềm; bảng đã nạp và job\_run giữ nguyên (21/12/2026) | 404 not\_found; 409 invalid\_state (job chưa tạm dừng mà nguồn còn dùng) |
 | POST /v1/jobs/{id}:pause | reason\* | IngestionJob. BR-106 | — |
-| POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt) |
-| POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
+| POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt, hay nguồn không còn dùng) |
+| POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 409 invalid\_state (job nháp, tạm dừng, hay nguồn không còn dùng: source\_state khác in\_use, 21/12/2026); 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
 | GET /v1/job-runs | ?job\_id, ?status, ?from, ?to | Danh sách JobRun | — |
 | GET /v1/jobs/{id}/dlq | ?status, ?error\_kind, ?replay\_queued | Danh sách DlqRecord; replay\_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026) | — |
 | GET /v1/job-samples/{id} | — | IngestionJobDryRun: mẫu và lỗi của lần chạy thử do worker-ingest điền (thêm 12/11/2026) | 404 not\_found |
@@ -942,6 +949,11 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
 | POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
+| GET /v1/data-elements | ?status, ?q | Danh sách DataElement | — |
+| POST /v1/data-elements | code\*, name\*, base\_type\*, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 conflict (trùng mã) |
+| GET /v1/data-elements/{id} | — | DataElement | 404 not\_found |
+| PATCH /v1/data-elements/{id} | name, base\_type, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 invalid\_state (đã retired) |
+| POST /v1/data-elements/{id}:retire | — | DataElement (status retired) | 409 in\_use (còn measure/dimension tham chiếu) |
 | PATCH /v1/metric-versions/{id} | display\_name, description, expression, filters, unit, decimals, direction, period\_semantics, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 409 invalid\_state (bản không còn là nháp) |
 | POST /v1/metric-versions/{id}:preview | periods | 202, Location tới eval\_run. Chạy trên 6 kỳ, so với bản đang dùng và số đã nộp; tạo đề xuất metric\_change khi gửi duyệt | — |
 | GET /v1/business-conditions | ?q, ?status | Danh sách BusinessCondition | — |

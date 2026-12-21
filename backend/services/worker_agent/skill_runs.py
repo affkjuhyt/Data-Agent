@@ -37,9 +37,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.code_sandbox import client, local
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, notify, skill
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected
 from services.worker_agent.agentic.tools import analyze
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.questions import (
     QUERYABLE,

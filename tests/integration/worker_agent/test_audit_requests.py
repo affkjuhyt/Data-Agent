@@ -9,8 +9,8 @@ from collections.abc import Iterator
 import psycopg2
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import audit_requests
-from services.worker_agent.events import Event
 from services.worker_agent.main import HANDLERS, run_once, sources
 
 from .conftest import Seed

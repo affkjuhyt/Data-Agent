@@ -82,6 +82,14 @@ export const TOOL_LEVELS: {
 export const levelOf = (level: ToolLevel) =>
   TOOL_LEVELS.find((l) => l.level === level) ?? TOOL_LEVELS[0];
 
+/** The source a tool comes from, for the library's "Nguồn" facet. */
+export const providerText = (provider: string) =>
+  provider === 'native'
+    ? 'Tích hợp sẵn'
+    : provider.startsWith('mcp:')
+      ? `MCP · ${provider.slice(4)}`
+      : provider;
+
 /** "412 lượt"; a dash when the skill never ran. */
 export const runsText = (runs: number | null) =>
   runs === null ? '–' : `${formatNumber(runs)} lượt`;

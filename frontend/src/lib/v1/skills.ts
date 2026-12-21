@@ -520,6 +520,10 @@ export interface Tool {
   executed_by: string;
   /** The checkpoint the tool asks for by default; null when it runs without one. */
   default_checkpoint: string | null;
+  /** Source the library groups by: "native" for every tool_def, "mcp:<server>" once wired. */
+  provider: string;
+  /** Agent kinds the tool is allowed for; empty means any. The builder picker filters on it. */
+  restricted_agent_kinds: string[];
 }
 
 type ToolWire = Schemas['services__api__modules__skill__schemas__ToolView'];
@@ -540,6 +544,8 @@ const readTool = (raw: ToolWire): Tool => ({
   description: raw.description,
   executed_by: raw.executed_by,
   default_checkpoint: raw.default_checkpoint,
+  provider: raw.provider,
+  restricted_agent_kinds: raw.restricted_agent_kinds ?? [],
 });
 
 export const listTools = async () => {

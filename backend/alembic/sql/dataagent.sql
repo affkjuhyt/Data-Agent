@@ -1619,8 +1619,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
-COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
-COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,
@@ -1637,9 +1637,11 @@ CREATE TABLE context.semantic_dimension (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_dimension_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code)
 );
+COMMENT ON COLUMN context.semantic_dimension.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON TABLE context.semantic_dimension IS 'Chiều phân tích (ví dụ vùng, đơn vị, sản phẩm, kênh), có thể phân cấp. Use case: UC-07-01.';
 COMMENT ON COLUMN context.semantic_dimension.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_dimension.expression IS 'Cột hoặc biểu thức SQL';
@@ -1661,6 +1663,7 @@ CREATE TABLE context.semantic_measure (
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
+  data_element_id uuid,
   CONSTRAINT semantic_measure_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code),
   CHECK (aggregation IN ('sum','count','count_distinct','avg','min','max','last')),
@@ -1670,6 +1673,7 @@ COMMENT ON TABLE context.semantic_measure IS 'Độ đo gốc để ghép thành
 COMMENT ON COLUMN context.semantic_measure.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_measure.expression IS 'Ví dụ SUM(outstanding_amt)';
 COMMENT ON COLUMN context.semantic_measure.aggregation IS 'sum, count, count_distinct, avg, min, max, last';
+COMMENT ON COLUMN context.semantic_measure.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON COLUMN context.semantic_measure.additivity IS 'full, semi (không cộng theo thời gian), none (BR-117)';
 
 CREATE TABLE context.metric (
@@ -1805,6 +1809,43 @@ COMMENT ON COLUMN context.business_condition_version.business_condition_id IS 'F
 COMMENT ON COLUMN context.business_condition_version.tree IS 'Cây điều kiện: nút {op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: []}';
 COMMENT ON COLUMN context.business_condition_version.status IS 'draft, testing, pending_review, certified, superseded, broken';
 COMMENT ON COLUMN context.business_condition_version.proposal_id IS 'logic → inbox.proposal';
+
+CREATE TABLE context.data_element (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  data_space_id uuid NOT NULL,
+  code text NOT NULL,
+  name text NOT NULL,
+  description text,
+  base_type text NOT NULL,
+  unit text,
+  decimals smallint,
+  format text,
+  min_value numeric,
+  max_value numeric,
+  min_length integer,
+  max_length integer,
+  validation_pattern text,
+  allowed_values text[] NOT NULL DEFAULT '{}',
+  example_value text,
+  status text NOT NULL DEFAULT 'draft',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT data_element_pkey PRIMARY KEY (id),
+  CHECK (base_type IN ('text','integer','decimal','boolean','date','timestamp','enum')),
+  CHECK (status IN ('draft','active','retired'))
+);
+COMMENT ON TABLE context.data_element IS 'Chuẩn kiểu dữ liệu nghiệp vụ dùng lại (DF-36): một chỗ khai miền giá trị (kiểu nền, đơn vị, số lẻ, định dạng, regex, min/max, độ dài, ví dụ) mà dimension/measure/glossary cùng trỏ tới. Agent planner đọc làm từ vựng miền giá trị. Mã không đổi sau khi phát hành. Use case: UC-07-01.';
+COMMENT ON COLUMN context.data_element.code IS 'Ví dụ TIEN_VND';
+COMMENT ON COLUMN context.data_element.name IS 'Ví dụ Số tiền (VND)';
+COMMENT ON COLUMN context.data_element.base_type IS 'text, integer, decimal, boolean, date, timestamp, enum';
+COMMENT ON COLUMN context.data_element.unit IS 'Ví dụ đồng, %, cái';
+COMMENT ON COLUMN context.data_element.format IS 'Định dạng ngày/số';
+COMMENT ON COLUMN context.data_element.validation_pattern IS 'Regex kiểm giá trị';
+COMMENT ON COLUMN context.data_element.allowed_values IS 'Tập giá trị cho enum';
+COMMENT ON COLUMN context.data_element.status IS 'draft, active, retired';
 
 CREATE TABLE context.relationship (
   id uuid NOT NULL,
@@ -2440,6 +2481,7 @@ CREATE POLICY outbox_relay_publish ON context.outbox FOR UPDATE TO svc_outbox_re
 CREATE POLICY outbox_relay_retry ON context.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
 CREATE UNIQUE INDEX metric_version_metric_id_key ON context.metric_version (metric_id) WHERE status = 'certified';
 CREATE UNIQUE INDEX business_condition_version_business_condition_id_key ON context.business_condition_version (business_condition_id) WHERE status = 'certified';
+CREATE UNIQUE INDEX data_element_data_space_id_code_key ON context.data_element (data_space_id, code) WHERE status <> 'retired';
 CREATE UNIQUE INDEX synonym_data_space_id_phrase_norm_target_kind_ta_key ON context.synonym (data_space_id, phrase_norm, target_kind, target_id) WHERE status = 'active';
 CREATE INDEX value_index_data_space_id_label_norm_idx ON context.value_index (data_space_id, label_norm);
 CREATE UNIQUE INDEX knowledge_page_data_space_id_kind_subject_ref_key ON context.knowledge_page (data_space_id, kind, subject_ref) WHERE subject_ref IS NOT NULL AND status <> 'retired';
@@ -7089,6 +7131,8 @@ ALTER TABLE catalog.column_profile ADD CONSTRAINT column_profile_scan_run_id_fke
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_parent_dimension_id_fkey FOREIGN KEY (parent_dimension_id) REFERENCES context.semantic_dimension(id);
 ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
+ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
+ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
 ALTER TABLE context.metric_version ADD CONSTRAINT metric_version_metric_id_fkey FOREIGN KEY (metric_id) REFERENCES context.metric(id);
 ALTER TABLE context.value_index ADD CONSTRAINT value_index_dimension_id_fkey FOREIGN KEY (dimension_id) REFERENCES context.semantic_dimension(id) ON DELETE CASCADE;
 ALTER TABLE context.user_term_pref ADD CONSTRAINT user_term_pref_glossary_term_id_fkey FOREIGN KEY (glossary_term_id) REFERENCES context.glossary_term(id) ON DELETE CASCADE;
@@ -7325,6 +7369,8 @@ ALTER TABLE context.metric_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.metric_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE context.data_element ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON context.data_element USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.relationship ENABLE ROW LEVEL SECURITY;
@@ -7698,6 +7744,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON context.metric_version TO svc_context;
 GRANT SELECT ON context.metric_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition TO svc_context;
 GRANT SELECT ON context.business_condition TO context_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON context.data_element TO svc_context;
+GRANT SELECT ON context.data_element TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition_version TO svc_context;
 GRANT SELECT ON context.business_condition_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.relationship TO svc_context;

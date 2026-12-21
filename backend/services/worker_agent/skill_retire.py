@@ -28,7 +28,7 @@ from sqlalchemy import any_, literal, select, update
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent, monitor, notify
 from libs.dataagent_db.models import workspace as w
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
 
 logger = logging.getLogger(__name__)
 

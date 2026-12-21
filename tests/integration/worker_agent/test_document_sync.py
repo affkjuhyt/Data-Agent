@@ -18,9 +18,9 @@ from typing import Any, BinaryIO
 import pytest
 from botocore.exceptions import BotoCoreError
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions
 from services.worker_agent.documents import sync
-from services.worker_agent.events import Event
 from services.worker_agent.query.secrets import Credentials, StaticReader
 
 from .conftest import Seed

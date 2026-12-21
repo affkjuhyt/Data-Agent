@@ -4,6 +4,7 @@ changed formula is a new draft version, and nothing is approved by an import."""
 
 from __future__ import annotations
 
+import datetime
 import pathlib
 from typing import Any
 
@@ -205,17 +206,22 @@ async def test_importing_again_changes_nothing_and_a_new_formula_is_a_draft_vers
     ) == [(1, "draft", "no_xau / du_no * 100"), (2, "draft", "no_xau / du_no * 1000")]
 
 
+def _pending(seed: Seed, space: Space, age: datetime.timedelta) -> None:
+    requested_at = (datetime.datetime.now(datetime.UTC) - age).isoformat()
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.semantic_entity SET pending_change = %s"
+            " WHERE data_space_id = %s AND code = 'khoan_vay'",
+            (Json({"action": "update", "requested_at": requested_at}), str(space.id)),
+        )
+
+
 async def test_import_skips_an_entity_with_a_pending_change(seed: Seed) -> None:
     """A change of the entity waits for review: the import does not overwrite what the reviewer
     is looking at, nor the entity's dimensions."""
     space = Space(seed)
     await space.load(MODEL)
-    with seed.conn.cursor() as cur:
-        cur.execute(
-            "UPDATE context.semantic_entity SET pending_change = %s"
-            " WHERE data_space_id = %s AND code = 'khoan_vay'",
-            (Json({"action": "update"}), str(space.id)),
-        )
+    _pending(seed, space, datetime.timedelta(minutes=1))
     changed = MODEL.replace("label: Khoản vay", "label: Khoản vay mới").replace(
         "label: Sản phẩm,", "label: Dòng sản phẩm,"
     )
@@ -229,6 +235,18 @@ async def test_import_skips_an_entity_with_a_pending_change(seed: Seed) -> None:
         "SELECT name FROM context.semantic_dimension WHERE data_space_id = %s"
         " AND code = 'san_pham'"
     ) == [("Sản phẩm",)]
+
+
+async def test_import_overwrites_a_change_no_proposal_answered_in_an_hour(seed: Seed) -> None:
+    space = Space(seed)
+    await space.load(MODEL)
+    _pending(seed, space, datetime.timedelta(hours=2))
+    report = await space.load(MODEL.replace("label: Khoản vay", "label: Khoản vay mới"))
+    assert report.updated.get("semantic_model") == 1 and not report.skipped_pending
+    assert space.all(
+        "SELECT name, pending_change FROM context.semantic_entity WHERE data_space_id = %s"
+        " AND code = 'khoan_vay'"
+    ) == [("Khoản vay mới", None)]
 
 
 async def test_a_draft_above_the_certified_version_the_file_holds_is_no_change(
@@ -526,6 +544,94 @@ async def test_a_business_condition_imports_as_draft_and_a_metric_references_it(
     ]
     metric = next(m for m in exported["metrics"] if m["name"] == "DU_NO_BL")
     assert metric["business_conditions"] == ["CHI_BAN_LE"]
+
+
+MODEL_DE = """
+version: 1
+semantic_models:
+  - name: khoan_vay
+    label: Khoản vay
+    model: silver.loan
+    primary_key: [loan_id]
+    dimensions:
+      - {name: san_pham, label: Sản phẩm, type: categorical, expr: product_code}
+    measures:
+      - {name: du_no, label: Dư nợ, agg: sum, expr: balance, additivity: semi, data_element: TIEN_VND}
+data_elements:
+  - code: TIEN_VND
+    name: Số tiền (VND)
+    description: Số tiền bằng đồng, không âm
+    base_type: decimal
+    unit: đồng
+    decimals: 0
+    min_value: 0
+    example_value: "1000000"
+  - code: MA_TRANG_THAI
+    name: Mã trạng thái
+    base_type: enum
+    allowed_values: [MO, DONG, HUY]
+"""
+
+
+async def test_a_data_element_imports_active_and_exports_back_the_same(seed: Seed) -> None:
+    # DF-36: a reusable value-domain is written as read (like a dimension/measure), active at once.
+    space = Space(seed)
+    report = await space.load(MODEL_DE)
+    assert report.created.get("data_element") == 2
+    assert space.all(
+        "SELECT code, status, base_type, unit, decimals, min_value FROM context.data_element"
+        " WHERE data_space_id = %s ORDER BY code"
+    ) == [
+        ("MA_TRANG_THAI", "active", "enum", None, None, None),
+        ("TIEN_VND", "active", "decimal", "đồng", 0, 0),
+    ]
+    # DF-36b: the measure that named TIEN_VND carries its id.
+    assert space.all(
+        "SELECT m.data_element_id IS NOT NULL FROM context.semantic_measure m"
+        " JOIN context.data_element de ON de.id = m.data_element_id"
+        " WHERE m.data_space_id = %s AND m.code = 'du_no' AND de.code = 'TIEN_VND'"
+    ) == [(True,)]
+    # Importing the same file again writes nothing.
+    again = await space.load(MODEL_DE)
+    assert again.unchanged.get("data_element") == 2
+    # It exports back, both elements, only the fields they set.
+    exported = await space.export()
+    assert exported.get("data_elements") == [
+        {
+            "code": "MA_TRANG_THAI",
+            "name": "Mã trạng thái",
+            "base_type": "enum",
+            "allowed_values": ["MO", "DONG", "HUY"],
+        },
+        {
+            "code": "TIEN_VND",
+            "name": "Số tiền (VND)",
+            "description": "Số tiền bằng đồng, không âm",
+            "base_type": "decimal",
+            "unit": "đồng",
+            "decimals": 0,
+            "min_value": 0.0,
+            "example_value": "1000000",
+        },
+    ]
+    du_no = next(
+        m for sm in exported["semantic_models"] for m in sm["measures"] if m["name"] == "du_no"
+    )
+    assert du_no["data_element"] == "TIEN_VND"
+
+
+async def test_a_measure_naming_an_undefined_data_element_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    bad = MODEL_DE.replace("data_element: TIEN_VND}", "data_element: KHONG_CO}")
+    with pytest.raises(sy.ImportProblem):
+        await space.load(bad)
+
+
+async def test_a_data_element_with_min_above_max_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    bad = MODEL_DE.replace("min_value: 0", "min_value: 9\n    max_value: 1")
+    with pytest.raises((sy.ImportProblem, ValueError)):
+        await space.load(bad)
 
 
 async def test_a_metric_naming_an_undefined_business_condition_is_refused(seed: Seed) -> None:

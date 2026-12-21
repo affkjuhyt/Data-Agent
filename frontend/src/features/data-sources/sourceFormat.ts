@@ -90,12 +90,17 @@ const JOB_STATUS: Record<JobStatus, { label: string; tone: DotTone }> = {
   error: { label: 'Lỗi', tone: 'error' },
   paused: { label: 'Tạm dừng', tone: 'warning' },
   draft: { label: 'Nháp', tone: 'idle' },
+  stopped: { label: 'Đã ngừng', tone: 'idle' },
 };
 
 export function jobStatus(job: IngestionJob): { label: string; tone: DotTone } {
   const s = JOB_STATUS[job.status];
   return job.status_reason ? { ...s, label: `${s.label}, ${job.status_reason}` } : s;
 }
+
+/** A job the api runs on demand; the others are the ones it lets be deleted. */
+export const canRun = (job: IngestionJob) =>
+  job.status !== 'paused' && job.status !== 'draft' && job.status !== 'stopped';
 
 export type JobFilter = 'all' | 'problem' | 'running' | 'paused';
 
@@ -112,13 +117,14 @@ export function jobsSummary(jobs: IngestionJob[]): string {
   const paused = count((j) => j.status === 'paused');
   const errors = count((j) => j.status === 'error');
   const drafts = count((j) => j.status === 'draft');
-  const late = count(
-    (j) => j.late && j.status !== 'error' && j.status !== 'paused' && j.status !== 'draft',
-  );
-  const parts = [`${jobs.length} job`, `${jobs.length - paused - errors - late - drafts} đúng hạn`];
+  const stopped = count((j) => j.status === 'stopped');
+  const late = count((j) => j.late && j.status !== 'error' && canRun(j));
+  const onTime = jobs.length - paused - errors - late - drafts - stopped;
+  const parts = [`${jobs.length} job`, `${onTime} đúng hạn`];
   if (late) parts.push(`${late} trễ`);
   if (errors) parts.push(`${errors} lỗi`);
   if (paused) parts.push(`${paused} tạm dừng`);
   if (drafts) parts.push(`${drafts} nháp`);
+  if (stopped) parts.push(`${stopped} đã ngừng`);
   return parts.join(', ');
 }

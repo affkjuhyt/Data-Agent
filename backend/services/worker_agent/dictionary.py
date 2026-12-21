@@ -29,9 +29,9 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, inbox
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import proposals
 from services.worker_agent.agentic.prompts import BOUNDARY
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, ModelUnavailable
 
 logger = logging.getLogger(__name__)

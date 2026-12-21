@@ -383,6 +383,54 @@ describe('sources from the api', () => {
     expect(byId.old.rows_today).toBe(0);
   });
 
+  it('reads a job of a gone source as stopped, and a failed last run as an error with its cause', async () => {
+    const job = (extra: object) => ({
+      name: 'customers',
+      mode: 'incremental',
+      source_object: 'shop.customers',
+      source_name: 'demo-shop',
+      source_state: 'in_use',
+      status: 'active',
+      paused_reason: null,
+      last_run: { status: 'failed', failure_kind: 'config', error: 'no such table' },
+      ...extra,
+    });
+    server.use(
+      http.get('*/v1/jobs', () =>
+        HttpResponse.json({
+          items: [
+            job({ id: 'deleted', source_state: 'deleted' }),
+            job({ id: 'archived', source_state: 'archived', status: 'paused', paused_reason: 'x' }),
+            job({ id: 'failed' }),
+            job({
+              id: 'retried',
+              last_run: { status: 'failed', failure_kind: 'transient' },
+              retry_at: '2026-12-21T09:05:00',
+            }),
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    const byId = Object.fromEntries((await listJobs()).items.map((j) => [j.id, j]));
+    expect(byId.deleted).toMatchObject({
+      status: 'stopped',
+      status_reason: 'nguồn đã xoá',
+      source_name: 'demo-shop',
+      late: false,
+    });
+    expect(byId.archived).toMatchObject({
+      status: 'stopped',
+      status_reason: 'nguồn đã lưu trữ',
+    });
+    expect(byId.failed).toMatchObject({
+      status: 'error',
+      status_reason: 'cấu hình cần sửa',
+      error: 'no such table',
+    });
+    expect(byId.retried.status_reason).toBe('nguồn không phản hồi, thử lại lúc 09:05');
+  });
+
   it('draws the 24-hour strip and today rows from the job runs, and names the source', async () => {
     const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
     server.use(

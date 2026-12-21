@@ -12,9 +12,9 @@ from sqlalchemy import select
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import asking
 from services.worker_agent.eval_jobs import launch
-from services.worker_agent.events import Event
 from services.worker_agent.semantic.unmatched import EMPTY
 
 HANDLER = "eval_run.requested"

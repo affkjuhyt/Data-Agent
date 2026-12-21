@@ -27,10 +27,10 @@ from sqlglot import exp
 from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.source_drivers import registry
 from libs.sql_guard import dialect_of
 from services.worker_agent import source_meta
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.secrets import SecretUnavailable
 from services.worker_agent.questions import secrets
 
@@ -569,6 +569,17 @@ def endpoint_of(source: catalog.Source) -> tuple[Any, ...]:
     )
 
 
+def _record(tested: catalog.Source | catalog.Connection, outcome: Outcome) -> None:
+    passed, failed = (
+        ("ok", "failed") if isinstance(tested, catalog.Connection) else ("active", "needs_fix")
+    )
+    tested.status = passed if outcome.passed else failed
+    tested.status_reason = outcome.reason
+    tested.db_version = outcome.version
+    tested.last_test = outcome.test()
+    tested.last_checked_at = datetime.datetime.now(datetime.UTC)
+
+
 async def test_source(event: Event) -> None:
     source_id = uuid.UUID(str(event.payload["source_id"]))
     actor = event.payload.get("requested_by")
@@ -590,15 +601,25 @@ async def test_source(event: Event) -> None:
 
     outcome = await _check(source, event.org_id)
     async with scoped_session(ROLE, event.org_id, actor) as session:
+        # Locked before the source, as every writer of a connection does.
+        connection = await session.scalar(
+            select(catalog.Connection)
+            .where(
+                catalog.Connection.id
+                == select(catalog.Source.connection_id)
+                .where(catalog.Source.id == source_id)
+                .scalar_subquery()
+            )
+            .with_for_update()
+        )
         source = await session.scalar(query)
         # Another address or account since: this outcome says nothing about it.
         if source is None or endpoint_of(source) != tested:
             return
-        source.status = "active" if outcome.passed else "needs_fix"
-        source.status_reason = outcome.reason
-        source.db_version = outcome.version
-        source.last_test = outcome.test()
-        source.last_checked_at = datetime.datetime.now(datetime.UTC)
+        _record(source, outcome)
+        # A source that chose its schemas was judged on those alone, not on the whole connection.
+        if connection is not None and not source.scan_schemas:
+            _record(connection, outcome)
         if outcome.passed:
             await _first_scan(session, source, actor)
 
@@ -639,11 +660,7 @@ async def test_connection(event: Event) -> None:
         connection = await session.scalar(query)
         if connection is None or endpoint_of(_as_source(connection)) != endpoint_of(tested):
             return
-        connection.status = "ok" if outcome.passed else "failed"
-        connection.status_reason = outcome.reason
-        connection.db_version = outcome.version
-        connection.last_test = outcome.test()
-        connection.last_checked_at = datetime.datetime.now(datetime.UTC)
+        _record(connection, outcome)
 
 
 async def _first_scan(session: Any, source: catalog.Source, actor: Any) -> None:

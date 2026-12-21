@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent.channels import gateway
 from services.worker_agent.channels.cards import Message
 from services.worker_agent.channels.senders import SendFailed
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
@@ -328,8 +328,8 @@ def quiet_now(seed: Seed, user: uuid.UUID) -> None:
 async def test_quiet_hours_hold_a_card_until_they_end_but_not_a_high_risk_request(
     seed: Seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from libs.dataagent_db.outbox_relay import Event
     from services.worker_agent.channels import quiet
-    from services.worker_agent.events import Event
 
     org, user = person(seed, ["in_app", "teams"])
     quiet_now(seed, user)
@@ -377,8 +377,8 @@ def test_quiet_hours_span_midnight() -> None:
 async def test_a_decision_on_a_card_is_resolved_for_its_person_and_audited_with_its_channel(
     seed: Seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from libs.dataagent_db.outbox_relay import Event
     from services.worker_agent.channels import actions
-    from services.worker_agent.events import Event
 
     org, user = person(seed, ["in_app", "teams", "email"])
     senders(monkeypatch, teams=Recorder(fail=True), email=Recorder())

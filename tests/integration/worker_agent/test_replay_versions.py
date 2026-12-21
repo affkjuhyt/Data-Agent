@@ -13,8 +13,8 @@ import pytest
 
 from libs.dataagent_db import versioning
 from libs.dataagent_db.models import query as q
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import replay, snapshots, uploads
-from services.worker_agent.events import Event
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.questions import _internal_workspace_source, secrets
 

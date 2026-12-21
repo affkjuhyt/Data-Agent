@@ -37,9 +37,9 @@ from sqlglot import exp
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, inbox
 from libs.dataagent_db.models import period as pd
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent import self_approval, storage
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic.loader import load

@@ -13,8 +13,8 @@ import pytest
 
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import eval_runs, feedback_to_eval
-from services.worker_agent.events import Event
 
 pytestmark = [pytest.mark.unit]
 

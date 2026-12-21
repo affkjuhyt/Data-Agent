@@ -78,6 +78,29 @@ Chứng nhận nhẹ như relationship (UC-07-03): gửi duyệt (`:submit`) đ�
 (bản cũ `superseded`), không chạy eval set vì hạn định chưa tác động cho tới khi một chỉ số trỏ nó. Số áp
 hạn định mang `qa.answer_receipt.business_condition_version_ids` — truy về đúng phiên bản định nghĩa.
 
+### 3.2 Chuẩn kiểu dữ liệu nghiệp vụ (DF-36)
+
+Một **chuẩn kiểu dữ liệu nghiệp vụ** ("data element", `context.data_element`) khai **một chỗ** miền giá trị của
+một đại lượng — kiểu nền (`text/integer/decimal/boolean/date/timestamp/enum`), đơn vị, số chữ số thập phân, định
+dạng, khoảng `min/max`, độ dài, tập giá trị cho enum, regex kiểm, và một ví dụ — để dimension, measure và glossary
+cùng trỏ tới một định nghĩa thay vì mỗi nơi lặp lại (ví dụ `TIEN_VND`: decimal, đơn vị đồng, 0 chữ số thập phân,
+`≥ 0`). Cấp Data Space, lọc theo quyền như mọi đối tượng ngữ nghĩa. Nó là **metadata agent đọc**, không vào đường
+sinh SQL/compiler.
+
+Khai báo qua YAML semantic model (`data_elements:`, `make semantic-import`); **viết như đọc** giống dimension/measure
+(không có vòng duyệt riêng, khớp theo `code`, import ghi thẳng `active`). Planner đọc các bản `active` làm từ vựng
+miền-giá-trị (`worker_agent/agentic/data_elements.py`, block `<data_elements>` cạnh `<glossary>`): nó nhờ đó biết
+"số tiền" tính bằng đồng, không âm, hay một mã trạng thái thuộc tập cố định khi đọc câu hỏi và viết câu trả lời.
+
+Một measure hay dimension **nêu** chuẩn kiểu dữ liệu nó mang qua `data_element: CODE` trong YAML (DF-36b):
+`semantic_measure.data_element_id`/`semantic_dimension.data_element_id` (FK nullable), giải mã khi nhập, xuất lại
+thành code; FK không vào đường biên dịch (chỉ metadata agent/FE đọc).
+
+Steward cũng quản qua REST (nhóm "Lớp ngữ cảnh", capability `steward`/`ask`): `GET/POST /v1/data-elements`,
+`GET/PATCH /v1/data-elements/{id}`, `POST /v1/data-elements/{id}:retire`. Tạo ghi thẳng `active` (viết như đọc);
+`:retire` bị từ chối `409 in_use` khi còn measure/dimension `data_element_id` trỏ tới (guard tham chiếu, soi theo
+`ConstraintReferenceGuard` của qOntology). Màn quản lý trên Semantic models là DF-36c (còn mở).
+
 ## 4. Tool `insights`
 
 `agentic/tools/insights.py` đọc một dataset có một thước đo theo một chiều bằng cùng mã đọc kết quả

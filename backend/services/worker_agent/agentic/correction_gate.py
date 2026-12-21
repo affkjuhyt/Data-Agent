@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import uuid
 
-from services.worker_agent.events import Event
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.proposals import _open
 
 logger = logging.getLogger(__name__)

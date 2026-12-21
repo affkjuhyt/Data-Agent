@@ -910,3 +910,90 @@ async def test_a_metric_names_the_metrics_its_definition_is_made_of(ctx: Ctx) ->
             ("product", "DOANH_THU"),
             ("ratio", "GIA_TRI_DON"),
         ]
+
+
+async def test_data_elements_crud(ctx: Ctx) -> None:
+    # DF-36b: a steward authors a reusable value-domain; an asker may read, not write.
+    async with client(ctx) as api:
+        created = await api.post(
+            "/v1/data-elements",
+            json={
+                "code": "TIEN_VND",
+                "name": "Số tiền (VND)",
+                "base_type": "decimal",
+                "unit": "đồng",
+                "decimals": 0,
+                "min_value": 0,
+            },
+            headers=ctx.headers("steward"),
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        de_id = body["id"]
+        assert body["status"] == "active" and body["base_type"] == "decimal"
+        # An asker reads the list but cannot create.
+        assert (await api.get("/v1/data-elements", headers=ctx.headers("asker"))).status_code == 200
+        denied = await api.post(
+            "/v1/data-elements",
+            json={"code": "X", "name": "x", "base_type": "text"},
+            headers=ctx.headers("asker"),
+        )
+        assert denied.status_code == 403
+        # A duplicate code is 409; a min above max is 422.
+        dup = await api.post(
+            "/v1/data-elements",
+            json={"code": "TIEN_VND", "name": "again", "base_type": "decimal"},
+            headers=ctx.headers("steward"),
+        )
+        assert dup.status_code == 409, dup.text
+        bad = await api.post(
+            "/v1/data-elements",
+            json={
+                "code": "BAD",
+                "name": "b",
+                "base_type": "decimal",
+                "min_value": 9,
+                "max_value": 1,
+            },
+            headers=ctx.headers("steward"),
+        )
+        assert bad.status_code == 422, bad.text
+        # Patch and retire.
+        patched = await api.patch(
+            f"/v1/data-elements/{de_id}", json={"decimals": 2}, headers=ctx.headers("steward")
+        )
+        assert patched.status_code == 200 and patched.json()["decimals"] == 2
+        retired = await api.post(
+            f"/v1/data-elements/{de_id}:retire", headers=ctx.headers("steward")
+        )
+        assert retired.status_code == 200 and retired.json()["status"] == "retired"
+        # A retired element drops out of the active list but stays by id.
+        active = await api.get("/v1/data-elements?status=active", headers=ctx.headers("steward"))
+        assert "TIEN_VND" not in {d["code"] for d in active.json()["items"]}
+
+
+async def test_a_data_element_in_use_is_not_retired(ctx: Ctx) -> None:
+    # DF-36b reference guard: a value-domain a measure names cannot be retired.
+    de = ctx.seed.row(
+        "context.data_element",
+        org_id=ctx.org,
+        data_space_id=ctx.space,
+        code="IN_USE",
+        name="Đang dùng",
+        base_type="text",
+        status="active",
+    )
+    ctx.seed.row(
+        "context.semantic_measure",
+        org_id=ctx.org,
+        data_space_id=ctx.space,
+        entity_id=ctx.rows["customer"],
+        code="m_with_de",
+        name="M",
+        expression="SUM(x)",
+        aggregation="sum",
+        data_element_id=de,
+    )
+    async with client(ctx) as api:
+        blocked = await api.post(f"/v1/data-elements/{de}:retire", headers=ctx.headers("steward"))
+        assert blocked.status_code == 409, blocked.text

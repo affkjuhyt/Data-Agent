@@ -20,6 +20,7 @@ from sqlalchemy import case, update
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import audit, qa
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import (
     audit_exports,
     background_tasks,
@@ -32,7 +33,6 @@ from services.worker_agent import (
     runs,
     self_approval,
 )
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

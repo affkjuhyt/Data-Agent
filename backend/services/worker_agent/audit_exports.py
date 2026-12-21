@@ -41,8 +41,8 @@ from sqlalchemy import Select, select, update
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import audit
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import exports, storage
-from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 

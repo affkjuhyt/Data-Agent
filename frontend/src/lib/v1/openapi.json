@@ -18178,6 +18178,18 @@
       "title": "Fields",
       "type": "object"
      },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
      "requested_at": {
       "format": "date-time",
       "title": "Requested At",
@@ -22849,6 +22861,30 @@
     "title": "FileUploadView",
     "type": "object"
    },
+   "FiledPeriodView": {
+    "properties": {
+     "business_date": {
+      "format": "date",
+      "title": "Business Date",
+      "type": "string"
+     },
+     "period_label": {
+      "title": "Period Label",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "period_label",
+     "business_date",
+     "version"
+    ],
+    "title": "FiledPeriodView",
+    "type": "object"
+   },
    "FindingResolve": {
     "properties": {
      "action": {
@@ -25758,6 +25794,18 @@
       ],
       "title": "Paused Reason"
      },
+     "retry_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retry At"
+     },
      "retry_policy": {
       "default": "backoff_3",
       "title": "Retry Policy",
@@ -25784,8 +25832,23 @@
       "title": "Source Id",
       "type": "string"
      },
+     "source_name": {
+      "title": "Source Name",
+      "type": "string"
+     },
      "source_object": {
       "title": "Source Object",
+      "type": "string"
+     },
+     "source_state": {
+      "enum": [
+       "in_use",
+       "untested",
+       "paused",
+       "archived",
+       "deleted"
+      ],
+      "title": "Source State",
       "type": "string"
      },
      "status": {
@@ -25828,7 +25891,9 @@
      "paused_at",
      "consecutive_failures",
      "created_at",
-     "updated_at"
+     "updated_at",
+     "source_name",
+     "source_state"
     ],
     "title": "IngestionJobSummary",
     "type": "object"
@@ -38853,6 +38918,14 @@
        "$ref": "#/components/schemas/ReceiptFigureView"
       },
       "title": "Figures",
+      "type": "array"
+     },
+     "filed_periods": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/FiledPeriodView"
+      },
+      "title": "Filed Periods",
       "type": "array"
      },
      "freshness": {
@@ -52037,6 +52110,18 @@
       ],
       "title": "Level",
       "type": "string"
+     },
+     "provider": {
+      "default": "native",
+      "title": "Provider",
+      "type": "string"
+     },
+     "restricted_agent_kinds": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Restricted Agent Kinds",
+      "type": "array"
      }
     },
     "required": [
@@ -82491,6 +82576,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "A draft, edited and sent again"
+     },
      "202": {
       "content": {
        "application/json": {
@@ -82631,7 +82726,7 @@
   },
   "/v1/entities/{key}:retire": {
    "post": {
-    "description": "Asked for, decided by someone else; the entity stays active until then.",
+    "description": "An active entity: asked for, decided by someone else, active until then (202). A draft\nnever reached the agent, so it is retired at once and frees its table (200).",
     "operationId": "retireEntity",
     "parameters": [
      {
@@ -82656,6 +82751,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "A draft, retired at once"
+     },
      "202": {
       "content": {
        "application/json": {
@@ -95617,6 +95722,141 @@
    }
   },
   "/v1/jobs/{id}": {
+   "delete": {
+    "description": "Only a job that no longer runs: the loaded table and the run history stay.",
+    "operationId": "deleteIngestionJob",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026)",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-09"
+    ]
+   },
    "patch": {
     "operationId": "updateIngestionJob",
     "parameters": [

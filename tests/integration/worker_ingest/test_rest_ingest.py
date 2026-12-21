@@ -13,8 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_ingest import dlq, worker
-from services.worker_ingest.events import Event
 
 from .conftest import Seed, located
 

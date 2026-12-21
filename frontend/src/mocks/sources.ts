@@ -1804,6 +1804,10 @@ export function createSourcesHandlers() {
         })),
       );
     }),
+    http.delete('*/v1/jobs/:id', ({ params }) => {
+      jobs = jobs.filter((job) => job.id !== params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
     // The runs of the last 24 hours, one per fixture cell; today's rows ride on the last one.
     http.get('*/v1/job-runs', () => {
       const start = Date.now() - 24 * 3_600_000;

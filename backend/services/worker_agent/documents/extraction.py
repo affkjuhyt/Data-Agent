@@ -35,12 +35,12 @@ from sqlalchemy import exists, func, select, update
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import document
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.tabular import profile as ingest_profile
 from services.worker_agent.documents import cross_check
 from services.worker_agent.documents.claims import MAX_PASSAGE_CHARS, MAX_PASSAGES
 from services.worker_agent.documents.extracted_dataset import invalid_fields, is_list, list_items
 from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, ModelUnavailable
 
 log = logging.getLogger(__name__)

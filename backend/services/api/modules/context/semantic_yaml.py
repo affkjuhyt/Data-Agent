@@ -79,7 +79,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -88,7 +88,14 @@ from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import org as org_models
 from libs.sql_guard import expression_columns, has_aggregate
 from services.api.kernel.auth import Principal
-from services.api.modules.context.common import ROLE, audit, emit, normalize, now
+from services.api.modules.context.common import (
+    ROLE,
+    audit,
+    emit,
+    normalize,
+    now,
+    waiting_change,
+)
 
 FORMAT_VERSION = 1
 _CODE = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
@@ -104,6 +111,8 @@ class DimensionDef(_Item):
     label: str | None = None
     type: Literal["categorical", "time"] = "categorical"
     expr: str = Field(min_length=1, max_length=2_000)
+    # DF-36b: the reusable value-domain this dimension carries, by data_element code.
+    data_element: str | None = Field(default=None, pattern=_CODE)
 
 
 class MeasureDef(_Item):
@@ -113,6 +122,8 @@ class MeasureDef(_Item):
     expr: str = Field(min_length=1, max_length=4_000)
     additivity: Literal["full", "semi", "none"] = "full"
     unit: str | None = None
+    # DF-36b: the reusable value-domain this measure carries, by data_element code.
+    data_element: str | None = Field(default=None, pattern=_CODE)
 
 
 class SemanticModelDef(_Item):
@@ -164,6 +175,51 @@ class BusinessConditionDef(_Item):
     tree: dict[str, Any] = Field(default_factory=dict)
 
 
+class DataElementDef(_Item):
+    """A reusable business value-domain (DF-36): one place to declare a value's base type, unit,
+    decimals, format, range, length, pattern, allowed values and example. Dimensions, measures and
+    the glossary share it, and the agent's planner reads it as value-domain vocabulary. Written as
+    read, like a dimension or a measure (no review of its own), matched by code."""
+
+    code: str = Field(pattern=_CODE)
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4_000)
+    base_type: Literal["text", "integer", "decimal", "boolean", "date", "timestamp", "enum"]
+    unit: str | None = Field(default=None, max_length=100)
+    decimals: int | None = Field(default=None, ge=0, le=18)
+    format: str | None = Field(default=None, max_length=100)
+    min_value: float | None = None
+    max_value: float | None = None
+    min_length: int | None = Field(default=None, ge=0)
+    max_length: int | None = Field(default=None, ge=0)
+    validation_pattern: str | None = Field(default=None, max_length=500)
+    allowed_values: list[str] = Field(default_factory=list, max_length=1_000)
+    example_value: str | None = Field(default=None, max_length=1_000)
+
+    @model_validator(mode="after")
+    def _coherent(self) -> DataElementDef:
+        if (
+            self.min_value is not None
+            and self.max_value is not None
+            and self.min_value > self.max_value
+        ):
+            raise ValueError(f"data_element {self.code}: min_value > max_value")
+        if (
+            self.min_length is not None
+            and self.max_length is not None
+            and self.min_length > self.max_length
+        ):
+            raise ValueError(f"data_element {self.code}: min_length > max_length")
+        if self.validation_pattern is not None:
+            try:
+                re.compile(self.validation_pattern)
+            except re.error as exc:
+                raise ValueError(
+                    f"data_element {self.code}: validation_pattern does not compile: {exc}"
+                ) from exc
+        return self
+
+
 class SynonymDef(_Item):
     """Another way people say a metric, a dimension or a dimension's value."""
 
@@ -196,6 +252,7 @@ class SemanticFile(_Item):
     semantic_models: list[SemanticModelDef] = Field(default_factory=list)
     relationships: list[RelationshipDef] = Field(default_factory=list)
     business_conditions: list[BusinessConditionDef] = Field(default_factory=list)
+    data_elements: list[DataElementDef] = Field(default_factory=list)
     metrics: list[MetricDef] = Field(default_factory=list)
     synonyms: list[SynonymDef] = Field(default_factory=list)
     glossary: list[GlossaryDef] = Field(default_factory=list)
@@ -253,7 +310,9 @@ def measure_expression(m: MeasureDef) -> str:
     return f"{_AGGS[m.agg]}({m.expr})"
 
 
-def _measure_def(row: context.SemanticMeasure) -> dict[str, Any]:
+def _measure_def(
+    row: context.SemanticMeasure, de_code: dict[uuid.UUID, str] | None = None
+) -> dict[str, Any]:
     agg = _AGGS.get(row.aggregation)
     simple = (
         re.fullmatch(rf"\s*{agg}\s*\((.+)\)\s*", row.expression, re.IGNORECASE) if agg else None
@@ -268,6 +327,8 @@ def _measure_def(row: context.SemanticMeasure) -> dict[str, Any]:
     }
     if row.unit:
         out["unit"] = row.unit
+    if de_code and row.data_element_id in de_code:
+        out["data_element"] = de_code[row.data_element_id]
     return out
 
 
@@ -369,6 +430,16 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
             .order_by(context.SemanticMeasure.code)
         )
     ).all()
+    de_code: dict[uuid.UUID, str] = {
+        did: code
+        for code, did in (
+            await session.execute(
+                select(context.DataElement.code, context.DataElement.id).where(
+                    context.DataElement.data_space_id == data_space
+                )
+            )
+        ).all()
+    }
     models = []
     for e in entities:
         item: dict[str, Any] = {"name": e.code, "label": e.name}
@@ -382,11 +453,16 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
                 "label": d.name,
                 "type": "time" if d.is_time else "categorical",
                 "expr": d.expression,
+                **(
+                    {"data_element": de_code[d.data_element_id]}
+                    if d.data_element_id in de_code
+                    else {}
+                ),
             }
             for d in dims
             if d.entity_id == e.id
         ]
-        item["measures"] = [_measure_def(m) for m in measures if m.entity_id == e.id]
+        item["measures"] = [_measure_def(m, de_code) for m in measures if m.entity_id == e.id]
         models.append(item)
     relationships = [
         {
@@ -501,6 +577,38 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
         if bc.description:
             condition["description"] = bc.description
         business_conditions.append(condition)
+    data_elements = [
+        {
+            k: v
+            for k, v in {
+                "code": de.code,
+                "name": de.name,
+                "description": de.description,
+                "base_type": de.base_type,
+                "unit": de.unit,
+                "decimals": de.decimals,
+                "format": de.format,
+                "min_value": float(de.min_value) if de.min_value is not None else None,
+                "max_value": float(de.max_value) if de.max_value is not None else None,
+                "min_length": de.min_length,
+                "max_length": de.max_length,
+                "validation_pattern": de.validation_pattern,
+                "allowed_values": list(de.allowed_values) if de.allowed_values else None,
+                "example_value": de.example_value,
+            }.items()
+            if v is not None
+        }
+        for de in (
+            await session.scalars(
+                select(context.DataElement)
+                .where(
+                    context.DataElement.data_space_id == data_space,
+                    context.DataElement.status == "active",
+                )
+                .order_by(context.DataElement.code)
+            )
+        ).all()
+    ]
     out: dict[str, Any] = {
         "version": FORMAT_VERSION,
         "semantic_models": models,
@@ -509,6 +617,8 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
     }
     if business_conditions:
         out["business_conditions"] = business_conditions
+    if data_elements:
+        out["data_elements"] = data_elements
     if synonyms:
         out["synonyms"] = synonyms
     glossary = []
@@ -625,6 +735,18 @@ def _check(file: SemanticFile, datasets: Datasets, known: set[str]) -> None:
     twice = sorted({n for n in condition_names if condition_names.count(n) > 1})
     if twice:
         problems.append(f"business_conditions: mã lặp lại {', '.join(twice)}")
+    de_codes = [de.code for de in file.data_elements]
+    twice = sorted({c for c in de_codes if de_codes.count(c) > 1})
+    if twice:
+        problems.append(f"data_elements: mã lặp lại {', '.join(twice)}")
+    de_set = set(de_codes)
+    for sm in file.semantic_models:
+        for d in sm.dimensions:
+            if d.data_element and d.data_element not in de_set:
+                problems.append(f"dimensions.{d.name}: data_element {d.data_element} chưa khai")
+        for m in sm.measures:
+            if m.data_element and m.data_element not in de_set:
+                problems.append(f"measures.{m.name}: data_element {m.data_element} chưa khai")
     for cond in file.business_conditions:
         where = f"business_conditions.{cond.code}"
         used = _condition_dims(cond.tree, where, problems)
@@ -719,14 +841,79 @@ async def import_model(
             select(model).where(model.data_space_id == data_space, model.code == code)
         )
 
+    # Data elements (DF-36): reusable value-domains, imported first so a measure or a dimension can
+    # name one; written as read like a dimension or a measure (no review of its own), matched by code.
+    for de in file.data_elements:
+        fields: dict[str, Any] = {
+            "name": de.name,
+            "description": de.description,
+            "base_type": de.base_type,
+            "unit": de.unit,
+            "decimals": de.decimals,
+            "format": de.format,
+            "min_value": de.min_value,
+            "max_value": de.max_value,
+            "min_length": de.min_length,
+            "max_length": de.max_length,
+            "validation_pattern": de.validation_pattern,
+            "allowed_values": list(de.allowed_values),
+            "example_value": de.example_value,
+        }
+        de_row = await by_code(context.DataElement, de.code)
+        if de_row is None:
+            session.add(
+                context.DataElement(
+                    id=uuid7(),
+                    org_id=principal.org_id,
+                    data_space_id=data_space,
+                    code=de.code,
+                    status="active",
+                    created_by=principal.user_id,
+                    **fields,
+                    **who,
+                )
+            )
+            report.count("data_element", "created")
+            continue
+        same = True
+        for key, value in fields.items():
+            stored = getattr(de_row, key)
+            if key in ("min_value", "max_value") and stored is not None:
+                stored = float(stored)
+            elif key == "allowed_values":
+                stored = list(stored or ())
+            if stored != value:
+                same = False
+                break
+        if same:
+            report.count("data_element", "unchanged")
+            continue
+        for key, value in fields.items():
+            setattr(de_row, key, value)
+        de_row.updated_by, de_row.updated_at = principal.user_id, now()
+        report.count("data_element", "updated")
+    await session.flush()
+    de_ids: dict[str, uuid.UUID] = {}
+    for de_code_row, de_id_row in (
+        await session.execute(
+            select(context.DataElement.code, context.DataElement.id).where(
+                context.DataElement.data_space_id == data_space,
+                context.DataElement.status == "active",
+            )
+        )
+    ).all():
+        de_ids[de_code_row] = de_id_row
+
     dim_ids: dict[str, uuid.UUID] = {}
     for sm in file.semantic_models:
         dataset = datasets[sm.model]
         entity = await by_code(context.SemanticEntity, sm.name)
-        if entity is not None and entity.pending_change is not None:
+        if entity is not None and waiting_change(entity.pending_change) is not None:
             report.count("semantic_model", "skipped_pending")
             report.pending_entities.append(sm.name)
             continue
+        if entity is not None:
+            entity.pending_change = None
         values = {
             "name": sm.label or sm.name,
             "description": sm.description,
@@ -760,6 +947,7 @@ async def import_model(
                 "name": d.label or d.name,
                 "expression": d.expr,
                 "is_time": d.type == "time",
+                "data_element_id": de_ids.get(d.data_element) if d.data_element else None,
             }
             row = await _upsert(
                 session,
@@ -782,6 +970,7 @@ async def import_model(
                 "aggregation": m.agg,
                 "additivity": m.additivity,
                 "unit": m.unit,
+                "data_element_id": de_ids.get(m.data_element) if m.data_element else None,
             }
             await _upsert(
                 session,

@@ -184,6 +184,12 @@ class ToolView(BaseModel):
     description: str
     executed_by: str
     default_checkpoint: str | None
+    # Source, so the library can group by it. Every tool_def is "native"; wire-into-agent Part A
+    # adds outbound MCP tools as "mcp:<server>".
+    provider: str = "native"
+    # The agent kinds this tool is allowed for; empty means any. The builder's picker hides a tool
+    # an agent's kind may not be given (create_config is the real gate).
+    restricted_agent_kinds: list[str] = Field(default_factory=list)
 
 
 class Accepted(BaseModel):

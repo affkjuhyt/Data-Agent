@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_ingest import worker
-from services.worker_ingest.events import Event
 from services.worker_ingest.secrets import Credentials
 
 from .conftest import Seed, located

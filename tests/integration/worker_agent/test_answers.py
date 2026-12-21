@@ -20,10 +20,10 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent import policy_backtests, questions
 from services.worker_agent.agentic import blocks as b
 from services.worker_agent.agentic import plan as p
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.llm import ModelUnavailable, Reply
 from services.worker_agent.main import run_once
 from services.worker_agent.query.executor import run_query

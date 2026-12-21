@@ -46,8 +46,8 @@ from sqlalchemy.exc import IntegrityError
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, inbox
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import knowledge_figures
-from services.worker_agent.events import Event
 
 logger = logging.getLogger(__name__)
 

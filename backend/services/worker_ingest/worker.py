@@ -26,9 +26,9 @@ from sqlalchemy import func, null, select, text, update
 from libs import metrics, rest_source, source_drivers, tabular
 from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.dataagent_db.owners import source_owner
 from libs.source_drivers import registry
-from services.worker_ingest.events import Event, Handler
 from services.worker_ingest.secrets import Credentials, Reader, SecretUnavailable
 
 CREATED = "ingestion_job.created"
@@ -800,6 +800,21 @@ _TRANSIENT_PG = (
 )
 
 
+# The same of the other drivers, whose error carries only the cause's type or an HTTP status.
+_CONFIG_DRIVER = re.compile(r"TLS|sslmode|certificate|\(ProgrammingError\)|\(40[0134]\)")
+# MySQL: access to the database, the login, an unknown database, rights on the table or a column.
+_CONFIG_MYSQL = {1044, 1045, 1049, 1142, 1143}
+
+
+def _driver_config(exc: source_drivers.DriverError) -> bool:
+    cause = exc.__cause__
+    return bool(_CONFIG_DRIVER.search(str(exc))) or (
+        cause is not None
+        # SQL Server's login refusal is read by its text: pymssql may keep an older error's number.
+        and ("Login failed" in str(cause) or next(iter(cause.args), None) in _CONFIG_MYSQL)
+    )
+
+
 def failure_kind(exc: BaseException) -> str:
     """config, transient or system: whether a person must act, a later run may pass, or it is ours."""
     if isinstance(exc, (SecretUnavailable, ValueError, *_CONFIG_PG)):
@@ -807,10 +822,7 @@ def failure_kind(exc: BaseException) -> str:
     if isinstance(exc, (*_TRANSIENT_PG, TimeoutError, ConnectionError, OSError)):
         return "transient"
     if isinstance(exc, source_drivers.DriverError):
-        text = str(exc)
-        return (
-            "config" if "TLS" in text or "sslmode" in text or "certificate" in text else "transient"
-        )
+        return "config" if _driver_config(exc) else "transient"
     return "system"
 
 
@@ -924,8 +936,12 @@ async def handle(event: Event) -> None:
             )
             if job is None or source is None:
                 raise ValueError("ingestion job or source not found")
+            if job.deleted_at is not None:
+                raise ValueError("the job is deleted")
             if source.deleted_at is not None or source.status == "archived":
                 raise ValueError("the job's source is archived or deleted")
+            if source.status == "paused":
+                raise ValueError("the job's source is paused")
             if source.connection_id is not None and source.status == "draft":
                 raise ValueError("the source's connection has not passed its test")
             if job.status == "paused" and not rebuild_full:
@@ -944,7 +960,9 @@ async def handle(event: Event) -> None:
             window: Window | None = None
             cursor_type = "text"
             advance_cursor = False
-            if is_backfill and run_row and (run_row.cursor_from or run_row.cursor_to):
+            # A full job replaces its table: loading only the asked days would drop every other row.
+            dated = run_row is not None and bool(run_row.cursor_from or run_row.cursor_to)
+            if is_backfill and run_row and dated and job.mode != "full":
                 if not job.cursor_column:
                     raise ValueError("a dated backfill needs cursor_column on the job")
                 _, cursor_type = await _max_cursor(

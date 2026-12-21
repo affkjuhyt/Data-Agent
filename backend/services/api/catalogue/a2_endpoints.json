@@ -1408,6 +1408,18 @@
   },
   {
    "group": "Nạp dữ liệu",
+   "method": "DELETE",
+   "path": "/v1/jobs/{id}",
+   "summary": "Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026)",
+   "use_cases": [
+    "04-09"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nạp dữ liệu",
    "method": "POST",
    "path": "/v1/jobs/{id}:pause",
    "summary": "Tạm dừng, bắt buộc lý do",
@@ -2493,6 +2505,66 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements",
+   "summary": "Chuẩn kiểu dữ liệu nghiệp vụ",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements",
+   "summary": "Tạo chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Một chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/data-elements/{id}",
+   "summary": "Sửa chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/data-elements/{id}:retire",
+   "summary": "Ngừng dùng chuẩn kiểu dữ liệu",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "PATCH",
    "path": "/v1/metric-versions/{id}",
    "summary": "Sửa phiên bản nháp",
@@ -3021,7 +3093,7 @@
    "group": "Lớp ngữ cảnh",
    "method": "POST",
    "path": "/v1/entities/{key}:retire",
-   "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+   "summary": "Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026)",
    "use_cases": [
     "07-02"
    ],

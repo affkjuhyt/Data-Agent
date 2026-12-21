@@ -7,8 +7,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_ingest import worker
-from services.worker_ingest.events import Event
 from services.worker_ingest.secrets import Credentials
 
 from .conftest import Seed, located
@@ -608,6 +608,50 @@ class _Rates:
                 self.job,
             )
         ]
+
+
+async def test_a_full_job_run_again_for_a_day_keeps_every_row_and_a_stopped_one_loads_nothing(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    rates = _Rates(seed, monkeypatch, ddl_server, policy=None)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET mode = 'full' WHERE id = %s", (str(rates.job),)
+        )
+    await rates.run()
+
+    async def again() -> str:
+        run = seed.row(
+            "ingest.job_run", org_id=rates.org, job_id=rates.job, cursor_from="2", cursor_to="2"
+        )
+        await worker.handle(
+            Event(
+                uuid.uuid4(),
+                rates.org,
+                "job_run.backfill_requested",
+                "job_run",
+                run,
+                {
+                    "job_id": str(rates.job),
+                    "job_run_id": str(run),
+                    "principal_id": str(rates.owner),
+                },
+            )
+        )
+        return seed.one("SELECT concat(status, ':', error) FROM ingest.job_run WHERE id = %s", run)
+
+    assert await again() == "succeeded:"
+    assert seed.one(f"SELECT count(*) FROM {rates.table()}") == 2
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET status = 'paused' WHERE org_id = %s", (str(rates.org),)
+        )
+    assert await again() == "failed:the job's source is paused"
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET deleted_at = now() WHERE id = %s", (str(rates.job),)
+        )
+    assert await again() == "failed:the job is deleted"
 
 
 @pytest.mark.req("AC-04-06-03")

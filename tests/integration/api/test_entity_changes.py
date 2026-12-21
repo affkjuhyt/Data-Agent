@@ -7,11 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import json
 import uuid
 from typing import Any
 
 import httpx
+import psycopg2
 import pytest
+
+from services.api.app import create_app
+from services.api.config import Settings
 
 from .test_context_reads import Ctx, _dataset, client
 from .test_context_reads import ctx as ctx
@@ -80,6 +85,12 @@ async def _draft(api: httpx.AsyncClient, world: Ctx, *, cleared: bool = True) ->
     return str(made.json()["id"])
 
 
+def _unused_table(world: Ctx) -> uuid.UUID:
+    table = _dataset(world.seed, world.org, world.space, "quay")
+    _columns(world, table, "ma_cn")
+    return table
+
+
 def _unused_active(world: Ctx) -> uuid.UUID:
     return world.seed.row(
         "context.semantic_entity",
@@ -100,9 +111,63 @@ async def test_create_writes_a_draft_and_one_event(world: Ctx) -> None:
     view = read.json()
     assert view["status"] == "draft" and view["key_columns"] == ["ma_cn"]
     assert view["pending_change"]["action"] == "create" and view["check_result"] is None
+    assert view["pending_change"]["proposal_id"] is None
+    # The worker acts only on the change its event names.
+    request_id = _row(world, "chi_nhanh", "pending_change")["request_id"]
     assert _events(world, entity, "entity.created") == [
-        {"entity_id": entity, "data_space_id": str(world.space)}
+        {"entity_id": entity, "data_space_id": str(world.space), "request_id": request_id}
     ]
+
+
+async def test_create_strips_the_description(world: Ctx) -> None:
+    async with client(world) as api:
+        made = await api.post(
+            "/v1/entities",
+            json={
+                "code": "chi_nhanh",
+                "name": "Chi nhánh",
+                "description": " Nơi giao dịch.  ",
+                "primary_dataset_id": str(world.rows["branches"]),
+                "key_columns": ["ma_cn"],
+            },
+            headers=world.headers("steward"),
+        )
+    assert made.status_code == 201, made.text
+    assert _row(world, "chi_nhanh", "description") == "Nơi giao dịch."
+
+
+async def test_a_code_created_by_someone_else_at_the_same_moment_is_409(
+    world: Ctx, api_database: str
+) -> None:
+    # Another transaction holds the same code, not yet committed: the route's check sees nothing
+    # and its insert waits on the unique index, then collides once the other commits (23505 is
+    # the api's 409, kernel/problems.py).
+    other = psycopg2.connect(api_database)
+    with other.cursor() as cur:
+        cur.execute(
+            "INSERT INTO context.semantic_entity (id, org_id, data_space_id, code, name,"
+            " primary_dataset_id, key_columns, status) VALUES (%s, %s, %s, 'chi_nhanh', 'X', %s,"
+            " ARRAY['ma_cn'], 'draft')",
+            (str(uuid.uuid4()), str(world.org), str(world.space), str(_unused_table(world))),
+        )
+    async with client(world) as api:
+        made = asyncio.create_task(
+            api.post(
+                "/v1/entities",
+                json={
+                    "code": "chi_nhanh",
+                    "name": "Chi nhánh",
+                    "primary_dataset_id": str(world.rows["branches"]),
+                    "key_columns": ["ma_cn"],
+                },
+                headers=world.headers("steward"),
+            )
+        )
+        await asyncio.sleep(1)
+        other.commit()
+        other.close()
+        collided = await made
+    assert collided.status_code == 409, collided.text
 
 
 def _other_space_table(world: Ctx) -> str:
@@ -283,3 +348,79 @@ async def test_retire_needs_a_reason(world: Ctx) -> None:
     (event,) = _events(world, entity, "entity.retire_requested")
     assert event["reason"] == "Gộp vào khách hàng"
     assert event["requested_by"] == str(world.users["steward"])
+
+
+def _marker(world: Ctx, code: str, age: datetime.timedelta, **extra: str) -> None:
+    requested_at = datetime.datetime.now(datetime.UTC) - age
+    world.run(
+        "UPDATE context.semantic_entity SET pending_change = %s WHERE code = %s",
+        json.dumps(
+            {"action": "update", "fields": {"name": "A"}, "requested_at": requested_at.isoformat()}
+            | extra
+        ),
+        code,
+    )
+
+
+async def test_a_change_its_event_never_answered_stops_blocking_after_an_hour(world: Ctx) -> None:
+    hour = datetime.timedelta(hours=1, minutes=1)
+    async with client(world) as api:
+        _marker(world, "khach_hang", datetime.timedelta(minutes=5))
+        fresh = await _patch(api, world, "khach_hang", {"name": "B"})
+        _marker(world, "khach_hang", hour, proposal_id=str(uuid.uuid4()))
+        proposed = await _patch(api, world, "khach_hang", {"name": "B"})
+        _marker(world, "khach_hang", hour)
+        read = await api.get("/v1/entities/khach_hang", headers=world.headers("steward"))
+        lost = await _patch(api, world, "khach_hang", {"name": "B"})
+    assert [fresh.status_code, proposed.status_code] == [409, 409]
+    assert read.json()["pending_change"] is None
+    assert lost.status_code == 202, lost.text
+    assert lost.json()["pending_change"]["fields"] == {"name": "B"}
+
+
+async def test_a_draft_is_retired_at_once_and_frees_its_table(world: Ctx) -> None:
+    async with client(world) as api:
+        entity = await _draft(api, world, cleared=False)
+        waiting = await api.post(
+            "/v1/entities/chi_nhanh:retire",
+            json={"reason": "Sai"},
+            headers=world.headers("steward"),
+        )
+        world.run(
+            "UPDATE context.semantic_entity SET pending_change = NULL WHERE code = 'chi_nhanh'"
+        )
+        blank = await api.post(
+            "/v1/entities/chi_nhanh:retire", json={"reason": " "}, headers=world.headers("steward")
+        )
+        retired = await api.post(
+            "/v1/entities/chi_nhanh:retire",
+            json={"reason": "Sai mã"},
+            headers=world.headers("steward"),
+        )
+        again = await api.post(
+            "/v1/entities/chi_nhanh:retire",
+            json={"reason": "Sai mã"},
+            headers=world.headers("steward"),
+        )
+        replaced = await api.post(
+            "/v1/entities",
+            json={
+                "code": "chi_nhanh_2",
+                "name": "Chi nhánh",
+                "primary_dataset_id": str(world.rows["branches"]),
+                "key_columns": ["ma_cn"],
+            },
+            headers=world.headers("steward"),
+        )
+    assert [waiting.status_code, blank.status_code] == [409, 422]
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["status"] == "retired" and retired.json()["pending_change"] is None
+    assert again.status_code == 409, again.text
+    assert _events(world, entity, "entity.retire_requested") == []
+    assert replaced.status_code == 201, replaced.text
+
+
+def test_draft_answers_are_declared() -> None:
+    paths = create_app(Settings()).openapi()["paths"]
+    assert {"200", "202"} <= paths["/v1/entities/{key}"]["patch"]["responses"].keys()
+    assert {"200", "202"} <= paths["/v1/entities/{key}:retire"]["post"]["responses"].keys()

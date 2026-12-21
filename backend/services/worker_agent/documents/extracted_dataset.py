@@ -50,8 +50,8 @@ from libs import tabular
 from libs.dataagent_db import scoped_session, uuid7, versioning
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import document as doc
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.events import Event, Handler
 
 log = logging.getLogger(__name__)
 

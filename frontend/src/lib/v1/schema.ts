@@ -2672,7 +2672,8 @@ export interface paths {
         put?: never;
         /**
          * Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)
-         * @description Asked for, decided by someone else; the entity stays active until then.
+         * @description An active entity: asked for, decided by someone else, active until then (202). A draft
+         *     never reached the agent, so it is retired at once and frees its table (200).
          */
         post: operations["retireEntity"];
         delete?: never;
@@ -3827,7 +3828,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Xoá job đã ngừng, giữ dữ liệu đã nạp và lịch sử chạy (thêm 21/12/2026)
+         * @description Only a job that no longer runs: the loaded table and the run history stay.
+         */
+        delete: operations["deleteIngestionJob"];
         options?: never;
         head?: never;
         /** Sửa job */
@@ -13265,6 +13270,8 @@ export interface components {
             fields: {
                 [key: string]: unknown;
             };
+            /** Proposal Id */
+            proposal_id?: string | null;
             /**
              * Requested At
              * Format: date-time
@@ -14867,6 +14874,18 @@ export interface components {
             /** Validation */
             validation: unknown;
         };
+        /** FiledPeriodView */
+        FiledPeriodView: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Period Label */
+            period_label: string;
+            /** Version */
+            version: number;
+        };
         /** FindingResolve */
         FindingResolve: {
             /**
@@ -15953,6 +15972,8 @@ export interface components {
             paused_at: string | null;
             /** Paused Reason */
             paused_reason: string | null;
+            /** Retry At */
+            retry_at?: string | null;
             /**
              * Retry Policy
              * @default backoff_3
@@ -15970,8 +15991,15 @@ export interface components {
              * Format: uuid
              */
             source_id: string;
+            /** Source Name */
+            source_name: string;
             /** Source Object */
             source_object: string;
+            /**
+             * Source State
+             * @enum {string}
+             */
+            source_state: "in_use" | "untested" | "paused" | "archived" | "deleted";
             /** Status */
             status: string;
             /** Target Dataset Id */
@@ -20737,6 +20765,11 @@ export interface components {
              * @default []
              */
             figures: components["schemas"]["ReceiptFigureView"][];
+            /**
+             * Filed Periods
+             * @default []
+             */
+            filed_periods: components["schemas"]["FiledPeriodView"][];
             /** Freshness */
             freshness: unknown;
             /** Frontier Used */
@@ -25619,6 +25652,13 @@ export interface components {
              * @enum {string}
              */
             level: "read" | "write_derived" | "external_send" | "system_action";
+            /**
+             * Provider
+             * @default native
+             */
+            provider: string;
+            /** Restricted Agent Kinds */
+            restricted_agent_kinds?: string[];
         };
         /**
          * Accepted
@@ -46791,6 +46831,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A draft, edited and sent again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityView"];
+                };
+            };
             /** @description Successful Response */
             202: {
                 headers: {
@@ -46917,6 +46966,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A draft, retired at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityView"];
+                };
+            };
             /** @description Successful Response */
             202: {
                 headers: {
@@ -55502,6 +55560,116 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Page_IngestionJobSummary_"];
                 };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    deleteIngestionJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {

@@ -38,7 +38,7 @@ from sqlalchemy.dialects.postgresql import insert
 from libs.contracts.hitl_subject import SubjectKind
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, inbox, pipeline, skill
-from services.worker_agent.events import Event, Handler
+from libs.dataagent_db.outbox_relay import Event, Handler
 
 logger = logging.getLogger(__name__)
 
@@ -616,6 +616,7 @@ async def decided(event: Event) -> None:
         # accepted for good.
         logger.exception("proposal %s: its owning service failed to apply it", proposal["id"])
         outcome = False
+        await semantic_review.release(event, proposal)
     accepted = event.payload.get("status") == "accepted"
     if accepted:
         await _finish(event, proposal["id"], "applied" if outcome else "apply_failed")

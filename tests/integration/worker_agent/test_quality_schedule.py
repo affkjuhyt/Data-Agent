@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from services.worker_agent import quality
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 from services.worker_agent.schedules import targets
 

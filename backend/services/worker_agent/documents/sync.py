@@ -45,9 +45,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs import document_intake
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import document as doc
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import questions
 from services.worker_agent.documents import extracted_dataset
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.secrets import Credentials, SecretUnavailable
 
 log = logging.getLogger(__name__)

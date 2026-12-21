@@ -29,6 +29,7 @@ import re
 import uuid
 
 from libs.contracts.v1.errors import ErrorCode, NextAction, Refusal
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import (
     turn_trace,
 )
@@ -55,7 +56,6 @@ from services.worker_agent.agentic.turn.state import MODEL_DOWN, State, _end_wit
 from services.worker_agent.agentic.workspace import (
     number,
 )
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway
 from services.worker_agent.progress import is_cancel_requested, publish
 

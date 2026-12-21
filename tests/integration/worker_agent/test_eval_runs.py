@@ -7,10 +7,10 @@ import uuid
 
 import pytest
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import proposals
 from services.worker_agent.eval_jobs import launch, scoring
 from services.worker_agent.eval_runs import run_eval
-from services.worker_agent.events import Event
 
 from .test_questions import ask
 

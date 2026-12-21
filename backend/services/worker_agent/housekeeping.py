@@ -30,10 +30,11 @@ import uuid
 from collections import Counter
 
 import aioboto3
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, inbox, ingest, notify, org
+from libs.dataagent_db.models import catalog, context, inbox, ingest, notify, org
+from services.worker_agent.semantic_review import marked
 from services.worker_agent.uploads import store_config
 
 logger = logging.getLogger(__name__)
@@ -228,7 +229,7 @@ async def check_freshness(org_id: uuid.UUID, now: datetime.datetime) -> int:
                     .where(r.job_id == j.id, r.status == "succeeded")
                     .scalar_subquery(),
                     j.created_at,
-                ).where(j.org_id == org_id, j.status == "active")
+                ).where(j.org_id == org_id, j.status == "active", j.deleted_at.is_(None))
             )
         ).all()
     late: dict[uuid.UUID, str] = {}
@@ -276,7 +277,8 @@ async def check_freshness(org_id: uuid.UUID, now: datetime.datetime) -> int:
 
 async def expire_proposals(org_id: uuid.UUID, now: datetime.datetime) -> int:
     """Proposals still waiting at their expires_at: expired, with the approval card that asked
-    for them; each Data Space's steward is told, once per proposal."""
+    for them, and an entity's change waiting on one ends with it; each Data Space's steward is
+    told, once per proposal."""
     p = inbox.Proposal
     async with scoped_session(INBOX_ROLE, org_id) as session:
         rows = (
@@ -289,6 +291,9 @@ async def expire_proposals(org_id: uuid.UUID, now: datetime.datetime) -> int:
         if not rows:
             return 0
         gone = [(row.id, row.title, row.data_space_id) for row in rows]
+        entities = [
+            (row.target_ref, row.id) for row in rows if row.kind == "entity" and row.target_ref
+        ]
         for row in rows:
             row.status, row.updated_at = "expired", now
         for card in (
@@ -303,6 +308,12 @@ async def expire_proposals(org_id: uuid.UUID, now: datetime.datetime) -> int:
             card.status, card.resolved_at, card.updated_at = "expired", now, now
     spaces = {space for _, _, space in gone if space is not None}
     async with scoped_session("svc_context", org_id) as session:
+        for entity_id, pid in entities:
+            await session.execute(
+                update(context.SemanticEntity)
+                .where(marked(entity_id, "proposal_id", pid))
+                .values(pending_change=None)
+            )
         stewards = dict(
             (
                 await session.execute(

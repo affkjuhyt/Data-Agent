@@ -306,7 +306,7 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
           tone: 'error',
           message: `Đã lưu ${form.name}, nhưng chưa tạo được job nạp cho ${[
             ...new Set(loaded.failed.map((f) => f.table)),
-          ].join(', ')} (${loaded.failed[0].message}). Tạo job còn thiếu ở Dữ liệu · Job nạp.`,
+          ].join(', ')} (${loaded.failed[0].message}). Tạo job còn thiếu ở Dữ liệu · Lượt nạp.`,
         });
       else
         toast({
@@ -1079,7 +1079,7 @@ function Assign({
               </Field>
             </div>
             <p className="text-muted-foreground da-caption">
-              Thử lại khi lỗi, giữ bản ghi lỗi 30 ngày. Sửa từng job sau ở Dữ liệu · Job nạp.
+              Thử lại khi lỗi, giữ bản ghi lỗi 30 ngày. Sửa từng job sau ở Dữ liệu · Lượt nạp.
             </p>
           </section>
         )}

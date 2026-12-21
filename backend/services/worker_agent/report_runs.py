@@ -42,11 +42,11 @@ from libs.dataagent_db.models import catalog, context, inbox, monitor, notify
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
+from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected
 from services.worker_agent import digests, report_conclusion, storage
 from services.worker_agent.channels import gateway
 from services.worker_agent.channels.cards import report_card
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.exports import Sheet, write_xlsx
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.executor import QueryOutcome, bound_sql, run_query

@@ -11,8 +11,8 @@ import psycopg2
 import pytest
 from psycopg2.extras import Json
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import schema_changes, schema_scans
-from services.worker_agent.events import Event
 from services.worker_agent.query.secrets import StaticReader
 
 from .conftest import Seed

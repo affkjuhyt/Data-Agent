@@ -85,7 +85,7 @@ export default function JobSetupPage() {
       isEmpty={(page) => page.items.length === 0}
       empty={
         <div className="flex flex-col">
-          <PageHeader bordered breadcrumb={['Dữ liệu', 'Job nạp', 'Mới']} title="Job nạp mới" />
+          <PageHeader bordered breadcrumb={['Dữ liệu', 'Lượt nạp', 'Mới']} title="Job nạp mới" />
           <EmptyState
             className="m-da-3xl"
             icon="refresh"
@@ -172,7 +172,7 @@ function JobForm({ candidates, initial }: { candidates: JobCandidate[]; initial:
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
-        breadcrumb={['Dữ liệu', 'Job nạp', 'Mới']}
+        breadcrumb={['Dữ liệu', 'Lượt nạp', 'Mới']}
         title={`Job nạp · ${candidate.table_name}`}
         actions={
           <>

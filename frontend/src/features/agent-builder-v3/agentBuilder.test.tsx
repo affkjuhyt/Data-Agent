@@ -104,6 +104,28 @@ describe('CreateAgentPage', () => {
     expect(sent?.kind).toBe('reconcile');
   });
 
+  it('offers an agent-kind select and sends the chosen kind on create', async () => {
+    let sent: { kind: string } | undefined;
+    server.use(
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    // The draft proposes a kind; the creator may change it before creating.
+    fireEvent.click(await screen.findByRole('button', { name: 'Loại agent' }, SLOW));
+    fireEvent.click(await screen.findByRole('option', { name: 'Báo cáo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(sent?.kind).toBe('report'));
+  });
+
   it('a short-named template drafts at once and its config is created as drafted', async () => {
     const id = '00000000-0000-4000-8000-00000000abcd';
     const config = {
@@ -316,6 +338,68 @@ describe('AgentConfigPage', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Câu hỏi có hơn một cách hiểu hợp lệ' }),
     ).not.toBeChecked();
+  });
+
+  it('adds a tool (hiding ones its kind may not use) and turns skills off into a new version', async () => {
+    let sent: { tools: { tool: string; requires_checkpoint: boolean }[]; skill_ids?: string[] };
+    server.use(
+      http.post('*/v1/agents/:id/configs', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return HttpResponse.json({ id: 'cfg-x', status: 'draft' }, { status: 201 });
+      }),
+    );
+    routeId = 'agent-reconcile';
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm công cụ' }));
+    const dialog = await screen.findByRole('dialog');
+    // report.publish is restricted to the "report" kind; agent-reconcile is a monitor.
+    expect(within(dialog).queryByText('report.publish')).toBeNull();
+    const row = within(dialog).getByText('doc.search').closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Gắn' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xong' }));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Không dùng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' }));
+    await waitFor(() => expect(sent).toBeDefined());
+    expect(sent!.tools.map((t) => t.tool)).toContain('doc.search');
+    expect(sent!.tools.find((t) => t.tool === 'doc.search')!.requires_checkpoint).toBe(false);
+    expect(sent!.skill_ids ?? []).toEqual([]);
+  });
+
+  it('selects skills through the picker, sending the chosen set', async () => {
+    let sent: { skill_ids?: string[] };
+    server.use(
+      http.post('*/v1/agents/:id/configs', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return HttpResponse.json({ id: 'cfg-x', status: 'draft' }, { status: 201 });
+      }),
+    );
+    routeId = 'agent-reconcile';
+    wrap(<AgentConfigPage />);
+    await screen.findByText('Đỗ Hải Yến (chủ sở hữu)');
+    // Switching to "Chọn riêng" opens the picker (the agent starts with no skills).
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn riêng' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Chọn 0' })).toBeInTheDocument();
+    const boxes = within(dialog).getAllByRole('checkbox');
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chọn 2' }));
+    expect(await screen.findByText('2 kỹ năng đã chọn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' }));
+    await waitFor(() => expect(sent).toBeDefined());
+    expect(sent!.skill_ids).toHaveLength(2);
+  });
+
+  it('shows tools and skills read-only without the manage capability', async () => {
+    held.capabilities = new Set();
+    routeId = 'agent-reconcile';
+    wrap(<AgentConfigPage />);
+    await screen.findByText('Đỗ Hải Yến (chủ sở hữu)');
+    expect(screen.queryByRole('button', { name: 'Thêm công cụ' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Không dùng' })).toBeNull();
+    held.capabilities = new Set(['create_agent']);
   });
 
   it('edits a schedule and turns a trigger off, sending the whole set back', async () => {

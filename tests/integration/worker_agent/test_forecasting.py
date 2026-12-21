@@ -18,9 +18,9 @@ from urllib.parse import urlsplit
 import psycopg2
 import pytest
 
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from libs.forecast_fit import Candidate, FitResult, Forecast, Point
 from services.worker_agent import forecasting, storage
-from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 from services.worker_agent.query.secrets import StaticReader
 

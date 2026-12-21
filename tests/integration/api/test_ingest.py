@@ -469,6 +469,41 @@ async def test_job_list_carries_the_last_run_lag_and_pending_dlq(ds: Space) -> N
         assert bogus.status_code == 422
 
 
+async def test_a_job_waiting_for_its_retry_shows_the_failure_and_when_it_tries_again(
+    ds: Space,
+) -> None:
+    job = ds.job()
+    failed = ds.run(job, status="failed", failure_kind="transient")
+    retry = ds.run(job)
+
+    def queue(at: str) -> None:
+        ds.seed.row(
+            "ingest.outbox",
+            org_id=ds.org,
+            aggregate_type="job_run",
+            aggregate_id=retry,
+            event_type="job_run.backfill_requested",
+            payload=json.dumps({"job_id": str(job), "retry_of": "x"}),
+            next_attempt_at=at,
+        )
+
+    async def listed(api: httpx.AsyncClient) -> dict[str, Any]:
+        [item] = (await api.get("/v1/jobs", headers=ds.headers("engineer"))).json()["items"]
+        return item
+
+    async with client(ds) as api:
+        queue("2999-01-01T00:00:00Z")
+        waiting = await listed(api)
+        assert waiting["last_run"]["id"] == str(failed)
+        assert waiting["retry_at"].startswith("2999-01-01")
+        ds.one(
+            "UPDATE ingest.outbox SET next_attempt_at = now() WHERE org_id = %s RETURNING id",
+            ds.org,
+        )
+        started = await listed(api)
+        assert (started["last_run"]["id"], started["retry_at"]) == (str(retry), None)
+
+
 async def test_engineer_edits_a_job(ds: Space) -> None:
     job = ds.job()
     async with client(ds) as api:
@@ -540,6 +575,62 @@ async def test_pause_needs_a_reason_and_resume_carries_on(ds: Space) -> None:
         assert refused.status_code == 403
         other = await api.post(f"{url}:resume", headers=ds.headers("engineer", ds.other))
         assert other.status_code == 404
+
+
+@pytest.mark.parametrize("gone", ["untested", "paused", "archived", "deleted"])
+async def test_a_job_of_a_source_not_in_use_says_so_runs_nothing_and_can_be_deleted(
+    ds: Space, gone: str
+) -> None:
+    job, drifted = ds.job(), ds.job(status="schema_drift")
+    paused = ds.job(status="paused", paused_reason="bảo trì", paused_at="2026-10-10T01:00:00Z")
+    connection = ds.seed.row(
+        "catalog.connection", org_id=ds.org, data_space_id=ds.space, name="DB", kind="postgresql"
+    )
+    ds.one(
+        "UPDATE catalog.source SET connection_id = %s, status = %s,"
+        " deleted_at = CASE WHEN %s = 'deleted' THEN now() END WHERE id = %s RETURNING id",
+        connection,
+        {"untested": "draft", "deleted": "archived"}.get(gone, gone),
+        gone,
+        ds.source,
+    )
+    days = {"from": "2026-09-01", "to": "2026-09-30"}
+    async with client(ds) as api:
+        headers = ds.headers("engineer")
+        listed = (await api.get("/v1/jobs", headers=headers)).json()["items"]
+        assert {(j["source_name"], j["source_state"]) for j in listed} == {("lai-suat-db", gone)}
+        for url, body in (
+            (f"/v1/jobs/{job}:backfill", days),
+            (f"/v1/jobs/{paused}:resume", None),
+            (f"/v1/jobs/{drifted}:resolve-drift", {"action": "rebuild_full"}),
+        ):
+            refused = await api.post(url, json=body, headers=headers)
+            assert (refused.status_code, refused.json()["code"]) == (409, "invalid_state"), url
+        assert ds.one("SELECT count(*) FROM ingest.job_run WHERE org_id = %s", ds.org) == 0
+        assert (await api.delete(f"/v1/jobs/{job}", headers=headers)).status_code == 204
+
+
+async def test_only_a_job_that_no_longer_runs_is_deleted_and_its_history_stays(ds: Space) -> None:
+    job = ds.job()
+    ds.run(job, status="succeeded")
+    url = f"/v1/jobs/{job}"
+    async with client(ds) as api:
+        headers = ds.headers("engineer")
+        running = await api.delete(url, headers=headers)
+        assert (running.status_code, running.json()["code"]) == (409, "invalid_state")
+        await api.post(f"{url}:pause", json={"reason": "thôi dùng"}, headers=headers)
+        backfill = await api.post(
+            f"{url}:backfill", json={"from": "2026-09-01", "to": "2026-09-30"}, headers=headers
+        )
+        assert backfill.status_code == 409
+        assert (await api.delete(url, headers=ds.headers("analyst"))).status_code == 403
+        elsewhere = await api.delete(url, headers=ds.headers("engineer", ds.other))
+        assert elsewhere.status_code == 404
+        assert (await api.delete(url, headers=headers)).status_code == 204
+        assert (await api.get("/v1/jobs", headers=headers)).json()["items"] == []
+        assert (await api.delete(url, headers=headers)).status_code == 404
+    assert ds.one("SELECT count(*) FROM ingest.job_run WHERE job_id = %s", job) == 1
+    assert [kind for kind, _ in ds.events(job)] == ["ingestion_job.paused", "ingestion_job.deleted"]
 
 
 async def test_a_drifted_job_resumes_only_once_the_drift_is_resolved(ds: Space) -> None:

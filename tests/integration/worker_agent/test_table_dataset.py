@@ -15,12 +15,12 @@ import pytest
 from psycopg2.extras import Json
 
 from libs.dataagent_db import scoped_session
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.agentic.tools.base import ToolContext
 from services.worker_agent.agentic.tools.doc_tables import SumDocumentTables, SumDocumentTablesArgs
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.documents import table_dataset
-from services.worker_agent.events import Event
 from services.worker_agent.sqlgen.space import load_space
 
 from .conftest import Seed

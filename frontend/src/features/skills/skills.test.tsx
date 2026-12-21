@@ -200,6 +200,21 @@ describe('SkillsToolsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Đối soát hai nguồn/ }));
     expect(navigate).toHaveBeenCalledWith('agents', 'SKILL_RUN', 'sk-reconcile');
   });
+
+  it('offers a source facet and names the source in the detail panel', async () => {
+    wrap(<SkillsToolsPage />);
+    await screen.findByText('query.run');
+    // Facets start collapsed under matchMedia:false; open them to see the "Nguồn" group.
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
+    const filters = screen.getByRole('complementary', { name: 'Bộ lọc' });
+    expect(within(filters).getByText('Nguồn')).toBeInTheDocument();
+    expect(within(filters).getByRole('checkbox', { name: /Tích hợp sẵn/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('row', { name: 'Mở notify.send' }));
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(within(panel).getByText('Nguồn')).toBeInTheDocument();
+    expect(within(panel).getByText('Tích hợp sẵn')).toBeInTheDocument();
+  });
 });
 
 describe('tools and skills show what the api has', () => {

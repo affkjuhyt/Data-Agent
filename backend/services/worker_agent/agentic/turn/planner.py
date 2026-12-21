@@ -13,6 +13,7 @@ from services.worker_agent.agentic import (
     prompts,
     specialists,
 )
+from services.worker_agent.agentic import data_elements as space_data_elements
 from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import notes as space_notes
 from services.worker_agent.agentic import plan as p
@@ -151,6 +152,8 @@ def _situation(s: State) -> str:
         parts.append(space_notes.render(s.business_notes))
     if s.glossary:
         parts.append(space_glossary.render(s.ctx.question, s.glossary))
+    if s.data_elements:
+        parts.append(space_data_elements.render(s.ctx.question, s.data_elements))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
     knowing = _knowledge_mode(s.ctx)
     if knowing:

@@ -234,7 +234,7 @@ Mỗi màn chọn một mẫu; không tự chế mẫu mới khi một mẫu dư
 
 | Mẫu | Bố cục | Dùng cho |
 | --- | --- | --- |
-| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
+| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
 | **B. Bàn làm việc** | trái: danh sách bước hoặc đối tượng · giữa: trình soạn (SQL, công thức) · dưới hoặc phải: lưới kết quả có kiểu cột, số dòng, nút Chạy; tab Kết quả · Vết · Log | SQL, Chuẩn bị dữ liệu, bước của Pipeline, Kỹ năng |
 | **C. Dựng biểu đồ** | trái: trường dữ liệu · trên: kệ "Hiển thị" và "Theo" · phải: tuỳ chọn dạng accordion · giữa: biểu đồ, xuất | Khám phá |
 | **D. Đồ thị** | canvas nút-cạnh, phóng to, tìm nút · chọn nút mở panel chi tiết với thao tác | Lineage, luồng Pipeline, Semantic models |
@@ -290,7 +290,12 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   phiên bản đang chạy; hàng loạt khoá, mở khoá, cho nghỉ hưu (`:retire`, 409 kèm lý do từng agent; `useBulkAction`
   ghép tên agent với lý do). Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy, ở trang lượt.
   `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
-  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
+  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Aside "Quyền và công cụ" sửa được khi có
+  `create_agent`: "Công cụ" là danh sách gắn được, nút "Thêm công cụ" mở `ToolLibrary` chế độ `pick` trong `Dialog`
+  (ẩn công cụ `system` và công cụ `restricted_agent_kinds` không chứa loại agent; checkpoint theo BR-70 — gửi ra
+  ngoài luôn bật, ghi derived theo mức tự chủ); "Kỹ năng" là `Segmented` Off/All/Selected (Selected mở
+  `SkillPickerDialog`, All chụp mọi kỹ năng trong phạm vi lúc lưu). Thay đổi gộp vào nút "Lưu thành phiên bản"; người
+  không quản thấy `Fact` chỉ đọc. `create_config` là chốt quyền thật (invariant 13, BR-70). Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
   triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
   Mục "Câu hỏi gợi ý" của tab Cấu hình (`SuggestedQuestions`): tối đa 6 câu, thêm, xoá, Lên/Xuống, lưu bằng `PATCH` kèm
   `If-Match` (412 thì đọc lại, 422 hiện lời của api); người không có `create_agent` hay không `can_manage` chỉ đọc. Nút
@@ -331,24 +336,32 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   chạy lại bộ, sửa case (`PATCH /v1/eval-items/{id}`, đổi đáp án phải có lý do). `EvalReport` là bảng lượt và câu
   sai chung của timeline và `ContextEvalPage`. Mở bằng id agent không có đợt nào đang chạy hay chờ duyệt (nút "Đánh giá" của
   `AgentConfigPage`) thì rơi vào tab Dòng thời gian của agent đó; ở danh sách, timeline có chọn agent.
-- **Tools và Skills** (`ManagePage`): panel công cụ hiện checkpoint mặc định và agent đang dùng, đọc chi tiết từng
-  agent khi panel mở (chưa có route tổng hợp). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang
-  thử, bản thay thế; trang phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
+- **Tools và Skills**: công cụ dùng component chung `ToolLibrary` (trên `ManagePage`), nhóm theo **nguồn**
+  (`provider` ở `GET /v1/tools`: facet "Nguồn" = "Tích hợp sẵn" hôm nay; công cụ MCP chiều ra là nguồn riêng khi
+  wire-into-agent Part A lên) kèm facet mức quyền; panel chi tiết nêu nguồn, checkpoint mặc định và agent đang dùng
+  (đọc từng agent khi panel mở, chưa có route tổng hợp). Cùng component có chế độ `pick` cho dialog chọn công cụ của
+  builder (§trên). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang thử, bản thay thế; trang
+  phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
 - **Agent → Agent** (`OrchestrationPage`): danh sách lượt có con (`GET /v1/runs?has_children`), cây nhiệm vụ,
   huỷ, chạy lại (ẩn khi đã có nhánh chạy lại sau), sửa kế hoạch lượt dẫn. Sự kiện của lượt dẫn đọc bằng polling
   5 giây cho `steward`, dừng khi `done`. Quy ước `agent_call` và nghỉ hưu: [agent](agent.md) §17.
 - **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
 - **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
-  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Mẫu đọc từ `GET /v1/agent-templates` (cùng nguồn
-  với onboarding), gửi `template_ref` là id mẫu.
+  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Ô **Loại agent** (`Select`, nhãn từ
+  `features/agents/agentKind.ts`) chọn `kind` lúc tạo, mặc định theo draft/mẫu, gửi kèm `AgentCreate.kind`; cố định
+  sau khi tạo (đổi loại có thể phạm `restricted_agent_kinds` của công cụ đã gắn). Mẫu đọc từ `GET /v1/agent-templates`
+  (cùng nguồn với onboarding), gửi `template_ref` là id mẫu.
 - **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
   /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
 - **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ. `steward` tạo thực thể
   ("Tạo thực thể": mã, tên, mô tả, bảng từ `GET /v1/datasets`, cột khoá chọn từ `GET /v1/datasets/{id}`), sửa
   ("Sửa", chỉ gửi trường đổi; bảng và khoá tắt kèm lý do khi đã có chiều, measure hay chỉ số dùng) và ngừng dùng
-  (bắt buộc lý do), mọi thay đổi chờ duyệt ([api](api.md) §8.1). Thực thể `draft` vẽ viền đứt, nhãn "nháp · chờ
-  duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi duyệt lại"; `retired` không vẽ. Khi
-  có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể (`SubjectRequests`), hai nút tắt;
+  (bắt buộc lý do; bản nháp ngừng dùng ngay, thực thể `active` chờ duyệt), mọi thay đổi khác chờ duyệt
+  ([api](api.md) §8.1); lý do không ngừng dùng được hiện thành chữ. Thực thể mới tạo được chọn ngay. Thực thể
+  `draft` vẽ viền đứt, nhãn "nháp · chờ duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi
+  duyệt lại", thực thể `active` có lần kiểm sau lần đổi cuối trượt hiện "Thay đổi gần nhất không được gửi duyệt:
+  <lý do>"; `retired` không vẽ. Khi có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể
+  (`SubjectRequests`), hai nút tắt;
   `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
   quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
   `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
@@ -616,7 +629,9 @@ dòng, dòng nào không có thì không vẽ (`useTurnFiles`).
 | CSV · `<tên khối>` | mỗi khối `table`, `chart` có dòng (câu trả lời cũ: kết quả của nó) | Tải các dòng khối mang, như "Tải CSV" của `ResultCard` (cùng `blockData`) |
 
 Các lần xuất đọc từ `GET /v1/answers/{id}/exports` ([api](api.md) §7.11) qua TanStack Query, đọc lại mỗi 2 giây khi
-còn job `queued` hay `running`; nên tệp chờ duyệt (BR-85) vẫn ở đó sau khi tải lại trang. Danh sách không mang link:
+còn job `queued` hay `running`, mỗi 15 giây khi còn job `waiting_approval` (duyệt ở hộp thư không báo về màn này), và
+không đọc khi tab trình duyệt ẩn (`exportsPollMs`). Tệp chờ duyệt (BR-85) vì thế vẫn ở đó sau khi tải lại trang, và tự
+chuyển sang `Đang tạo` rồi `Sẵn sàng` sau khi được duyệt. Danh sách không mang link:
 Tải đọc `GET /v1/exports/{id}`, route ký link và ghi audit, rồi trình duyệt theo link đó. Tệp Excel chỉ do server tạo.
 
 ### 5.8 Tài liệu trong câu trả lời
@@ -663,7 +678,12 @@ in, bảng rộng xuống dòng trong ô và chữ nhỏ lại, biểu đồ r�
 khung hình) và vẽ không hoạt ảnh ở bản tài liệu, nên bản in có đủ cột và đường ngay khi hộp in mở. KPI, hình và dòng
 bảng không bị cắt giữa trang, bảng dài lặp hàng đầu; đoạn văn thì chảy sang trang sau. Thanh nút và mục lục ẩn khi in
 (`print:hidden`). Cuối bản in, một lần, là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ in, đặt ở
-`beforeprint` cho cả nút lẫn Ctrl+P> · dữ liệu tới <`knowledge_at` khi hỏi "Như tại…", không thì giờ trả lời> · Biên nhận <số>". Bản in chỉ có những
+`beforeprint` cho cả nút lẫn Ctrl+P> · <mốc của số> · Biên nhận <số>". Mốc của số theo cách đọc dữ liệu. Khi hỏi "Số đã chốt":
+"số đã chốt kỳ <kỳ> (lần chốt <n>, ngày nghiệp vụ <ngày>)" cho mỗi lần chốt mà biên nhận đọc
+(`filed_periods` của `GET /v1/answers/{id}/receipt`: lần chốt của các query run `period_snapshot` mà số trỏ tới, cũ trước).
+Không có biên nhận thì "số đã chốt của kỳ kết thúc <ngày>" theo `question.as_of` (worker ghi ngày nghiệp vụ, AC-10-01-01).
+Không đọc được kỳ nào thì nói vậy. Còn lại, "dữ liệu như đã biết tại <`knowledge_at`>" khi hỏi "Như tại…", không thì "dữ liệu
+tới <giờ trả lời>". Bản in chỉ có những
 gì người đọc thấy trên màn, qua đúng route và quyền của chat; biểu đồ là SVG, font tiếng Việt của trình duyệt.
 Không có dòng audit "đã xuất PDF", và người dùng chọn "Lưu thành PDF" trong hộp in. PDF dựng ở server và ảnh PNG
 của biểu đồ chưa làm.

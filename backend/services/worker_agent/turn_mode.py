@@ -26,8 +26,8 @@ from typing import Literal
 from libs import metrics
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.agentic import deep_skill, investigation
-from services.worker_agent.events import Event
 from services.worker_agent.query.scope import can_ask_data_space
 
 logger = logging.getLogger(__name__)

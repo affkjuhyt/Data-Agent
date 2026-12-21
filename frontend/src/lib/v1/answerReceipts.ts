@@ -121,6 +121,8 @@ export interface AnswerReceipt {
   models: ReceiptModel[];
   /** a frontier model was called in this turn */
   frontier_used: boolean;
+  /** the period closes its filed figures were read from, oldest first */
+  filed_periods: { label: string; business_date: string; version: number }[];
 }
 
 const STATE: Record<string, ReceiptFigure['state']> = {
@@ -202,6 +204,11 @@ export const readReceipt = (raw: ReceiptWire): AnswerReceipt => ({
   ),
   models: readModels(raw.models),
   frontier_used: raw.frontier_used,
+  filed_periods: (raw.filed_periods ?? []).map((p) => ({
+    label: p.period_label,
+    business_date: p.business_date,
+    version: p.version,
+  })),
 });
 
 export const getAnswerReceipt = async (answerId: string) =>

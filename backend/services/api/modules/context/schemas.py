@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
+import re
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -184,6 +185,88 @@ class MetricDetail(MetricView):
 # ---------------------------------------------------------------- relationships, synonyms, examples
 
 
+DataElementBaseType = Literal["text", "integer", "decimal", "boolean", "date", "timestamp", "enum"]
+
+
+def _check_data_element_domain(m: DataElementCreate | DataElementPatch) -> None:
+    if m.min_value is not None and m.max_value is not None and m.min_value > m.max_value:
+        raise ValueError("min_value > max_value")
+    if m.min_length is not None and m.max_length is not None and m.min_length > m.max_length:
+        raise ValueError("min_length > max_length")
+    if m.validation_pattern is not None:
+        try:
+            re.compile(m.validation_pattern)
+        except re.error as exc:
+            raise ValueError(f"validation_pattern does not compile: {exc}") from exc
+
+
+class DataElementCreate(BaseModel):
+    """DF-36: a reusable business value-domain standard."""
+
+    code: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
+    name: str = Field(min_length=1, max_length=200)
+    base_type: DataElementBaseType
+    description: str | None = Field(default=None, max_length=4_000)
+    unit: str | None = Field(default=None, max_length=100)
+    decimals: int | None = Field(default=None, ge=0, le=18)
+    format: str | None = Field(default=None, max_length=100)
+    min_value: decimal.Decimal | None = None
+    max_value: decimal.Decimal | None = None
+    min_length: int | None = Field(default=None, ge=0)
+    max_length: int | None = Field(default=None, ge=0)
+    validation_pattern: str | None = Field(default=None, max_length=500)
+    allowed_values: list[str] = Field(default_factory=list, max_length=1_000)
+    example_value: str | None = Field(default=None, max_length=1_000)
+
+    @model_validator(mode="after")
+    def _coherent(self) -> DataElementCreate:
+        _check_data_element_domain(self)
+        return self
+
+
+class DataElementPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    base_type: DataElementBaseType | None = None
+    description: str | None = Field(default=None, max_length=4_000)
+    unit: str | None = Field(default=None, max_length=100)
+    decimals: int | None = Field(default=None, ge=0, le=18)
+    format: str | None = Field(default=None, max_length=100)
+    min_value: decimal.Decimal | None = None
+    max_value: decimal.Decimal | None = None
+    min_length: int | None = Field(default=None, ge=0)
+    max_length: int | None = Field(default=None, ge=0)
+    validation_pattern: str | None = Field(default=None, max_length=500)
+    allowed_values: list[str] | None = Field(default=None, max_length=1_000)
+    example_value: str | None = Field(default=None, max_length=1_000)
+
+    @model_validator(mode="after")
+    def _coherent(self) -> DataElementPatch:
+        _check_data_element_domain(self)
+        return self
+
+
+class DataElementView(View):
+    id: uuid.UUID
+    data_space_id: uuid.UUID
+    code: str
+    name: str
+    description: str | None
+    base_type: str
+    unit: str | None
+    decimals: int | None
+    format: str | None
+    min_value: decimal.Decimal | None
+    max_value: decimal.Decimal | None
+    min_length: int | None
+    max_length: int | None
+    validation_pattern: str | None
+    allowed_values: list[str]
+    example_value: str | None
+    status: str
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+
 class RelationshipCreate(BaseModel):
     from_dataset_id: uuid.UUID
     from_columns: list[str] = Field(min_length=1, max_length=16)
@@ -236,10 +319,13 @@ def _distinct(columns: list[str] | None) -> None:
         raise ValueError("key_columns must not repeat a column")
 
 
+EntityDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4_000)]
+
+
 class EntityCreate(BaseModel):
     code: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
     name: EntityName
-    description: str | None = Field(default=None, max_length=4_000)
+    description: EntityDescription | None = None
     primary_dataset_id: uuid.UUID
     key_columns: KeyColumns
 
@@ -253,7 +339,7 @@ class EntityPatch(BaseModel):
     """Only the fields sent count; description may be sent as null to clear it."""
 
     name: EntityName | None = None
-    description: str | None = Field(default=None, max_length=4_000)
+    description: EntityDescription | None = None
     primary_dataset_id: uuid.UUID | None = None
     key_columns: KeyColumns | None = None
 
@@ -274,6 +360,8 @@ class EntityPendingChange(BaseModel):
     action: Literal["create", "update", "retire"]
     fields: dict[str, Any]
     requested_at: datetime.datetime
+    # The proposal it waits in; null until the worker has checked it and opened one.
+    proposal_id: uuid.UUID | None = None
 
 
 class EntityView(View):
@@ -290,7 +378,7 @@ class EntityView(View):
     relationships: list[EntityRelationship] = Field(default_factory=list)
     # A change waiting for review; the row keeps its values until it is accepted.
     pending_change: EntityPendingChange | None = None
-    # The key check of the last submission (ok, reason, checked_at).
+    # The key check of the last submission (passed, reason, checked_at).
     check_result: dict[str, Any] | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime

@@ -16,10 +16,12 @@ from libs.contracts.v1 import trust as answer_trust
 from libs.contracts.v1.errors import ErrorCode, Refusal
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import qa
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import (
     clarify_policy,
 )
 from services.worker_agent.agentic import budget as agent_budget
+from services.worker_agent.agentic import data_elements as space_data_elements
 from services.worker_agent.agentic import edited as edits
 from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import (
@@ -30,7 +32,6 @@ from services.worker_agent.agentic import (
 from services.worker_agent.agentic import notes as space_notes
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.tools import Clarify, ToolContext, ToolResult
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway
 from services.worker_agent.progress import publish
 from services.worker_agent.understand.slots import ConversationSlots
@@ -139,6 +140,8 @@ class State:
     business_notes: list[space_notes.Note] = field(default_factory=list)
     # The space's business glossary (glossary.py): the terms its steward defines, for the planner.
     glossary: list[space_glossary.Term] = field(default_factory=list)
+    # The space's reusable value-domains (data_elements.py, DF-36), for the planner.
+    data_elements: list[space_data_elements.DataElement] = field(default_factory=list)
     # The catalogue's signals about the tables read (signals.py): caveats, tables out of time.
     signals: signals.Signals = field(default_factory=lambda: signals.Signals())
     answered: bool = False

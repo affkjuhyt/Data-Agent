@@ -3,7 +3,9 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { Field } from '../../design-system/Field';
 import { Notice } from '../../design-system/Notice';
+import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
@@ -27,6 +29,7 @@ import type { components } from '../../lib/v1/schema';
 import { V1Error } from '../../lib/v1/client';
 import { useV1 } from '../../lib/v1/useV1';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
+import { AGENT_KINDS, KIND_LABEL, type AgentKind } from '../agents/agentKind';
 import { LinkButton } from '../../components/shell/AppLink';
 
 type TemplateSummary = components['schemas']['TemplateSummary'];
@@ -89,6 +92,8 @@ export default function CreateAgentPage() {
   const templateRef = template?.id;
   const [settled, setSettled] = useState(() => description.trim());
   const [corrections, setCorrections] = useState<Partial<Record<DraftField, string>>>({});
+  // The agent's kind is fixed at create; default to what the draft or template proposes.
+  const [kindOverride, setKindOverride] = useState<AgentKind>();
 
   // Re-draft once typing pauses, not on every keystroke (each draft is an LLM call).
   useEffect(() => {
@@ -107,10 +112,10 @@ export default function CreateAgentPage() {
       drafted.data
         ? {
             ...applyCorrections(drafted.data, corrections),
-            kind: template?.kind ?? drafted.data.kind,
+            kind: kindOverride ?? template?.kind ?? drafted.data.kind,
           }
         : undefined,
-    [drafted.data, corrections, template],
+    [drafted.data, corrections, template, kindOverride],
   );
   const draft = { ...drafted, data: corrected };
 
@@ -181,6 +186,7 @@ export default function CreateAgentPage() {
     setDescription(text);
     setSettled(text);
     setCorrections({});
+    setKindOverride(undefined);
   };
 
   const linkedTemplate = linked.data;
@@ -260,6 +266,7 @@ export default function CreateAgentPage() {
             onChange={(event) => {
               setDescription(event.target.value);
               setCorrections({});
+              setKindOverride(undefined);
             }}
             rows={5}
             placeholder="Ví dụ: mỗi sáng thứ Hai, xem doanh thu theo khu vực và gửi tóm tắt cho tôi qua Teams."
@@ -299,6 +306,18 @@ export default function CreateAgentPage() {
           <h2 className="pb-da-xs pt-da-lg text-muted-foreground da-caption">
             Agent hiểu như sau · sửa trực tiếp nếu chưa đúng
           </h2>
+          {draft.data && (
+            <div className="max-w-[280px] pb-da-sm">
+              <Field label="Loại agent" hint="Cố định sau khi tạo.">
+                <Select<AgentKind>
+                  label="Loại agent"
+                  options={AGENT_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+                  value={draft.data.kind}
+                  onChange={setKindOverride}
+                />
+              </Field>
+            </div>
+          )}
           {ready ? (
             <AsyncRegion state={draft} what="đề xuất cấu hình" skeletonRows={8}>
               {(proposal) => <Proposal proposal={proposal} onCorrect={correct} />}

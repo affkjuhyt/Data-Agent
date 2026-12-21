@@ -6,14 +6,14 @@ trong allow-list UPDATE) nên không cần nằm trong hash toàn vẹn — ph�
 OCC của hạn định dùng ETag + updated_at + khóa dòng như mọi context asset (kernel/etag.py, DF-18), không cột
 version riêng. Idempotent; hand-edit theo PL-36.
 
-Revision ID: v3_0104
-Revises: v3_0103
+Revision ID: v3_0106
+Revises: v3_0105
 """
 
 from alembic import op
 
-revision = "v3_0104"
-down_revision = "v3_0103"
+revision = "v3_0106"
+down_revision = "v3_0105"
 branch_labels = None
 depends_on = None
 

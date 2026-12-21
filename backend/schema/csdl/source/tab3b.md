@@ -774,8 +774,8 @@ Thực thể trong mô hình ngữ nghĩa của Data Space (ví dụ khách hàn
 | primary\_dataset\_id | uuid, bắt buộc | logic → catalog.dataset |
 | key\_columns | text\[\], bắt buộc |  |
 | status | text, bắt buộc, mặc định 'active' | draft, active, retired |
-| check\_result | jsonb | kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked\_at; null khi chưa kiểm |
-| pending\_change | jsonb | thay đổi đang chờ duyệt: action, fields, requested\_by, requested\_at; null khi không có |
+| check\_result | jsonb | kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked\_at; null khi chưa kiểm |
+| pending\_change | jsonb | thay đổi đang chờ duyệt: action, fields, requested\_by, requested\_at, request\_id, proposal\_id; null khi không có |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (status IN ('draft','active','retired')).
 

@@ -379,7 +379,16 @@ function toolsFixture(): Schemas['services__api__modules__skill__schemas__ToolVi
     description: string,
     executedBy: string,
     checkpoint: string | null = null,
-  ) => ({ code, level, description, executed_by: executedBy, default_checkpoint: checkpoint });
+    restricted: string[] = [],
+  ) => ({
+    code,
+    level,
+    description,
+    executed_by: executedBy,
+    default_checkpoint: checkpoint,
+    provider: 'native',
+    restricted_agent_kinds: restricted,
+  });
   return [
     t('query.run', 'read', 'Truy vấn dữ liệu trong phạm vi', 'query'),
     t('metric.query', 'read', 'Truy vấn qua semantic layer', 'semantic'),
@@ -388,7 +397,9 @@ function toolsFixture(): Schemas['services__api__modules__skill__schemas__ToolVi
     t('proposal.create', 'write_derived', 'Tạo bản điều chỉnh có phiên bản', 'inbox', 'approve'),
     t('artifact.save', 'write_derived', 'Lưu bảng, biểu đồ vào phiên', 'workspace'),
     t('notify.send', 'external_send', 'Gửi Teams, email', 'notify', 'approve'),
-    t('report.publish', 'external_send', 'Phát hành báo cáo đã duyệt', 'report', 'approve'),
+    t('report.publish', 'external_send', 'Phát hành báo cáo đã duyệt', 'report', 'approve', [
+      'report',
+    ]),
     t('source.connect', 'system_action', 'Kết nối nguồn mới', 'catalog', 'admin'),
   ];
 }

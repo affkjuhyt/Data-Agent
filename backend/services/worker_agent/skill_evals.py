@@ -44,8 +44,8 @@ from sqlalchemy import func, select
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import eval as ev
 from libs.dataagent_db.models import skill
+from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import eval_runs, skill_runs
-from services.worker_agent.events import Event, Handler
 from services.worker_agent.runs import _tell
 
 logger = logging.getLogger(__name__)

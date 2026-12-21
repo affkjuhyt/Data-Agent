@@ -2086,7 +2086,7 @@
     "status",
     "source_id"
    ],
-   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi",
+   "returns": "Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source_state (in_use, untested, paused, archived, deleted), retry_at khi đang chờ thử lại (21/12/2026)",
    "errors": [],
    "request_text": "?status, ?source_id"
   },
@@ -2110,6 +2110,26 @@
    "returns": "IngestionJob",
    "errors": [],
    "request_text": "name, schedule_cron, freshness_sla, dlq_retention_days, retry_policy, on_schema_change, on_invalid_record, skip_today, merge_key_columns"
+  },
+  "DELETE /v1/jobs/{id}": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Xoá mềm; bảng đã nạp và job_run giữ nguyên (21/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "—"
   },
   "POST /v1/jobs/{id}:pause": {
    "group": "Nạp dữ liệu",
@@ -2152,6 +2172,10 @@
    "query": [],
    "returns": "202, Location tới job_run",
    "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
     [
      422,
      "business_rule_violated"
@@ -3533,6 +3557,113 @@
     ]
    ],
    "request_text": "display_name*, description, expression*, filters, unit, decimals, direction, period_semantics*, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note"
+  },
+  "GET /v1/data-elements": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [
+    "status",
+    "q"
+   ],
+   "returns": "Danh sách DataElement",
+   "errors": [],
+   "request_text": "?status, ?q"
+  },
+  "POST /v1/data-elements": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "name": true,
+    "base_type": true,
+    "description": false,
+    "unit": false,
+    "decimals": false,
+    "format": false,
+    "min_value": false,
+    "max_value": false,
+    "min_length": false,
+    "max_length": false,
+    "validation_pattern": false,
+    "allowed_values": false,
+    "example_value": false
+   },
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ]
+   ],
+   "request_text": "code*, name*, base_type*, description, unit, decimals, format, min_value, max_value, min_length, max_length, validation_pattern, allowed_values, example_value"
+  },
+  "GET /v1/data-elements/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "PATCH /v1/data-elements/{id}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "name": false,
+    "base_type": false,
+    "description": false,
+    "unit": false,
+    "decimals": false,
+    "format": false,
+    "min_value": false,
+    "max_value": false,
+    "min_length": false,
+    "max_length": false,
+    "validation_pattern": false,
+    "allowed_values": false,
+    "example_value": false
+   },
+   "query": [],
+   "returns": "DataElement",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "name, base_type, description, unit, decimals, format, min_value, max_value, min_length, max_length, validation_pattern, allowed_values, example_value"
+  },
+  "POST /v1/data-elements/{id}:retire": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "DataElement (status retired)",
+   "errors": [
+    [
+     409,
+     "in_use"
+    ]
+   ],
+   "request_text": "—"
   },
   "PATCH /v1/metric-versions/{id}": {
    "group": "Lớp ngữ cảnh",

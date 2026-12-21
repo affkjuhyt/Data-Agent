@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 from psycopg2.extras import Json
 
+from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent import questions
 from services.worker_agent.documents import extraction
-from services.worker_agent.events import Event
 from services.worker_agent.llm import Reply
 
 from .conftest import Seed

@@ -409,7 +409,17 @@ async def test_tools_lists_the_active_rows_of_tool_def(
     codes = [t["code"] for t in items]
     assert codes == sorted(t["code"] for t in tools)
     assert "draft.probe" not in codes
-    assert set(items[0]) == {"code", "level", "description", "executed_by", "default_checkpoint"}
+    assert set(items[0]) == {
+        "code",
+        "level",
+        "description",
+        "executed_by",
+        "default_checkpoint",
+        "provider",
+        "restricted_agent_kinds",
+    }
+    # R1: every tool_def is native; outbound MCP tools arrive with wire-into-agent Part A.
+    assert all(t["provider"] == "native" for t in items)
     by_code = {t["code"]: t for t in items}
     for tool in tools:
         item = by_code[tool["code"]]
