@@ -214,6 +214,7 @@ async def load(
             certified=v.status == "certified",
             time_grain=v.time_grain,
             time_dimension_id=v.time_dimension_id,
+            business_condition_codes=tuple(v.business_condition_codes or ()),
         )
         for mid, v in version_rows.items()
     }
@@ -399,6 +400,31 @@ async def load(
         synonyms=targets,
         calendar=calendar,
     )
+    # Named business conditions in force (DF-28): the certified version of each active condition.
+    # A condition whose only version is still pending is absent, so a metric referencing it breaks
+    # at compile time (compiler._side) rather than reading a different scope.
+    conditions = (
+        await session.scalars(
+            select(ctx.BusinessCondition).where(
+                ctx.BusinessCondition.data_space_id == space_id,
+                ctx.BusinessCondition.status == "active",
+            )
+        )
+    ).all()
+    business_conditions: dict[str, c.ConditionNode] = {}
+    for bc in conditions:
+        in_force = (
+            await session.scalars(
+                select(ctx.BusinessConditionVersion)
+                .where(
+                    ctx.BusinessConditionVersion.business_condition_id == bc.id,
+                    ctx.BusinessConditionVersion.status == "certified",
+                )
+                .order_by(ctx.BusinessConditionVersion.version.desc())
+            )
+        ).first()
+        if in_force is not None:
+            business_conditions[bc.code] = c.condition_of(in_force.tree or {})
     layer = c.Layer(
         measures={
             m.code: c.Measure(m.code, m.expression, m.entity_id, m.additivity) for m in measures
@@ -422,6 +448,7 @@ async def load(
         ),
         calendar=calendar,
         history=history,
+        business_conditions=business_conditions,
     )
     table_names = tuple(
         dict.fromkeys(
