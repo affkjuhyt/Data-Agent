@@ -15982,7 +15982,7 @@ export interface components {
              * Source State
              * @enum {string}
              */
-            source_state: "in_use" | "archived" | "deleted";
+            source_state: "in_use" | "untested" | "paused" | "archived" | "deleted";
             /** Status */
             status: string;
             /** Target Dataset Id */

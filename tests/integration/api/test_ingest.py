@@ -542,15 +542,20 @@ async def test_pause_needs_a_reason_and_resume_carries_on(ds: Space) -> None:
         assert other.status_code == 404
 
 
-@pytest.mark.parametrize("gone", ["archived", "deleted"])
-async def test_a_job_of_a_gone_source_says_so_runs_nothing_and_can_be_deleted(
+@pytest.mark.parametrize("gone", ["untested", "paused", "archived", "deleted"])
+async def test_a_job_of_a_source_not_in_use_says_so_runs_nothing_and_can_be_deleted(
     ds: Space, gone: str
 ) -> None:
     job, drifted = ds.job(), ds.job(status="schema_drift")
     paused = ds.job(status="paused", paused_reason="bảo trì", paused_at="2026-10-10T01:00:00Z")
+    connection = ds.seed.row(
+        "catalog.connection", org_id=ds.org, data_space_id=ds.space, name="DB", kind="postgresql"
+    )
     ds.one(
-        "UPDATE catalog.source SET status = 'archived',"
+        "UPDATE catalog.source SET connection_id = %s, status = %s,"
         " deleted_at = CASE WHEN %s = 'deleted' THEN now() END WHERE id = %s RETURNING id",
+        connection,
+        {"untested": "draft", "deleted": "archived"}.get(gone, gone),
         gone,
         ds.source,
     )

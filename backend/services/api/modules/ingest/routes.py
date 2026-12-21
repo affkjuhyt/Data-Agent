@@ -22,7 +22,7 @@ from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from fastapi._compat import get_cached_model_fields
-from sqlalchemy import Date, cast, exists, func, literal_column, select, true, tuple_
+from sqlalchemy import Date, Row, cast, exists, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -202,20 +202,29 @@ async def _job(
     return row
 
 
-def _source_state(status: str, deleted_at: datetime.datetime | None) -> JobSourceState:
-    if deleted_at is not None:
+SOURCE_STATE = (
+    catalog.Source.status,
+    catalog.Source.deleted_at,
+    catalog.Source.connection_id,
+)
+
+
+def _source_state(source: Row[Any]) -> JobSourceState:
+    if source.deleted_at is not None:
         return "deleted"
-    return "archived" if status == "archived" else "in_use"
+    if source.status == "archived":
+        return "archived"
+    if source.status == "paused":
+        return "paused"
+    # A REST source has no connection and stays draft while its jobs load.
+    if source.status == "draft" and source.connection_id is not None:
+        return "untested"
+    return "in_use"
 
 
 async def _job_source_state(session: AsyncSession, job: ingest.IngestionJob) -> JobSourceState:
-    source = catalog.Source
-    status, deleted_at = (
-        await session.execute(
-            select(source.status, source.deleted_at).where(source.id == job.source_id)
-        )
-    ).one()
-    return _source_state(status, deleted_at)
+    query = select(*SOURCE_STATE).where(catalog.Source.id == job.source_id)
+    return _source_state((await session.execute(query)).one())
 
 
 async def _refuse_stopped_source(session: AsyncSession, job: ingest.IngestionJob) -> None:
@@ -540,7 +549,7 @@ async def list_jobs(
         sources = {
             row.id: row
             for row in await session.execute(
-                select(source.id, source.name, source.status, source.deleted_at).where(
+                select(source.id, source.name, *SOURCE_STATE).where(
                     source.id.in_({j.source_id for j in jobs})
                 )
             )
@@ -557,7 +566,7 @@ async def list_jobs(
                 dlq_pending=pending.get(j.id, 0),
                 dlq_queued=queued.get(j.id, 0),
                 source_name=origin.name,
-                source_state=_source_state(origin.status, origin.deleted_at),
+                source_state=_source_state(origin),
             )
         )
     return Page(items=items, next_page_token=token)

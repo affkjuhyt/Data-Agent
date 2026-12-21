@@ -155,7 +155,7 @@ export default function JobsPage() {
     noun: 'job nạp',
     name: (job) => job.table_name,
     confirm:
-      'Job rời danh sách và không khôi phục được. Bảng đã nạp và lịch sử chạy giữ nguyên. Chỉ xoá được job đã tạm dừng, hoặc job có nguồn đã lưu trữ hay đã xoá.',
+      'Job rời danh sách và không khôi phục được. Bảng đã nạp và lịch sử chạy giữ nguyên. Chỉ xoá được job đã tạm dừng, hoặc job có nguồn đang ngừng.',
   });
 
   // What the api would refuse is not offered.

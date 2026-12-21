@@ -51,7 +51,8 @@ class Accepted(BaseModel):
 # --- jobs ---------------------------------------------------------------------------------------
 
 
-JobSourceState = Literal["in_use", "archived", "deleted"]
+# untested: its connection has not passed a test since it was made, changed or restored.
+JobSourceState = Literal["in_use", "untested", "paused", "archived", "deleted"]
 
 
 class JobRunView(BaseModel):

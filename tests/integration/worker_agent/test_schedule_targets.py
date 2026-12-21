@@ -320,6 +320,31 @@ async def test_an_archived_sources_load_jobs_stop(
     assert await targets.fire("job", bank.org, job, AT) == "not due"
 
 
+async def test_a_paused_sources_load_jobs_stop_and_come_back_with_it(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        source_id=source,
+        name="Loans",
+        mode="full",
+        source_object="public.loan",
+        schedule_cron="0 * * * *",
+        created_by=bank.user,
+        updated_by=bank.user,
+    )
+    for status, scheduled in (("paused", False), ("active", True)):
+        execute(seed, "UPDATE catalog.source SET status = %s WHERE id = %s", status, source)
+        found = {t.schedule_id for t in await targets.wanted(bank.org)}
+        assert (f"job:{bank.org}:{job}" in found) is scheduled
+
+
 async def test_a_connections_source_loads_only_after_its_test(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811

@@ -820,7 +820,7 @@ export const activateSource = async (id: string, body: ActivateSource) =>
 
 /* ─── Job nạp ─────────────────────────────────────────────────────────── */
 
-/** "stopped": the job's source is archived or deleted, so nothing runs it. */
+/** "stopped": the job's source is not in use, so nothing runs it. */
 export type JobStatus = 'running' | 'on_time' | 'late' | 'error' | 'paused' | 'draft' | 'stopped';
 
 /** GET /v1/jobs ("P04 · Job nạp · Giám sát"). */
@@ -881,9 +881,11 @@ const jobMethod = (mode: string): IngestionJob['method'] =>
  *  failing or drifted job as "Đúng hạn" with a green cell. */
 const FAILED_RUN = new Set(['failed', 'schema_drift']);
 
-const SOURCE_GONE: Record<string, string> = {
+const SOURCE_STOPS: Record<string, string> = {
   deleted: 'nguồn đã xoá',
   archived: 'nguồn đã lưu trữ',
+  paused: 'nguồn đang tạm dừng',
+  untested: 'nguồn chờ kiểm tra kết nối',
 };
 
 /** job_run.failure_kind (worker-ingest failure_kind): who must act. */
@@ -894,7 +896,7 @@ const FAILURE: Record<string, string> = {
 };
 
 function jobStatus(row: IngestionJobWire): JobStatus {
-  if (row.source_state && SOURCE_GONE[row.source_state]) return 'stopped';
+  if (row.source_state && SOURCE_STOPS[row.source_state]) return 'stopped';
   if (row.status === 'paused') return 'paused';
   if (row.status === 'draft') return 'draft';
   if (row.status === 'failing' || row.status === 'schema_drift') return 'error';
@@ -904,7 +906,7 @@ function jobStatus(row: IngestionJobWire): JobStatus {
 }
 
 function statusReason(row: IngestionJobWire, status: JobStatus): string | null {
-  if (status === 'stopped') return SOURCE_GONE[row.source_state!];
+  if (status === 'stopped') return SOURCE_STOPS[row.source_state!];
   if (row.paused_reason) return row.paused_reason;
   if (row.status === 'schema_drift') return 'cấu trúc nguồn thay đổi';
   return status === 'error' ? (FAILURE[row.last_run?.failure_kind ?? ''] ?? null) : null;

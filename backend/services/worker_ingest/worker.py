@@ -928,6 +928,8 @@ async def handle(event: Event) -> None:
                 raise ValueError("the job is deleted")
             if source.deleted_at is not None or source.status == "archived":
                 raise ValueError("the job's source is archived or deleted")
+            if source.status == "paused":
+                raise ValueError("the job's source is paused")
             if source.connection_id is not None and source.status == "draft":
                 raise ValueError("the source's connection has not passed its test")
             if job.status == "paused" and not rebuild_full:

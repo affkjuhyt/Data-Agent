@@ -610,7 +610,7 @@ class _Rates:
         ]
 
 
-async def test_a_full_job_run_again_for_a_day_keeps_every_row_and_a_deleted_one_loads_nothing(
+async def test_a_full_job_run_again_for_a_day_keeps_every_row_and_a_stopped_one_loads_nothing(
     seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
 ) -> None:
     rates = _Rates(seed, monkeypatch, ddl_server, policy=None)
@@ -642,6 +642,11 @@ async def test_a_full_job_run_again_for_a_day_keeps_every_row_and_a_deleted_one_
 
     assert await again() == "succeeded:"
     assert seed.one(f"SELECT count(*) FROM {rates.table()}") == 2
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET status = 'paused' WHERE org_id = %s", (str(rates.org),)
+        )
+    assert await again() == "failed:the job's source is paused"
     with seed.conn.cursor() as cur:
         cur.execute(
             "UPDATE ingest.ingestion_job SET deleted_at = now() WHERE id = %s", (str(rates.job),)

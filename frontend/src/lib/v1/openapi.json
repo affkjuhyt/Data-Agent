@@ -25795,6 +25795,8 @@
      "source_state": {
       "enum": [
        "in_use",
+       "untested",
+       "paused",
        "archived",
        "deleted"
       ],

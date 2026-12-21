@@ -99,12 +99,13 @@ từ `ingest.outbox`: `ingestion_job.created` và `job_run.backfill_requested` c
 `ingestion_job.sample_requested` chạy thử 1 000 dòng; `dlq_record.replay_requested` nạp lại một bản ghi DLQ;
 `ingestion_job.mapping_accepted` áp bảng đổi tên cột (§3.3).
 
-**Nguồn lưu trữ hoặc đã xoá thì job ngừng:** không có lịch, API trả 409 cho chạy bù, chạy tiếp và nạp lại; worker-ingest
-từ chối lượt đã xếp hàng. `GET /v1/jobs` trả `source_name` và `source_state` (`in_use`, `archived`, `deleted`), màn Job nạp
+**Nguồn tạm dừng, lưu trữ, đã xoá, hoặc có kết nối chưa kiểm tra đạt thì job ngừng:** không có lịch, API trả 409 cho chạy bù, chạy tiếp và nạp lại; worker-ingest
+từ chối lượt đã xếp hàng. `GET /v1/jobs` trả `source_name` và `source_state` (`in_use`, `untested`, `paused`, `archived`,
+`deleted`), màn Job nạp
 ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì job chạy lại.
 
 **Xoá job** (`DELETE /v1/jobs/{id}`): xoá mềm, sự kiện `ingestion_job.deleted`; chỉ job nháp, đã tạm dừng, hoặc có nguồn
-lưu trữ hay đã xoá. Bảng đã nạp và `job_run` giữ nguyên.
+đang ngừng. Bảng đã nạp và `job_run` giữ nguyên.
 
 ### 3.2 Chế độ và cửa sổ
 

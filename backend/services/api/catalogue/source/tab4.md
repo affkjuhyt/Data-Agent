@@ -835,12 +835,12 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
 | POST /v1/sources/{id}/jobs | name\*, mode\*, source\_object\*, target\_dataset\_id, cursor\_column, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns, ?dry\_run | IngestionJob; ?dry\_run=true chạy thử cấu hình trên 1.000 dòng, không ghi, trả mẫu và lỗi (thêm 12/10/2026) | 422 validation\_failed (incremental thiếu cursor\_column) |
-| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source\_state (in\_use, archived, deleted; 21/12/2026) | — |
+| GET /v1/jobs | ?status, ?source\_id | Danh sách IngestionJob. Kèm lượt chạy gần nhất, độ trễ, số bản ghi lỗi, tên nguồn và source\_state (in\_use, untested, paused, archived, deleted; 21/12/2026) | — |
 | PATCH /v1/jobs/{id} | name, schedule\_cron, freshness\_sla, dlq\_retention\_days, retry\_policy, on\_schema\_change, on\_invalid\_record, skip\_today, merge\_key\_columns | IngestionJob | — |
 | DELETE /v1/jobs/{id} | — | 204. Xoá mềm; bảng đã nạp và job\_run giữ nguyên (21/12/2026) | 404 not\_found; 409 invalid\_state (job chưa tạm dừng mà nguồn còn dùng) |
 | POST /v1/jobs/{id}:pause | reason\* | IngestionJob. BR-106 | — |
-| POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt, hay nguồn đã lưu trữ hoặc đã xoá) |
-| POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 409 invalid\_state (job nháp, tạm dừng, hay nguồn đã lưu trữ hoặc đã xoá, 21/12/2026); 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
+| POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt, hay nguồn không còn dùng) |
+| POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 409 invalid\_state (job nháp, tạm dừng, hay nguồn không còn dùng: source\_state khác in\_use, 21/12/2026); 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
 | GET /v1/job-runs | ?job\_id, ?status, ?from, ?to | Danh sách JobRun | — |
 | GET /v1/jobs/{id}/dlq | ?status, ?error\_kind, ?replay\_queued | Danh sách DlqRecord; replay\_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026) | — |
 | GET /v1/job-samples/{id} | — | IngestionJobDryRun: mẫu và lỗi của lần chạy thử do worker-ingest điền (thêm 12/11/2026) | 404 not\_found |
