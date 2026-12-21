@@ -44,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import document_intake
 from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db.documents import add_live_document
 from libs.dataagent_db.models import document as doc
 from libs.dataagent_db.outbox_relay import Event, Handler
 from services.worker_agent import questions
@@ -525,19 +526,9 @@ async def _apply(
             ).all()
         }
         for f in fresh:
-            same = await session.scalar(
-                select(doc.Document.id).where(
-                    doc.Document.collection_id == source.collection_id,
-                    doc.Document.sha256 == f.sha256,
-                    doc.Document.deleted_at.is_(None),
-                )
-            )
-            if same is not None:
-                continue  # UC-05-01 step 2: the same file is not ingested twice
-            document_id = uuid7()
-            session.add(
-                doc.Document(
-                    id=document_id,
+            document_id = await session.scalar(
+                add_live_document(
+                    id=uuid7(),
                     org_id=org_id,
                     collection_id=source.collection_id,
                     document_source_id=source_id,
@@ -550,6 +541,8 @@ async def _apply(
                     updated_by=actor,
                 )
             )
+            if document_id is None:
+                continue  # UC-05-01 step 2: a live document already holds the file
             # worker-document claims this event and runs doc_ingest (UC-05-02), as for an upload.
             session.add(
                 doc.Outbox(

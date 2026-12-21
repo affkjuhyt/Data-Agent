@@ -10,6 +10,7 @@ worker-ingest's: the tests assert the outbox event and seed what the worker woul
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import pathlib
@@ -561,6 +562,48 @@ async def test_upload_stores_the_original_once_and_answers_a_duplicate(ds: Space
         )
         assert elsewhere.status_code == 202
         assert elsewhere.json()["id"] != document
+
+
+async def test_a_file_deleted_before_is_added_again_as_a_new_document(ds: Space) -> None:
+    async def upload(api: Any) -> Any:
+        return await api.post(
+            "/v1/documents",
+            files={"file": ("QD.pdf", PDF, "application/pdf")},
+            data={"collection_id": str(ds.laws)},
+            headers=ds.headers("uploader"),
+        )
+
+    async with client(ds) as api:
+        first = (await upload(api)).json()["id"]
+        gone = await api.delete(f"/v1/documents/{first}", headers=ds.headers("admin"))
+        assert gone.status_code == 204, gone.text
+        again = await upload(api)
+        assert again.status_code == 202, again.text
+        document = again.json()["id"]
+        assert document != first
+        assert (
+            await api.get(f"/v1/documents/{document}", headers=ds.headers("uploader"))
+        ).status_code == 200
+        assert [kind for kind, _ in ds.events(document)] == ["document.received"]
+
+
+async def test_the_same_file_uploaded_twice_at_once_is_one_document(ds: Space) -> None:
+    async with client(ds) as api:
+        answers = await asyncio.gather(
+            *(
+                api.post(
+                    "/v1/documents",
+                    files={"file": ("QD.pdf", PDF, "application/pdf")},
+                    data={"collection_id": str(ds.laws)},
+                    headers=ds.headers("uploader"),
+                )
+                for _ in range(2)
+            )
+        )
+    assert sorted(a.status_code for a in answers) == [200, 202]
+    assert len({a.json()["id"] for a in answers}) == 1
+    [document] = {a.json()["id"] for a in answers}
+    assert len(ds.events(document)) == 1
 
 
 async def test_di_10_a_file_is_taken_for_what_its_content_is(ds: Space) -> None:

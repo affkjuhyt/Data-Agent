@@ -36,8 +36,11 @@ giải nén 300 MB; Docling 1 800 s một tài liệu. Giới hạn XLSX ở §3
 ### 2.2 File gốc, trùng lặp, xoá mềm
 
 File gốc lưu theo nội dung ở `da-raw-docs/<org>/<collection>/<sha256>`: thử lại hay tải đua ghi cùng một object.
-Cùng sha256 trong một bộ sưu tập thì tài liệu đã có trả lời (200 kèm `Location`). `da-raw-docs` có object lock
-([data](data.md) §6).
+Cùng sha256 trong một bộ sưu tập thì tài liệu **còn sống** đã có trả lời (200 kèm `Location`); bản đã xoá không tính,
+nên file từng xoá được thêm lại thành tài liệu mới, bản cũ ở lại cho audit. Quy tắc là chỉ mục unique một phần
+`(collection_id, sha256) WHERE deleted_at IS NULL`, và upload lẫn đồng bộ thư mục chèn qua
+`libs/dataagent_db/documents.add_live_document` (`ON CONFLICT DO NOTHING`): hai lần thêm đua nhau ra một tài liệu, một
+file trùng không làm hỏng cả lượt đồng bộ. `da-raw-docs` có object lock ([data](data.md) §6).
 `DELETE /v1/documents/{id}` là xoá mềm: `status = removed`, `deleted_at`, file gốc ở lại tới hết retention. Mọi
 danh sách và truy hồi đọc `deleted_at IS NULL`. Lệnh xoá phát `document.removed` (§7.2, §8.2).
 

@@ -1781,7 +1781,7 @@ Lần lượt chạy dừng ở một checkpoint và tạo yêu cầu cho ngư�
 | resolved\_at | timestamptz |  |
 | outcome | text | approved, rejected, edited, expired |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (outcome IS NULL OR outcome IN ('approved','rejected','edited','expired')); FOREIGN KEY (run\_id) REFERENCES agent.agent\_run(id).
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (outcome IS NULL OR outcome IN ('approved','rejected','edited','expired')); FOREIGN KEY (run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (run\_id).
 
 #### agent.agent\_memory
 
@@ -1861,7 +1861,7 @@ Một mục đánh giá kèm đáp án: câu hỏi chuẩn, ca kiểm thử kỹ
 | verification\_status | text, bắt buộc, mặc định 'draft' | draft, sql\_run\_on\_snapshot (SQL vàng đã chạy trên snapshot), human\_verified (hai người giải mù khớp), disputed |
 | snapshot\_ref | jsonb | Snapshot đáp án dựa vào, ví dụ {"dataset":"tlc","snapshot":"TLC-2024Q1","sources\_sha256":"…"}; trống với bộ không gắn snapshot |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (category IN ('correct\_result','ask\_at\_right\_time','respect\_permission','correct\_format','refusal')); CHECK (origin IN ('manual','feedback','real\_run','hitl\_rule','generated','error\_book')); CHECK (origin <> 'error\_book' OR origin\_ref IS NOT NULL); CHECK (status IN ('active','needs\_update','retired')); CHECK (expected\_action IN ('answer','clarify','refuse\_missing\_source','refuse\_permission','handover','flag\_conflict')); CHECK (failure\_category IN ('none','ambiguous','missing\_source','wrong\_schema','conflicting\_metrics','unavailable\_document','corrupted\_file','duplicates','schema\_drift','permission\_violation','injection','stale\_data','partial\_ingestion')); CHECK (rubric ~ '^(exact|set\_equality|contains\_all|numeric\_tolerance[(][0-9]+([.][0-9]+)?[)]|judge[(][A-Za-z0-9\_.-]+[)])$'); CHECK (verification\_status IN ('draft','sql\_run\_on\_snapshot','human\_verified','disputed')); FOREIGN KEY (eval\_set\_id) REFERENCES eval.eval\_set(id).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (category IN ('correct\_result','ask\_at\_right\_time','respect\_permission','correct\_format','refusal')); CHECK (origin IN ('manual','feedback','real\_run','hitl\_rule','generated','error\_book')); CHECK (origin <> 'error\_book' OR origin\_ref IS NOT NULL); CHECK (status IN ('active','needs\_update','retired')); CHECK (expected\_action IN ('answer','clarify','refuse\_missing\_source','refuse\_permission','handover','flag\_conflict')); CHECK (failure\_category IN ('none','ambiguous','missing\_source','wrong\_schema','conflicting\_metrics','unavailable\_document','corrupted\_file','duplicates','schema\_drift','permission\_violation','injection','stale\_data','partial\_ingestion')); CHECK (rubric ~ '^(exact|set\_equality|contains\_all|numeric\_tolerance[(][0-9]+([.][0-9]+)?[)]|judge[(][A-Za-z0-9\_.-]+[)])$'); CHECK (verification\_status IN ('draft','sql\_run\_on\_snapshot','human\_verified','disputed')); FOREIGN KEY (eval\_set\_id) REFERENCES eval.eval\_set(id). Chỉ mục: (eval\_set\_id).
 
 #### eval.eval\_run
 
@@ -2635,7 +2635,7 @@ Tài liệu đã nạp: bản gốc ở MinIO, trạng thái xử lý, số hi�
 | error | text |  |
 | deleted\_at | timestamptz | Xoá mềm |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (media IN ('pdf','image','docx','xlsx','text','email','audio','html')); CHECK (status IN ('received','processing','waiting\_review','ready','failed','removed')); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); CHECK (size\_bytes <= 209715200); UNIQUE (collection\_id, sha256); FOREIGN KEY (collection\_id) REFERENCES document.collection(id); FOREIGN KEY (document\_source\_id) REFERENCES document.document\_source(id); FOREIGN KEY (supersedes\_id) REFERENCES document.document(id); FOREIGN KEY (parent\_document\_id) REFERENCES document.document(id). Chỉ mục: (collection\_id, doc\_no).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (media IN ('pdf','image','docx','xlsx','text','email','audio','html')); CHECK (status IN ('received','processing','waiting\_review','ready','failed','removed')); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); CHECK (size\_bytes <= 209715200); FOREIGN KEY (collection\_id) REFERENCES document.collection(id); FOREIGN KEY (document\_source\_id) REFERENCES document.document\_source(id); FOREIGN KEY (supersedes\_id) REFERENCES document.document(id); FOREIGN KEY (parent\_document\_id) REFERENCES document.document(id). Chỉ mục: (collection\_id, doc\_no); UNIQUE (collection\_id, sha256) WHERE deleted\_at IS NULL.
 
 #### document.document\_page
 
@@ -2763,7 +2763,7 @@ Vấn đề chất lượng chờ người xử lý: OCR kém, nghi dữ liệu 
 | resolved\_by | uuid |  |
 | resolved\_at | timestamptz |  |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('low\_ocr','pii\_unmasked','garbled\_text','empty\_chunk','low\_confidence\_field','field\_mismatch')); CHECK (severity IN ('blocking','warning')); CHECK (status IN ('open','resolved','dismissed')); CHECK (status = 'open' OR (resolved\_by IS NOT NULL AND resolved\_at IS NOT NULL)); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE. Chỉ mục: (kind, severity) WHERE status = 'open'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('low\_ocr','pii\_unmasked','garbled\_text','empty\_chunk','low\_confidence\_field','field\_mismatch')); CHECK (severity IN ('blocking','warning')); CHECK (status IN ('open','resolved','dismissed')); CHECK (status = 'open' OR (resolved\_by IS NOT NULL AND resolved\_at IS NOT NULL)); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE. Chỉ mục: (kind, severity) WHERE status = 'open'; (document\_id).
 
 #### document.extraction\_schema
 
@@ -3256,7 +3256,7 @@ Bản ghi lỗi chờ xử lý; giữ 30 ngày, nạp lại lỗi quá 3 lần t
 | discard\_reason | text | Bắt buộc khi bỏ (BR-104) |
 | expires\_at | timestamptz, bắt buộc, mặc định now() + interval '30 days' |  |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (error\_kind IN ('schema\_mismatch','type\_error','constraint','source\_data')); CHECK (status IN ('pending','replayed','discarded','locked')); CHECK (status <> 'discarded' OR discard\_reason IS NOT NULL); CHECK (replay\_count <= 3 OR status IN ('locked','replayed','discarded')); FOREIGN KEY (job\_id) REFERENCES ingest.ingestion\_job(id); FOREIGN KEY (job\_run\_id) REFERENCES ingest.job\_run(id). Chỉ mục: (job\_id) WHERE status = 'pending'; (expires\_at).
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (error\_kind IN ('schema\_mismatch','type\_error','constraint','source\_data')); CHECK (status IN ('pending','replayed','discarded','locked')); CHECK (status <> 'discarded' OR discard\_reason IS NOT NULL); CHECK (replay\_count <= 3 OR status IN ('locked','replayed','discarded')); FOREIGN KEY (job\_id) REFERENCES ingest.ingestion\_job(id); FOREIGN KEY (job\_run\_id) REFERENCES ingest.job\_run(id). Chỉ mục: (job\_id) WHERE status = 'pending'; (expires\_at); (job\_run\_id).
 
 #### ingest.file\_upload
 

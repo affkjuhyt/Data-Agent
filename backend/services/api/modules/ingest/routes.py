@@ -32,6 +32,7 @@ from libs.dataagent_db.models import catalog, ingest
 from libs.source_drivers import registry
 from libs.tabular import layout as tabular_layout
 from libs.tabular import markup as tabular_markup
+from libs.tabular.inputs import upload_inputs
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -1935,6 +1936,15 @@ async def _commit_upload_impl(
         if row.status not in COMMITTABLE_UPLOAD:
             raise Problem(
                 409, "invalid_state", f"The upload is {row.status}; it is written once analysed."
+            )
+        # error_ratio below is the check of the choices it records; one made before the check
+        # stamped them (older uploads) is taken as is.
+        checked = row.validation.get("inputs") if isinstance(row.validation, dict) else None
+        if checked is not None and checked != upload_inputs(row):
+            raise Problem(
+                409,
+                "invalid_state",
+                "The upload is being checked again with its new mapping; write it once done.",
             )
         if row.error_ratio is not None and row.error_ratio > decimal.Decimal("0.05"):
             raise Problem(

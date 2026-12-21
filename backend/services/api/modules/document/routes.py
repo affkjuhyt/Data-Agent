@@ -51,6 +51,7 @@ from sqlalchemy.orm import aliased
 
 from libs import document_intake
 from libs.dataagent_db import uuid7
+from libs.dataagent_db.documents import add_live_document
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import document as doc
 from libs.language import keywords
@@ -632,58 +633,79 @@ async def upload_document(
             raise Problem(
                 422, "business_rule_violated", f"The collection does not take {media} files."
             )
-        same = await session.scalar(
-            select(doc.Document).where(
-                doc.Document.collection_id == collection.id, doc.Document.sha256 == sha256
-            )
-        )
+        same = await _live_copy(session, collection.id, sha256)
     if same is not None:
-        # UC-05-01 step 2: the same file is not ingested twice; the existing document answers.
-        response.status_code = 200
-        response.headers["Location"] = f"/v1/documents/{same.id}"
-        return Accepted(id=same.id, status=same.status)
+        return _already_there(response, same)
     # Content-addressed, so a retry or a race writes the same object, never another version.
     key = f"{principal.org_id}/{collection.id}/{sha256}"
     if not await store.exists(RAW_BUCKET, key):
         await store.put(RAW_BUCKET, key, file.file, size, file.content_type or "")
     async with transaction(ROLE, principal) as session:
-        row = doc.Document(
-            id=uuid7(),
-            org_id=principal.org_id,
-            collection_id=collection.id,
-            sha256=sha256,
-            media=media,
-            file_name=name,
-            object_key=key,
-            size_bytes=size,
-            doc_no=doc_no,
-            effective_from=effective_from,
-            created_by=principal.user_id,
-            updated_by=principal.user_id,
-        )
-        session.add(row)
-        await session.flush()
-        await session.refresh(row)
+        added = (
+            await session.execute(
+                add_live_document(
+                    id=uuid7(),
+                    org_id=principal.org_id,
+                    collection_id=collection.id,
+                    sha256=sha256,
+                    media=media,
+                    file_name=name,
+                    object_key=key,
+                    size_bytes=size,
+                    doc_no=doc_no,
+                    effective_from=effective_from,
+                    created_by=principal.user_id,
+                    updated_by=principal.user_id,
+                )
+            )
+        ).first()
+        if added is None:
+            same = await _live_copy(session, collection.id, sha256)
+            if same is not None:
+                return _already_there(response, same)
+            raise Problem(409, "conflict", "The same file is being added; try again.")
+        document_id, status = added
         # worker-document claims this event and runs doc_ingest (UC-05-02).
         session.add(
             _event(
                 principal,
                 "document",
-                row.id,
+                document_id,
                 "document.received",
-                document_id=row.id,
+                document_id=document_id,
                 collection_id=collection.id,
                 data_space_id=data_space,
                 media=media,
                 sha256=sha256,
-                status=row.status,
+                status=status,
                 # The kind the file's name claimed when its content is another (a field_mismatch
                 # issue, written by worker-document).
                 declared_media=found.declared,
             )
         )
-    response.headers["Location"] = f"/v1/documents/{row.id}"
-    return Accepted(id=row.id, status=row.status)
+    response.headers["Location"] = f"/v1/documents/{document_id}"
+    return Accepted(id=document_id, status=status)
+
+
+async def _live_copy(
+    session: AsyncSession, collection_id: uuid.UUID, sha256: str
+) -> doc.Document | None:
+    """UC-05-01 step 2: the live document of the collection holding this file, if any; a deleted
+    one does not count, so a file deleted before is added again as a new document."""
+    live: doc.Document | None = await session.scalar(
+        select(doc.Document).where(
+            doc.Document.collection_id == collection_id,
+            doc.Document.sha256 == sha256,
+            doc.Document.deleted_at.is_(None),
+        )
+    )
+    return live
+
+
+def _already_there(response: Response, same: doc.Document) -> Accepted:
+    response.status_code = 200
+    response.headers["Location"] = f"/v1/documents/{same.id}"
+    return Accepted(id=same.id, status=same.status)
 
 
 async def _document(

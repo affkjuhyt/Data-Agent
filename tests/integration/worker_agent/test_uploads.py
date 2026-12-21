@@ -481,3 +481,69 @@ async def test_a_json_files_child_list_loads_as_the_table_chosen(
         (1, "Mu", 1),
         (1, "Xe", 2),
     ]
+
+
+def _analysed(seed: Seed) -> tuple[uuid.UUID, uuid.UUID]:
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Upload")
+    user = seed.row("org.app_user", org_id=org, external_id="kc-u", username="u", display_name="U")
+    space = seed.row("org.data_space", org_id=org, code="DS-UP", name="Up", steward_id=user)
+    upload = seed.row(
+        "ingest.file_upload",
+        org_id=org,
+        data_space_id=space,
+        uploader_id=user,
+        file_name="chi_nhanh.csv",
+        object_key="k",
+        size_bytes=1,
+        column_map=json.dumps(
+            [{"name": "branch", "type": "string"}, {"name": "n", "type": "number"}]
+        ),
+        status="analyzed",
+    )
+    return org, upload
+
+
+@pytest.mark.parametrize(
+    "meanwhile",
+    [
+        "UPDATE ingest.file_upload SET status = 'committed', error_ratio = 0,"
+        " target_dataset_id = gen_random_uuid() WHERE id = %s",
+        'UPDATE ingest.file_upload SET column_map = \'[{"name": "n", "type": "string"}]\''
+        " WHERE id = %s",
+    ],
+    ids=["committed", "remapped"],
+)
+async def test_a_check_is_written_only_for_the_upload_it_read(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, meanwhile: str
+) -> None:
+    org, upload = _analysed(seed)
+
+    async def _read(_key: str) -> bytes:
+        # The person commits, or maps again, while the worker reads the file.
+        seed.one(meanwhile + " RETURNING id", upload)
+        return b"branch,n\nHN,x\n"
+
+    monkeypatch.setattr(uploads, "_read_object", _read)
+    await uploads.handle(Event(uuid.uuid4(), org, uploads.MAPPED, "file_upload", upload, {}))
+    # Nothing of the check landed: neither its result nor a status over the person's.
+    assert seed.one(
+        "SELECT row(status, validation ? 'inputs') FROM ingest.file_upload WHERE id = %s", upload
+    ) in ("(committed,f)", "(analyzed,f)")
+
+
+async def test_a_check_records_the_choices_it_was_made_for(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, upload = _analysed(seed)
+
+    async def _read(_key: str) -> bytes:
+        return b"branch,n\nHN,1\nHCM,x\n"
+
+    monkeypatch.setattr(uploads, "_read_object", _read)
+    await uploads.handle(Event(uuid.uuid4(), org, uploads.MAPPED, "file_upload", upload, {}))
+    status, ratio, inputs = seed.one(
+        "SELECT status, error_ratio, validation->>'inputs' FROM ingest.file_upload WHERE id = %s",
+        upload,
+    )  # type: ignore[misc]
+    assert (status, float(ratio)) == ("mapped", 0.5)
+    assert inputs and len(inputs) == 64

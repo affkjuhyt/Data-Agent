@@ -240,3 +240,55 @@ async def test_a_write_waits_for_its_window_and_never_runs_after_it_closes(
     status, totals, _ = state(seed, made)
     assert status == "failed" and "cửa sổ ghi" in totals["reason"]
     assert seed.all(f"SELECT id, balance FROM bank.{t.target}") == [(1, 5)]
+
+
+@pytest.mark.parametrize(
+    ("before_death", "expected"),
+    [
+        # The worker stopped before the customer's commit: the target is as approved.
+        ([], ("executed", None, [(1, 9), (2, 3)])),
+        # It stopped after the commit, before ending the request.
+        (
+            [
+                "UPDATE bank.{t} SET balance = 9 WHERE id = 1",
+                "INSERT INTO bank.{t} VALUES (2, 'SG', 3, NULL)",
+            ],
+            ("executed", True, [(1, 9), (2, 3)]),
+        ),
+        # Someone else changed the target meanwhile: a person checks it against the snapshot.
+        (["UPDATE bank.{t} SET balance = 6 WHERE id = 1"], ("failed", None, [(1, 6)])),
+    ],
+    ids=["not-written", "written", "moved"],
+)
+async def test_a_write_whose_worker_stopped_is_recovered_when_its_event_comes_again(
+    seed: Seed,
+    warehouse: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    before_death: list[str],
+    expected: tuple[Any, ...],
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    t = tables(bank, [(1, "HN", 5, None)], [(1, "HN", 9, None), (2, "SG", 3, None)])
+    writable(bank, t, monkeypatch)
+    made = request(bank, t.source, t.target, t.derived)
+    await drain_preview()
+    await approve(bank, made)
+    with seed.conn.cursor() as cur:
+        # What a claim left: executing, the snapshot's place noted before the write.
+        cur.execute(
+            "UPDATE pipeline.writeback_request SET status = 'executing', snapshot_ref = 's3://b/k'"
+            " WHERE id = %s",
+            (str(made),),
+        )
+        for statement in before_death:
+            cur.execute(statement.format(t=t.target))
+    await drain()
+    status, totals, snapshot = state(seed, made)
+    want_status, recovered, rows = expected
+    assert status == want_status, totals
+    assert totals.get("recovered") is recovered
+    assert seed.all(f"SELECT id, balance FROM bank.{t.target} ORDER BY id") == rows
+    # The undo stays named whatever the outcome; a write done again names its own snapshot.
+    assert snapshot.startswith("s3://")
+    if status == "failed":
+        assert snapshot == "s3://b/k" and "snapshot_ref" in totals["reason"]

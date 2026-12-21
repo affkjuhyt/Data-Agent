@@ -15,11 +15,13 @@ import json
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, BinaryIO
 
 import httpx
 import pytest
 
+from libs.tabular.inputs import FIELDS, upload_inputs
 from services.api.app import create_app
 from services.api.config import Settings
 from services.api.modules.ingest import routes as ingest_routes
@@ -1572,6 +1574,39 @@ async def test_commit_refuses_more_than_five_percent_of_rows_in_error(ds: Space)
         fresh = ds.upload(status="uploaded")
         early = await api.post(f"/v1/uploads/{fresh}:commit", headers=ds.headers("uploader"))
         assert early.status_code == 409
+
+
+def _checked(ds: Space, upload: uuid.UUID) -> None:
+    """What the worker's check stamps: the choices it was made for."""
+    columns = ", ".join(FIELDS)
+    with ds.seed.conn.cursor() as cur:
+        cur.execute(
+            f"SELECT {columns}, validation FROM ingest.file_upload WHERE id = %s", (str(upload),)
+        )
+        *values, validation = cur.fetchone()
+    row = SimpleNamespace(**dict(zip(FIELDS, values, strict=True)), validation=validation)
+    ds.one(
+        "UPDATE ingest.file_upload SET validation = coalesce(validation, '{}')"
+        " || jsonb_build_object('inputs', %s::text) WHERE id = %s RETURNING id",
+        upload_inputs(row),
+        upload,
+    )
+
+
+async def test_commit_waits_for_the_check_of_the_mapping_it_writes(ds: Space) -> None:
+    upload = ds.upload(error_ratio=0.0)
+    _checked(ds, upload)
+    async with client(ds) as api:
+        remapped = await api.patch(
+            f"/v1/uploads/{upload}", json={"header_row": 2}, headers=ds.headers("uploader")
+        )
+        assert remapped.json()["status"] == "mapped"
+        # Its error_ratio is still the old mapping's: the 5% rule cannot be judged on it.
+        early = await api.post(f"/v1/uploads/{upload}:commit", headers=ds.headers("uploader"))
+        assert early.status_code == 409 and "checked again" in early.json()["detail"]
+        _checked(ds, upload)
+        written = await api.post(f"/v1/uploads/{upload}:commit", headers=ds.headers("uploader"))
+        assert written.status_code == 200, written.text
 
 
 # AC-04-08-02

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import decimal
 import io
@@ -22,6 +23,7 @@ from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.tabular import layout as tabular_layout
 from libs.tabular import markup as tabular_markup
 from libs.tabular import profile as ingest_profile
+from libs.tabular.inputs import upload_inputs
 
 ROLE = "svc_ingest"
 CATALOG_ROLE = "svc_catalog"
@@ -305,32 +307,51 @@ def _json_value(value: Any) -> str:
 
 
 async def _validate_upload(event: Event) -> None:
-    async with scoped_session(ROLE, event.org_id, event.payload.get("uploader_id")) as session:
+    """Read, check outside any transaction, then write under the row's lock only if the upload
+    is not committed and its choices are still the ones checked: a newer mapping's own event
+    writes its result, and a commit is never undone (invariant 5)."""
+    actor = event.payload.get("uploader_id")
+    async with scoped_session(ROLE, event.org_id, actor) as session:
         row = await session.scalar(
             select(ingest.FileUpload).where(ingest.FileUpload.id == event.aggregate_id)
         )
-        if row is None or row.deleted_at is not None:
+        if row is None or row.deleted_at is not None or row.status == "committed":
             return
-        content = await _read_object(row.object_key)
-        validation, ratio = _validate(
-            _rows(
-                content,
-                row.file_name,
-                row.sheet,
-                encoding=row.encoding,
-                header_row=row.header_row,
-                layout=_layout(row.validation),
-            ),
-            row.column_map or [],
-            row.decimal_sep,
-            await ingest_profile.load(session, row.data_space_id),
-        )
-        # The layout the review chose stays: the load reads the file with it.
+        checked = upload_inputs(row)
+        profile = await ingest_profile.load(session, row.data_space_id)
         layout = _layout(row.validation)
-        row.validation = {**validation, **({"layout": layout} if layout else {})}
+        read = (row.object_key, row.file_name, row.sheet, row.encoding, row.header_row)
+        column_map, decimal_sep = row.column_map or [], row.decimal_sep
+    object_key, file_name, sheet, encoding, header_row = read
+    content = await _read_object(object_key)
+    validation, ratio = await asyncio.to_thread(
+        lambda: _validate(
+            _rows(
+                content, file_name, sheet, encoding=encoding, header_row=header_row, layout=layout
+            ),
+            column_map,
+            decimal_sep,
+            profile,
+        )
+    )
+    async with scoped_session(ROLE, event.org_id, actor) as session:
+        row = await session.scalar(
+            select(ingest.FileUpload)
+            .where(ingest.FileUpload.id == event.aggregate_id)
+            .with_for_update()
+        )
+        if row is None or row.deleted_at is not None or row.status == "committed":
+            return
+        if upload_inputs(row) != checked:
+            return
+        # The layout the review chose stays: the load reads the file with it.
+        row.validation = {
+            **validation,
+            **({"layout": layout} if layout else {}),
+            "inputs": checked,
+        }
         row.error_ratio = decimal.Decimal(str(ratio))
-        if row.status != "committed":
-            row.status = "mapped" if event.event_type == MAPPED else "analyzed"
+        row.status = "mapped" if event.event_type == MAPPED else "analyzed"
 
 
 async def _register_dataset(event: Event) -> None:

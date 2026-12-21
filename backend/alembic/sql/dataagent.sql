@@ -3516,6 +3516,7 @@ CREATE UNIQUE INDEX agent_deployment_agent_id_key ON agent.agent_deployment (age
 CREATE INDEX agent_run_agent_id_idx ON agent.agent_run (agent_id) WHERE status IN ('queued','planning','running','waiting_human','paused');
 CREATE INDEX agent_run_parent_run_id_idx ON agent.agent_run (parent_run_id) WHERE parent_run_id IS NOT NULL;
 CREATE INDEX agent_step_run_id_seq_idx ON agent.agent_step (run_id, seq);
+CREATE INDEX agent_checkpoint_hit_run_id_idx ON agent.agent_checkpoint_hit (run_id);
 
 -- ═══ schema eval ═══
 CREATE TABLE eval.eval_set (
@@ -3762,6 +3763,7 @@ CREATE UNIQUE INDEX error_book_entry_replay_id_key ON eval.error_book_entry (rep
 CREATE INDEX error_book_entry_data_space_id_status_idx ON eval.error_book_entry (data_space_id, status);
 CREATE INDEX error_book_entry_data_product_id_status_idx ON eval.error_book_entry (data_product_id, status);
 CREATE INDEX error_book_entry_assignee_id_idx ON eval.error_book_entry (assignee_id) WHERE status = 'open';
+CREATE INDEX eval_item_eval_set_id_idx ON eval.eval_item (eval_set_id);
 
 -- ═══ schema inbox ═══
 CREATE TABLE inbox.proposal (
@@ -4963,8 +4965,7 @@ CREATE TABLE document.document (
   CHECK (media IN ('pdf','image','docx','xlsx','text','email','audio','html')),
   CHECK (status IN ('received','processing','waiting_review','ready','failed','removed')),
   CHECK (effective_to IS NULL OR effective_from IS NULL OR effective_to >= effective_from),
-  CHECK (size_bytes <= 209715200),
-  UNIQUE (collection_id, sha256)
+  CHECK (size_bytes <= 209715200)
 );
 COMMENT ON TABLE document.document IS 'Tài liệu đã nạp: bản gốc ở MinIO, trạng thái xử lý, số hiệu, hiệu lực, văn bản bị thay thế. Use case: UC-05-01, UC-05-04, UC-05-05.';
 COMMENT ON COLUMN document.document.collection_id IS 'FK collection';
@@ -5313,12 +5314,14 @@ CREATE POLICY outbox_relay_read ON document.outbox FOR SELECT TO svc_outbox_rela
 CREATE POLICY outbox_relay_publish ON document.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON document.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
 CREATE INDEX document_collection_id_doc_no_idx ON document.document (collection_id, doc_no);
+CREATE UNIQUE INDEX document_collection_id_sha256_key ON document.document (collection_id, sha256) WHERE deleted_at IS NULL;
 CREATE INDEX element_document_id_page_no_idx ON document.element (document_id, page_no);
 CREATE INDEX doc_table_document_id_idx ON document.doc_table (document_id);
 CREATE INDEX chunk_document_id_page_from_idx ON document.chunk (document_id, page_from);
 CREATE INDEX chunk_parent_chunk_id_idx ON document.chunk (parent_chunk_id);
 CREATE INDEX chunk_table_id_idx ON document.chunk (table_id);
 CREATE INDEX quality_issue_kind_severity_idx ON document.quality_issue (kind, severity) WHERE status = 'open';
+CREATE INDEX quality_issue_document_id_idx ON document.quality_issue (document_id);
 CREATE UNIQUE INDEX extraction_schema_collection_id_key ON document.extraction_schema (collection_id) WHERE status = 'active';
 CREATE INDEX email_message_thread_key_sent_at_idx ON document.email_message (thread_key, sent_at);
 
@@ -6152,6 +6155,7 @@ CREATE POLICY outbox_relay_retry ON ingest.outbox FOR UPDATE TO svc_outbox_relay
 CREATE INDEX job_run_job_id_started_at_idx ON ingest.job_run (job_id, started_at DESC);
 CREATE INDEX dlq_record_job_id_idx ON ingest.dlq_record (job_id) WHERE status = 'pending';
 CREATE INDEX dlq_record_expires_at_idx ON ingest.dlq_record (expires_at);
+CREATE INDEX dlq_record_job_run_id_idx ON ingest.dlq_record (job_run_id);
 CREATE INDEX quality_rule_dataset_id_idx ON ingest.quality_rule (dataset_id) WHERE status = 'active';
 CREATE INDEX quality_result_rule_id_checked_at_idx ON ingest.quality_result (rule_id, checked_at DESC);
 

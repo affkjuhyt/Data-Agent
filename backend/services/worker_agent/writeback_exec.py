@@ -20,6 +20,11 @@ ref), never the read account (p06-design-decisions, 13/12/2026). In order:
    is deleted (BR-113). The rows the target holds for those keys are checked against staging once
    more before the commit.
 
+The snapshot's place is on the request before the customer's table is touched. A request found
+executing again (the worker before stopped) is written again when the target is still as approved,
+is executed (totals_check.recovered) when the target already holds the derived rows, and fails for a
+person to check against the snapshot otherwise.
+
 The request ends executed (totals_check: rows, batches, totals, inserted, updated), or
 cancelled_mismatch, or failed with why; never left executing.
 """
@@ -69,6 +74,7 @@ class Written:
     totals: dict[str, str] = field(default_factory=dict)
     inserted: int = 0
     updated: int = 0
+    recovered: bool = False
 
 
 def _now() -> datetime.datetime:
@@ -102,11 +108,15 @@ async def execute_requested(event: Event) -> None:
     org = event.org_id
     async with scoped_session(ROLE, org) as session:
         row = await session.get(pl.WritebackRequest, request_id, with_for_update=True)
-        if row is None or row.status != "scheduled":
+        # `executing` here means the worker that claimed it stopped (its event's lease expired).
+        if row is None or row.status not in ("scheduled", "executing"):
             return
+        recovering = row.status == "executing"
         window = row.write_window
         closes = getattr(window, "upper", None) if window is not None else None
-        if closes is not None and _now() >= closes:
+        # A recovery first finds out whether the write before committed; writing again is
+        # still refused past the window (_within).
+        if not recovering and closes is not None and _now() >= closes:
             row.status, row.totals_check = (
                 "failed",
                 {"reason": "Đã quá cửa sổ ghi; tạo lại yêu cầu."},
@@ -120,10 +130,11 @@ async def execute_requested(event: Event) -> None:
     detail: dict[str, Any] = {"reason": "Lỗi khi ghi ngược."}
     try:
         snapshot, written = await _execute(
-            org, request_id, requester, source_id, target_table, approved, closes
+            org, request_id, requester, source_id, target_table, approved, closes, recovering
         )
         status = "executed"
         detail = {
+            **({"recovered": True} if written.recovered else {}),
             "matched": True,
             "rows": written.rows,
             "batches": written.batches,
@@ -158,7 +169,9 @@ async def execute_requested(event: Event) -> None:
         else:
             row.status = status
         if status == "executed":
-            row.executed_at, row.snapshot_ref = _now(), snapshot
+            row.executed_at, row.snapshot_ref = _now(), snapshot or row.snapshot_ref
+        elif status == "cancelled_mismatch":
+            row.snapshot_ref = None  # rolled back: the target is as it was, nothing to undo
     logger.info("writeback %s: %s", request_id, status)
 
 
@@ -170,7 +183,8 @@ async def _execute(
     target_table: str,
     approved: dict[str, str],
     closes: datetime.datetime | None,
-) -> tuple[str, Written]:
+    recovering: bool = False,
+) -> tuple[str | None, Written]:
     async with scoped_session(ROLE, org) as session:
         source = await session.get(catalog.Source, source_id)
     if source is None or source.deleted_at is not None:
@@ -185,6 +199,8 @@ async def _execute(
         )
     read = await writeback_diffs.read_both(org, requester, request_id)
     now = writeback_diffs.fingerprints(read)
+    if recovering and approved and now != approved:
+        return None, _recovered(read, now, approved)
     if not approved or now != approved:
         moved = [side for side in ("target", "derived") if now.get(side) != approved.get(side)]
         raise Stop(
@@ -198,8 +214,39 @@ async def _execute(
         )
     _within(closes)
     snapshot = await _snapshot(org, request_id, read)
+    # Before the customer's table is touched: a worker stopped from here on leaves the undo.
+    async with scoped_session(ROLE, org) as session:
+        row = await session.get(pl.WritebackRequest, request_id, with_for_update=True)
+        if row is None or row.status != "executing":
+            raise Stop("failed", {"reason": "Yêu cầu không còn ở trạng thái đang ghi."})
+        row.snapshot_ref, row.updated_at = snapshot, _now()
     written = await _write(org, source, read, closes)
     return snapshot, written
+
+
+def _recovered(
+    read: writeback_diffs.Read, now: dict[str, str], approved: dict[str, str]
+) -> Written:
+    """The worker before stopped during the write. Its write committed when the target now holds
+    every derived row as approved (nothing left to insert or update); otherwise the target moved
+    for another reason or the outcome is unknown, and a person checks it against the snapshot."""
+    diff = writeback_diffs.compare(
+        read.key,
+        read.columns,
+        [dict(zip(read.columns, r, strict=True)) for r in read.new_rows],
+        [dict(zip(read.columns, r, strict=True)) for r in read.old_rows],
+        numeric=read.numeric,
+        hidden=read.hidden,
+    )
+    if now.get("derived") == approved.get("derived") and not diff.inserts and not diff.updates:
+        return Written(rows=len(read.new_rows), recovered=True)
+    raise Stop(
+        "failed",
+        {
+            "reason": "Worker dừng giữa lúc ghi và bảng đích đã khác lúc duyệt: đối chiếu bảng"
+            " đích, ảnh chụp trước khi ghi ở snapshot_ref.",
+        },
+    )
 
 
 def _within(closes: datetime.datetime | None) -> float:

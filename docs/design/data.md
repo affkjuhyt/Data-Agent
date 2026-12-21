@@ -260,6 +260,13 @@ crawl, sổ khoá kỳ); `da-ingest`, `da-raw-docs` (upload, DLQ, tài liệu g�
 bucket; bucket tạo trước vẫn không khoá tới khi chuyển ([RUNBOOK](../RUNBOOK.md) §9b). `DELETE /v1/uploads/{id}` chỉ
 đặt `deleted_at` và phát `file_upload.deleted`; file gốc ở lại tới hết retention; worker-agent tắt dataset của upload.
 
+Kết quả kiểm tra một upload (`validation`, `error_ratio`) ghi kèm `validation.inputs`, dấu vân tay các lựa chọn nó được
+tính cho (`libs/tabular/inputs.upload_inputs`: `column_map`, `sheet`, `header_row`, `encoding`, `decimal_sep`,
+`validation.layout`). `worker_agent/uploads.py` đọc dòng, kiểm file ngoài transaction (trong thread), rồi khoá dòng và
+chỉ ghi khi upload chưa `committed` và lựa chọn vẫn như lúc đọc; lần đổi mapping mới hơn tự có sự kiện và kết quả riêng.
+`:commit` trả 409 khi `validation.inputs` khác lựa chọn hiện tại (đang kiểm lại), nên ngưỡng 5% xét đúng mapping sẽ
+ghi; upload chưa có `inputs` (trước 22/12/2026) được nhận như cũ.
+
 ## 7. Hồ sơ cột và PII
 
 Quét `profile` đọc thống kê có giới hạn vào `catalog.column_profile`, không trả dòng thô. Mọi engine: đếm, null, distinct, min, max, giá trị hay
@@ -411,6 +418,10 @@ Chỉ nguồn PostgreSQL (kind khác: "chưa hỗ trợ"), chỉ bảng trong `w
    dataset này trong Data Space của yêu cầu) và bảng đích theo khoá, read-only, với quyền người yêu cầu, tối đa 50 000
    dòng; ra `previewed` với `diff_summary` (mẫu không cột PII) và dấu vân tay hai bảng. `:submit` từ chối delete.
 2. Người thứ hai duyệt; khi cửa sổ ghi mở, `writeback_exec.py` đọc lại hai bảng; lệch dấu vân tay thì huỷ, về `draft`,
-   tính lại diff. Dòng của đích được chụp vào MinIO. Một giao dịch trên nguồn: staging tạm, lô 5 000 dòng; số dòng và
-   tổng từng cột số phải bằng bảng dẫn xuất, lệch thì rollback (`cancelled_mismatch`); rồi upsert theo khoá, không
-   xoá; staging luôn bị bỏ. Kết thúc `executed`, `cancelled_mismatch` hoặc `failed`. `:undo` trả "chưa hỗ trợ" (DF-24).
+   tính lại diff. Dòng của đích được chụp vào MinIO và `snapshot_ref` ghi lên yêu cầu **trước** khi chạm bảng đích.
+   Một giao dịch trên nguồn: staging tạm, lô 5 000 dòng; số dòng và tổng từng cột số phải bằng bảng dẫn xuất, lệch thì
+   rollback (`cancelled_mismatch`, `snapshot_ref` bỏ vì đích không đổi); rồi upsert theo khoá, không xoá; staging luôn
+   bị bỏ. Kết thúc `executed`, `cancelled_mismatch` hoặc `failed`. `:undo` trả "chưa hỗ trợ" (DF-24).
+3. Sự kiện được giao lại mà yêu cầu còn `executing` (worker trước dừng giữa chừng) thì phục hồi: đích còn đúng dấu vân
+   tay đã duyệt thì ghi lại; đích đã chứa đủ dòng dẫn xuất (diff không còn gì) thì `executed` với
+   `totals_check.recovered`; khác đi thì `failed`, giữ `snapshot_ref`, người đối chiếu. Không tự ghi lại khi không rõ.

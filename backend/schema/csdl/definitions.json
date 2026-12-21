@@ -15447,7 +15447,15 @@
      "sql": "FOREIGN KEY (run_id) REFERENCES agent.agent_run(id)"
     }
    ],
-   "indexes": [],
+   "indexes": [
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "run_id",
+     "where": null,
+     "comment": null
+    }
+   ],
    "partition": null,
    "immutable": false,
    "notes": []
@@ -16103,7 +16111,15 @@
      "sql": "FOREIGN KEY (eval_set_id) REFERENCES eval.eval_set(id)"
     }
    ],
-   "indexes": [],
+   "indexes": [
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "eval_set_id",
+     "where": null,
+     "comment": null
+    }
+   ],
    "partition": null,
    "immutable": false,
    "notes": []
@@ -22542,10 +22558,6 @@
      "sql": "CHECK (size_bytes <= 209715200)"
     },
     {
-     "kind": "unique",
-     "sql": "UNIQUE (collection_id, sha256)"
-    },
-    {
      "kind": "fk",
      "sql": "FOREIGN KEY (collection_id) REFERENCES document.collection(id)"
     },
@@ -22568,6 +22580,13 @@
      "method": "btree",
      "expr": "collection_id, doc_no",
      "where": null,
+     "comment": null
+    },
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "collection_id, sha256",
+     "where": "deleted_at IS NULL",
      "comment": null
     }
    ],
@@ -23806,6 +23825,13 @@
      "method": "btree",
      "expr": "kind, severity",
      "where": "status = 'open'",
+     "comment": null
+    },
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "document_id",
+     "where": null,
      "comment": null
     }
    ],
@@ -27733,6 +27759,13 @@
      "unique": false,
      "method": "btree",
      "expr": "expires_at",
+     "where": null,
+     "comment": null
+    },
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "job_run_id",
      "where": null,
      "comment": null
     }

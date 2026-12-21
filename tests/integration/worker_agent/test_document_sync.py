@@ -481,3 +481,34 @@ async def test_the_clusters_networks_are_refused(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(sync, "REFUSED_NETWORKS", (ipaddress.ip_network("10.20.0.0/16"),))
     with pytest.raises(sync.SourceRefused):
         await sync.check_endpoint("http://10.20.0.5:9000")
+
+
+async def test_a_file_deleted_before_comes_back_without_failing_the_sync(
+    seed: Seed, raw: FakeRaw, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lib = library(seed)
+    back, other = b"%PDF-back", b"%PDF-other"
+    deleted = synced(seed, lib, "back.pdf", back)
+    seed.one(
+        "UPDATE document.document SET deleted_at = now(), status = 'removed' WHERE id = %s"
+        " RETURNING id",
+        deleted,
+    )
+    given(
+        monkeypatch,
+        lib,
+        FakeBucket({"quyet-dinh/back.pdf": (back, LATER), "quyet-dinh/other.pdf": (other, LATER)}),
+    )
+
+    await sync.sync_source(event(lib))
+
+    live = seed.all(
+        "SELECT file_name, id <> %s FROM document.document"
+        " WHERE collection_id = %s AND deleted_at IS NULL ORDER BY file_name",
+        deleted,
+        lib.collection,
+    )
+    assert live == [("back.pdf", True), ("other.pdf", True)]
+    assert seed.one("SELECT status FROM document.document_source WHERE id = %s", lib.source) == (
+        "active"
+    )

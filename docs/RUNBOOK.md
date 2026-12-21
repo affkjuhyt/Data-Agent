@@ -581,7 +581,14 @@ with `SELECT, INSERT, UPDATE` on those tables and nothing else (no `DELETE`: BR-
 MinIO bucket `WRITEBACK_SNAPSHOT_BUCKET` (default `da-results`) under `writeback/<org>/<id>/`. A
 request ends `executed`, `cancelled_mismatch` (staging totals differed; the target is untouched),
 `failed` (window passed, table not allowed, source kind), or back in `draft` when a table moved
-since its approved diff.
+since its approved diff. The snapshot's place (`snapshot_ref`) is on the request before the target
+is touched; a request whose worker died is recovered when its event comes back (design/data.md
+§12). One left `executing` means its event died five times:
+
+```sql
+SELECT id, org_id, updated_at, snapshot_ref FROM pipeline.writeback_request
+WHERE status = 'executing' AND updated_at < now() - interval '1 hour';
+```
 
 ```sql
 -- what is waiting in one schema (should be ~0 and drain within seconds)
