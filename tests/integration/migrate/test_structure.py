@@ -32,8 +32,9 @@ def test_object_counts_match_the_design(db):
     # dataset of catalog.dataset_snapshot and of catalog.dataset_contract (19/11/2026); the answer of
     # qa.compute_run (23/11/2026); DI-06's eight (two of element, three of doc_table, one of table_cell, two of chunk,
     # 23/11/2026); the 10 of schema exec went with it (13/12/2026); catalog.connection's source
-    # (21/12/2026); the business_condition of context.business_condition_version (21/12/2026, DF-28).
-    assert fks == 187
+    # (21/12/2026); the business_condition of context.business_condition_version (21/12/2026, DF-28);
+    # the data_element of semantic_measure and semantic_dimension (21/12/2026, DF-36b).
+    assert fks == 189
 
 
 def test_rows_of_another_organisation_are_invisible(db):

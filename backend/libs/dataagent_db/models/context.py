@@ -133,6 +133,12 @@ class SemanticDimension(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
 
 
 class SemanticMeasure(Base):
@@ -169,6 +175,12 @@ class SemanticMeasure(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
 
 
 class Metric(Base):

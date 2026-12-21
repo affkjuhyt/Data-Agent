@@ -538,7 +538,7 @@ semantic_models:
     dimensions:
       - {name: san_pham, label: Sản phẩm, type: categorical, expr: product_code}
     measures:
-      - {name: du_no, label: Dư nợ, agg: sum, expr: balance, additivity: semi}
+      - {name: du_no, label: Dư nợ, agg: sum, expr: balance, additivity: semi, data_element: TIEN_VND}
 data_elements:
   - code: TIEN_VND
     name: Số tiền (VND)
@@ -567,6 +567,12 @@ async def test_a_data_element_imports_active_and_exports_back_the_same(seed: See
         ("MA_TRANG_THAI", "active", "enum", None, None, None),
         ("TIEN_VND", "active", "decimal", "đồng", 0, 0),
     ]
+    # DF-36b: the measure that named TIEN_VND carries its id.
+    assert space.all(
+        "SELECT m.data_element_id IS NOT NULL FROM context.semantic_measure m"
+        " JOIN context.data_element de ON de.id = m.data_element_id"
+        " WHERE m.data_space_id = %s AND m.code = 'du_no' AND de.code = 'TIEN_VND'"
+    ) == [(True,)]
     # Importing the same file again writes nothing.
     again = await space.load(MODEL_DE)
     assert again.unchanged.get("data_element") == 2
@@ -590,6 +596,17 @@ async def test_a_data_element_imports_active_and_exports_back_the_same(seed: See
             "example_value": "1000000",
         },
     ]
+    du_no = next(
+        m for sm in exported["semantic_models"] for m in sm["measures"] if m["name"] == "du_no"
+    )
+    assert du_no["data_element"] == "TIEN_VND"
+
+
+async def test_a_measure_naming_an_undefined_data_element_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    bad = MODEL_DE.replace("data_element: TIEN_VND}", "data_element: KHONG_CO}")
+    with pytest.raises(sy.ImportProblem):
+        await space.load(bad)
 
 
 async def test_a_data_element_with_min_above_max_is_refused(seed: Seed) -> None:

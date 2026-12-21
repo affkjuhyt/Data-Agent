@@ -85,7 +85,15 @@ Khai báo qua YAML semantic model (`data_elements:`, `make semantic-import`); **
 (không có vòng duyệt riêng, khớp theo `code`, import ghi thẳng `active`). Planner đọc các bản `active` làm từ vựng
 miền-giá-trị (`worker_agent/agentic/data_elements.py`, block `<data_elements>` cạnh `<glossary>`): nó nhờ đó biết
 "số tiền" tính bằng đồng, không âm, hay một mã trạng thái thuộc tập cố định khi đọc câu hỏi và viết câu trả lời.
-REST CRUD `/v1/data-elements`, màn quản lý và liên kết `data_element_id` trên measure/dimension là DF-36b (còn mở).
+
+Một measure hay dimension **nêu** chuẩn kiểu dữ liệu nó mang qua `data_element: CODE` trong YAML (DF-36b):
+`semantic_measure.data_element_id`/`semantic_dimension.data_element_id` (FK nullable), giải mã khi nhập, xuất lại
+thành code; FK không vào đường biên dịch (chỉ metadata agent/FE đọc).
+
+Steward cũng quản qua REST (nhóm "Lớp ngữ cảnh", capability `steward`/`ask`): `GET/POST /v1/data-elements`,
+`GET/PATCH /v1/data-elements/{id}`, `POST /v1/data-elements/{id}:retire`. Tạo ghi thẳng `active` (viết như đọc);
+`:retire` bị từ chối `409 in_use` khi còn measure/dimension `data_element_id` trỏ tới (guard tham chiếu, soi theo
+`ConstraintReferenceGuard` của qOntology). Màn quản lý trên Semantic models là DF-36c (còn mở).
 
 ## 4. Tool `insights`
 
