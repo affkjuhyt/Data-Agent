@@ -1,42 +1,31 @@
-import {
-  DEFAULT_LOAD_PLAN,
-  defaultTls,
-  type LoadPlan,
-  type NewSource,
-  type SourceRow,
-  type SslMode,
-} from '../../lib/v1/sources';
+import { DEFAULT_LOAD_PLAN, type LoadPlan, type SourceRow } from '../../lib/v1/sources';
+import type { TypedConnection } from './ConnectionFields';
+import type { SourceChoice } from './ConnectionStep';
 
 /*
  * The connect flow kept across a reload or a detour, in this tab only (sessionStorage): the step,
- * the source it made and the choices so far. Never the password: after a reload it is typed again
- * or, for a source already made, left as stored.
+ * the connection and source it made and the choices so far. Never the password: after a reload it is
+ * typed again or, for a connection already made, left as stored.
  */
 export type DraftStep = 2 | 3 | 4 | 5;
-
-type DraftForm = {
-  name: string;
-  host: string;
-  port: string;
-  database: string;
-  username: string;
-  sslmode: SslMode;
-  mode: NewSource['mode'];
-};
 
 /** Where a chosen table goes: one or more Data Spaces, each with its own copy of the table's
  *  settings (the api's tables[] repeats the name once per space), and the person in charge. */
 export type TableAssignment = { data_space_ids: string[]; owner_id: string };
 
 type ConnectDraft = {
-  sourceId: string | null;
   step: DraftStep;
-  form: DraftForm;
+  choice: SourceChoice;
+  /** The connection this flow made, and before that what was typed for it. */
+  madeId: string | null;
+  typed?: TypedConnection;
+  sourceId: string | null;
+  /** Null: the engine's default schema. */
+  schemas: string[] | null;
   chosen: string[];
   assign: Record<string, TableAssignment>;
   schedule: { schema_scan: string; profiling: string };
-  /** Absent in a draft saved before step 5 had it. */
-  load?: LoadPlan;
+  load: LoadPlan;
   maskConfirmed: boolean;
 };
 
@@ -50,7 +39,9 @@ const key = (connector: string) => `connect-draft:${connector}`;
 export function readDraft(connector: string): ConnectDraft | null {
   try {
     const saved = window.sessionStorage.getItem(key(connector));
-    return saved ? (JSON.parse(saved) as ConnectDraft) : null;
+    const draft = saved ? (JSON.parse(saved) as Partial<ConnectDraft>) : null;
+    // One kept by an earlier version of the flow has no choice of connection: start over.
+    return draft?.choice ? (draft as ConnectDraft) : null;
   } catch {
     return null;
   }
@@ -70,19 +61,17 @@ export function clearDraft(connector: string) {
 
 /** Opens the flow again on a source made earlier, at its test: the step after which it stopped. */
 export function resumeDraft(source: SourceRow) {
-  const sslmode = (source.conn_options as { sslmode?: SslMode } | null)?.sslmode;
   writeDraft(source.connector, {
-    sourceId: source.id,
     step: 3,
-    form: {
+    choice: {
       name: source.name,
-      host: source.host ?? '',
-      port: source.port ? String(source.port) : '',
-      database: source.database_name ?? '',
-      username: '',
-      sslmode: sslmode ?? defaultTls(source.connector),
       mode: source.mode,
+      way: 'existing',
+      existingId: source.connection_id,
     },
+    madeId: null,
+    sourceId: source.id,
+    schemas: source.scan_schemas.length > 0 ? source.scan_schemas : null,
     chosen: [],
     assign: {},
     schedule: DEFAULT_SCHEDULE,

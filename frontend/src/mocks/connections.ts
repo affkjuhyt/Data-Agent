@@ -32,11 +32,7 @@ const connection = (over: Partial<Wire>): Wire => ({
   status_reason: null,
   last_checked_at: '2026-10-08T08:00:00+07:00',
   db_version: 'PostgreSQL 16.4',
-  last_test: {
-    checks: [{ key: 'login', title: 'Kết nối và đăng nhập', ok: true, detail: 'Đăng nhập được.' }],
-    fix: null,
-    latency_ms: 5,
-  },
+  last_test: PASSES,
   source_count: 1,
   sources: [{ id: 'src-core', name: 'Core banking', status: 'active' }],
   created_by: null,
@@ -44,6 +40,36 @@ const connection = (over: Partial<Wire>): Wire => ({
   updated_at: '2026-10-01T09:00:00+07:00',
   ...over,
 });
+
+const PASSES = {
+  checks: [{ key: 'login', title: 'Kết nối và đăng nhập', ok: true, detail: 'Đăng nhập được.' }],
+  fix: null,
+  latency_ms: 5,
+};
+const WRITES = {
+  checks: [
+    ...PASSES.checks,
+    {
+      key: 'read_only',
+      title: 'Không có quyền ghi',
+      ok: false,
+      detail: 'agent_ro có quyền INSERT, UPDATE trên CARD.CARD_LIMITS',
+    },
+  ],
+  fix: {
+    reason: 'Tài khoản kết nối phải chỉ đọc: thu hồi quyền ghi rồi kiểm tra lại.',
+    sql: 'REVOKE INSERT, UPDATE ON CARD.CARD_LIMITS FROM agent_ro;',
+  },
+  latency_ms: 5,
+};
+const SCHEMAS: Record<string, { name: string; tables: number }[] | undefined> = {
+  postgresql: [
+    { name: 'dbo', tables: 5 },
+    { name: 'sales-2024', tables: 1 },
+    { name: 'sales', tables: 2 },
+  ],
+  sqlserver: [{ name: 'dbo', tables: 5 }],
+};
 
 const connectionsFixture = (): Wire[] => [
   connection({}),
@@ -75,8 +101,19 @@ export function createConnectionsHandlers() {
   let connections = connectionsFixture();
   const find = (id: unknown) => connections.find((c) => c.id === id);
   const missing = () => problem(404, 'not_found', 'Connection not found.');
-  // As the worker: the result is there at the first read after the test was asked for.
-  const settle = (c: Wire) => Object.assign(c, { status: 'ok', status_reason: null });
+  // As the worker: the result is there at the first read after the test was asked for. The card
+  // database's account may write until it is tested a second time.
+  const writers = new Set<string>();
+  const settle = (c: Wire) => {
+    const refused = c.id.startsWith('conn-new') && c.host === 'card-db.noibo' && !writers.has(c.id);
+    if (refused) writers.add(c.id);
+    Object.assign(c, {
+      status: refused ? 'failed' : 'ok',
+      status_reason: refused ? 'Tài khoản nguồn có quyền ghi.' : null,
+      last_checked_at: new Date().toISOString(),
+      last_test: refused ? WRITES : { ...PASSES, schemas: SCHEMAS[c.kind] },
+    });
+  };
 
   return [
     http.get('*/v1/connections', () =>

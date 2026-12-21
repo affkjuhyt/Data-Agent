@@ -62,6 +62,8 @@ export interface SourceLastTest {
   checks: { key: string; title: string; ok: boolean; detail: string; blocking?: boolean }[];
   fix: { reason: string; sql: string } | null;
   latency_ms: number | null;
+  /** The schemas the account reads tables in; absent for a kind without them, or an older test. */
+  schemas?: { name: string; tables: number }[];
 }
 
 /** A table of a source (catalog.dataset of that source). */
@@ -116,6 +118,7 @@ const REASON_LABEL: Record<string, string> = {
   credentials_changed: 'đổi tài khoản, cần kiểm tra lại',
   connection_changed: 'kết nối đã đổi, cần kiểm tra lại',
   tls_changed: 'đổi mã hoá TLS, cần kiểm tra lại',
+  schemas_changed: 'đổi schema, cần kiểm tra lại',
   restored: 'vừa khôi phục, cần kiểm tra lại',
 };
 
@@ -486,6 +489,8 @@ export const reprofileTable = async (profile: Pick<TableProfile, 'source' | 'tab
 
 export type ConnectorCategory = 'database' | 'warehouse' | 'app' | 'file' | 'document';
 
+export type ConnectorField = components['schemas']['ConnectorField'];
+
 /** GET /v1/connectors — the catalogue on "Kết nối dữ liệu". */
 export interface Connector {
   code: string;
@@ -495,8 +500,10 @@ export interface Connector {
   subtitle: string | null;
   connected_count: number;
   badge: 'new' | 'upload' | 'engineering' | null;
-  /** Labels of the connection form; null for connectors without a host form. */
-  form: { database_label: string; default_port: number } | null;
+  /** The connection form's fields, as the driver registry declares them; null without a form. */
+  form: ConnectorField[] | null;
+  /** Whether a source of this kind chooses the schemas it reads. */
+  schemas: boolean;
   /** What the DBA prepares, with {host} {port} {user} placeholders, and sample grants. */
   prep_notes: string[];
   sample_sql: string | null;
@@ -523,7 +530,11 @@ export interface NewSource {
   name: string;
   connector: string;
   mode: 'federated' | 'ingest';
-  config: {
+  /** An existing connection, in place of `config`. */
+  connection_id?: string;
+  /** Unset: the engine's default schema. */
+  scan_schemas?: string[];
+  config?: {
     host: string;
     port: number;
     database: string;
@@ -540,20 +551,6 @@ export const SSL_MODES = [
   'verify-ca',
   'verify-full',
 ] as const satisfies SslMode[];
-
-const TLS: { value: SslMode; label: string }[] = [
-  { value: 'verify-full', label: 'Xác minh đầy đủ' },
-  { value: 'verify-ca', label: 'Xác minh CA' },
-  { value: 'require', label: 'Bắt buộc, không xác minh chứng chỉ' },
-  { value: 'disable', label: 'Tắt' },
-];
-
-/** SQL Server's driver cannot check a certificate: the api refuses verify-* for it (422). */
-export const tlsOptions = (connector: string) =>
-  connector === 'sqlserver' ? TLS.filter((o) => !o.value.startsWith('verify')) : TLS;
-
-export const defaultTls = (connector: string): SslMode =>
-  connector === 'sqlserver' ? 'require' : 'verify-full';
 
 type SourceKind = components['schemas']['SourceCreate']['kind'];
 
@@ -627,37 +624,17 @@ export const createSource = async (body: NewSource) =>
           body: {
             ...sourceBody(body),
             name: body.name,
-            kind: kindOf(body.connector),
             mode: body.mode,
+            // The connection already says its kind; the api refuses both.
+            ...(body.connection_id
+              ? { connection_id: body.connection_id, scan_schemas: body.scan_schemas }
+              : { kind: kindOf(body.connector) }),
           },
         }),
       ),
     ),
     [],
   );
-
-/** SourcePatch keeps the kind, host and database; the name, the secret and TLS can change. */
-export const updateSource = async (id: string, body: Partial<NewSource>) => {
-  const { name, credentials, sslmode } = sourceBody(body) as {
-    name?: string;
-    credentials?: { username: string; password: string } | null;
-    sslmode?: SslMode;
-  };
-  return readSourceRow(
-    await nameTaken(name, () =>
-      connectionShared(() =>
-        ok<SourceWire>(
-          api.PATCH('/v1/sources/{id}', {
-            params: { path: { id } },
-            // No credentials keeps the stored account; the api refuses null.
-            body: { name, credentials: credentials ?? undefined, sslmode },
-          }),
-        ),
-      ),
-    ),
-    [],
-  );
-};
 
 type SourceView = components['schemas']['services__api__modules__catalog__schemas__SourceView'];
 type SourcePatch = components['schemas']['SourcePatch'];
@@ -684,6 +661,9 @@ export const patchSource = async (id: string, body: SourcePatch) =>
     ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body })),
   );
 
+export const renameSource = (id: string, name: string) =>
+  nameTaken(name, () => patchSource(id, { name }));
+
 /** DELETE /v1/sources/{id}: an archived source leaves for good; its tables and history stay. */
 export const deleteSource = (id: string) =>
   ok<void>(api.DELETE('/v1/sources/{id}', { params: { path: { id } } }));
@@ -705,9 +685,7 @@ export interface ConnectionTest {
   checks: ConnectionCheck[];
   /** Why it cannot go on and the statement that fixes it, when a check failed. */
   fix: { reason: string; sql: string } | null;
-  /** Tables found, for "Chọn dữ liệu"; table_count counts the whole schema. */
-  schema: string;
-  table_count: number;
+  /** Tables found, for "Chọn dữ liệu". */
   tables: {
     name: string;
     description: string | null;
@@ -738,8 +716,11 @@ const CHECK_KEYS: ConnectionCheck['key'][] = [
   'version',
 ];
 
-export function testFromSource(row: SourceRow): ConnectionTest {
-  const ok = row.status !== 'needs_fix';
+type Tested = Pick<SourceRow, 'last_checked_at' | 'status_reason'> & {
+  last_test: SourceLastTest | null;
+};
+
+function readTest(row: Tested, ok: boolean): ConnectionTest {
   const tested = row.last_test?.checks ?? [];
   return {
     checked_at: row.last_checked_at ?? new Date().toISOString(),
@@ -764,13 +745,18 @@ export function testFromSource(row: SourceRow): ConnectionTest {
             },
           ],
     fix: row.last_test?.fix ?? null,
-    schema: '',
-    table_count: 0,
     tables: [],
   };
 }
 
+export const testFromSource = (row: SourceRow) => readTest(row, row.status !== 'needs_fix');
+
+export const testFromConnection = (row: Tested & { status: string }) =>
+  readTest(row, row.status === 'ok');
+
 export const testSource = async (id: string): Promise<ConnectionTest> => {
+  const readRow = async () => (await listSourceRows()).items.find((r) => r.id === id);
+  const before = await readRow();
   const accepted = await ok<
     ConnectionTest | components['schemas']['services__api__modules__catalog__schemas__Accepted']
   >(api.POST('/v1/sources/{id}:test', { params: { path: { id } } }));
@@ -778,8 +764,13 @@ export const testSource = async (id: string): Promise<ConnectionTest> => {
   // Poll the list until the worker has written the result, for up to about half a minute.
   for (let attempt = 0; attempt < 15; attempt++) {
     await sleep(accepted.poll_after_ms ?? 2000);
-    const row = (await listSourceRows()).items.find((r) => r.id === id);
-    if (row && row.status !== 'testing') return testFromSource(row);
+    const row = await readRow();
+    // A source in use keeps its status while it is tested: only a newer check is this one's.
+    const done =
+      accepted.status === 'active'
+        ? row?.last_checked_at !== before?.last_checked_at
+        : row?.status !== 'testing';
+    if (row && done) return testFromSource(row);
   }
   throw new V1Error(504, 'timeout', 'Kiểm tra kết nối chưa có kết quả, hãy thử lại sau.');
 };
@@ -800,13 +791,34 @@ type ScanRun = {
   created_at: string;
 };
 
-export const startSourceScan = (id: string) =>
+const startSourceScan = (id: string) =>
   ok<components['schemas']['services__api__modules__catalog__schemas__Accepted']>(
     api.POST('/v1/sources/{id}/scans', { params: { path: { id } }, body: { kind: 'schema' } }),
   );
 
-export const getScanRun = (id: string) =>
+const getScanRun = (id: string) =>
   ok<ScanRun>(api.GET('/v1/scan-runs/{id}', { params: { path: { id } } }));
+
+/** Scans the source's structure and waits for it; the tables it could not read are named. */
+export async function scanSource(id: string): Promise<string[]> {
+  const attempts = 30;
+  let run: ScanRun | null = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (run === null) {
+      try {
+        run = await getScanRun((await startSourceScan(id)).id);
+      } catch (error) {
+        // The first scan starts by itself once a source passes its test; one runs at a time.
+        if (!(error instanceof V1Error && error.code === 'conflict')) throw error;
+      }
+    } else run = await getScanRun(run.id);
+    if (run?.status === 'succeeded' || run?.status === 'partial')
+      return ((run.tables_skipped ?? []) as { table: string }[]).map((skipped) => skipped.table);
+    if (run && run.status !== 'running') break;
+    await sleep(2000);
+  }
+  throw new V1Error(504, 'timeout', 'Quét cấu trúc nguồn chưa hoàn tất, hãy thử lại.');
+}
 
 export interface ActivateSource {
   tables: { name: string; data_space_id: string; owner_id: string }[];

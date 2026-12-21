@@ -128,3 +128,14 @@ export function jobsSummary(jobs: IngestionJob[]): string {
   if (stopped) parts.push(`${stopped} đã ngừng`);
   return parts.join(', ');
 }
+
+const CONNECTION_STATUS = {
+  ok: { tone: 'success', label: 'Kết nối được' },
+  failed: { tone: 'error', label: 'Không kết nối được' },
+  testing: { tone: 'info', label: 'Đang kiểm tra' },
+  untested: { tone: 'idle', label: 'Chưa kiểm tra' },
+} as const;
+
+export const connectionStatus = (connection: { status: string }) =>
+  CONNECTION_STATUS[connection.status as keyof typeof CONNECTION_STATUS] ??
+  CONNECTION_STATUS.untested;

@@ -83,7 +83,7 @@ from services.api.modules.catalog.schemas import (
     ColumnProfileView,
     ColumnStatsView,
     ColumnView,
-    ConnectorForm,
+    ConnectorField,
     ConnectorView,
     ContractPut,
     ContractRule,
@@ -135,7 +135,8 @@ CONNECTORS: tuple[ConnectorView, ...] = (
             subtitle=d.subtitle,
             connected_count=0,
             badge=None,
-            form=ConnectorForm(database_label=d.database_label, default_port=d.default_port),
+            form=[ConnectorField.of(f) for f in d.form],
+            schemas=d.schemas,
             prep_notes=list(d.prep_notes),
             sample_sql=d.sample_sql,
         )
@@ -686,12 +687,12 @@ async def update_source(
             endpoint_values["secret_ref"] = new_ref
             changed.append("credentials")
         restored = previous == "archived" and row.status == "draft"
-        if "credentials" in changed or tls_changed or restored:
+        if {"credentials", "sslmode", "scan_schemas"} & set(changed) or restored:
             if row.status == "archived":
                 raise Problem(409, "invalid_state", "An archived source cannot change connection.")
             # Another account may hold other privileges, another sslmode reach the source in
-            # clear, an archived account may have changed meanwhile (UC-04-01 E1): nothing is
-            # read until a connection test passes again.
+            # clear, another schema may be one the account writes in, an archived account may
+            # have changed meanwhile (UC-04-01 E1): nothing is read until a test passes again.
             row.status = "draft"
             row.status_reason = (
                 "credentials_changed"
@@ -699,6 +700,8 @@ async def update_source(
                 else "tls_changed"
                 if tls_changed
                 else "restored"
+                if restored
+                else "schemas_changed"
             )
             row.last_checked_at = None
             row.db_version = None

@@ -16,6 +16,8 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from libs.source_drivers import registry
+
 SourceKind = Literal[
     "postgresql",
     "oracle",
@@ -303,9 +305,27 @@ class SourceView(BaseModel):
         return view
 
 
-class ConnectorForm(BaseModel):
-    database_label: str
-    default_port: int
+class ConnectorOption(BaseModel):
+    value: str
+    label: str
+
+
+class ConnectorField(BaseModel):
+    """One box of the connection form (libs/source_drivers/registry.py FormField)."""
+
+    name: registry.FieldName
+    label: str
+    type: Literal["text", "number", "secret", "select"]
+    required: bool
+    default: str | int | None
+    hint: str | None
+    placeholder: str | None
+    options: list[ConnectorOption]
+
+    @classmethod
+    def of(cls, field: registry.FormField) -> ConnectorField:
+        options = [ConnectorOption(value=v, label=label) for v, label in field.options]
+        return cls(**{**vars(field), "options": options})
 
 
 class ConnectorView(BaseModel):
@@ -317,7 +337,9 @@ class ConnectorView(BaseModel):
     subtitle: str | None
     connected_count: int
     badge: Literal["new", "upload", "engineering"] | None
-    form: ConnectorForm | None
+    form: list[ConnectorField] | None
+    # Whether a source of this kind chooses the schemas it reads (scan_schemas).
+    schemas: bool = False
     prep_notes: list[str]
     sample_sql: str | None
 

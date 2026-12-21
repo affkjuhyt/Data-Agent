@@ -15,7 +15,8 @@ import socket
 import ssl
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -78,9 +79,12 @@ class Outcome:
     checks: list[dict[str, Any]] = field(default_factory=list)
     fix: dict[str, str] | None = None
     latency_ms: int | None = None
+    # The schemas the account reads tables in ({name, tables}); None: the kind has none to choose.
+    schemas: list[dict[str, Any]] | None = None
 
     def test(self) -> dict[str, Any]:
-        return {"checks": self.checks, "fix": self.fix, "latency_ms": self.latency_ms}
+        found = {} if self.schemas is None else {"schemas": self.schemas}
+        return {"checks": self.checks, "fix": self.fix, "latency_ms": self.latency_ms, **found}
 
 
 def _item(key: str, title: str, ok: bool, detail: str, blocking: bool = True) -> dict[str, Any]:
@@ -153,6 +157,10 @@ def _quote(name: str, kind: str) -> str:
     return exp.to_identifier(name, quoted=True).sql(dialect=dialect_of(kind))
 
 
+def _schema_list(tables: Mapping[str, int]) -> list[dict[str, Any]]:
+    return [{"name": name, "tables": count} for name, count in sorted(tables.items())]
+
+
 def _verdict(
     *,
     latency: int,
@@ -165,6 +173,7 @@ def _verdict(
     fix_sql: str | None,
     engine: str,
     version: str,
+    schemas: list[dict[str, Any]] | None = None,
 ) -> Outcome:
     """The six checks every SQL engine reports, and the verdict: a fix means a write privilege."""
     if readable:
@@ -194,7 +203,7 @@ def _verdict(
     else:
         reason = PASSED
     passed = all(c["ok"] for c in checks if c["blocking"])
-    return Outcome(passed, reason, version, checks, fix, latency)
+    return Outcome(passed, reason, version, checks, fix, latency, schemas)
 
 
 # --- ClickHouse ----------------------------------------------------------------------------------
@@ -362,8 +371,13 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
     except (SecretUnavailable, source_drivers.DriverError) as exc:
         return _login_failed(_login_reason(exc))
     latency = int((time.monotonic() - started) * 1000)
+    chooses_schemas = registry.driver(source.kind).schemas
     schemas = source_meta.schemas_of(source)
     try:
+        if chooses_schemas and not source.scan_schemas:
+            # None chosen yet: judged on every schema the account sees, as PostgreSQL is.
+            _, seen = await run("SELECT DISTINCT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES")
+            schemas = sorted(str(row[0]) for row in seen) or schemas
         version = str((await run(version_sql))[1][0][0])
         if source.kind == "mysql":
             # PyMySQL goes on in clear when the server offers no TLS, so the session is asked.
@@ -383,12 +397,16 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
             f"Không kiểm tra được quyền ({type(exc.__cause__ or exc).__name__})."
         )
     answers = [selectable(str(s), str(t)) for s, t in tables]
+    readable = Counter(
+        str(s) for (s, _), answer in zip(tables, answers, strict=True) if answer is not False
+    )
     more = f" và {len(written) - 5} mục khác" if len(written) > 5 else ""
     return _verdict(
         latency=latency,
         sslmode=sslmode,
         tls=tls,
-        catalog_detail=f"{len(tables)} bảng trong {', '.join(schemas)}.",
+        catalog_detail=f"{len(tables)} bảng trong {', '.join(schemas[:5])}"
+        + (f" và {len(schemas) - 5} schema khác." if len(schemas) > 5 else "."),
         readable=answers.count(True),
         unknown=answers.count(None),
         write_detail=f"Tài khoản ghi hoặc tạo được trên {', '.join(written[:5])}{more}."
@@ -397,6 +415,7 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         fix_sql=fix_sql,
         engine=registry.driver(source.kind).name,
         version=version,
+        schemas=_schema_list(readable) if chooses_schemas else None,
     )
 
 
@@ -505,6 +524,14 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
                 )
                 or 0
             )
+            # The kinds of relation a scan reads (schema_scans._scan_source).
+            tables = await conn.fetch(
+                "SELECT n.nspname, count(*) FROM pg_class c"
+                " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                " WHERE c.relkind IN ('r', 'v', 'm') AND n.nspname = ANY($1::text[])"
+                " AND has_table_privilege(c.oid, 'SELECT') GROUP BY 1",
+                schemas,
+            )
             await conn.fetchval("SELECT 1 FROM information_schema.tables LIMIT 1")
     except (asyncpg.PostgresError, OSError, TimeoutError) as exc:
         return _catalog_failed(f"Không kiểm tra được quyền ({type(exc).__name__}).")
@@ -537,6 +564,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
         fix_sql=fix_sql,
         engine=registry.driver(source.kind).name,
         version=version,
+        schemas=_schema_list({str(name): int(count) for name, count in tables}),
     )
 
 

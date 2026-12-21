@@ -269,6 +269,8 @@ async def test_a_connection_is_tested_like_a_source(
     )
     assert status == "ok" and version
     assert {"login", "select", "read_only"} <= {c["key"] for c in last_test["checks"]}
+    # The schemas a source on it may choose, with the tables the account reads in each.
+    assert {"bank"} <= {s["name"] for s in last_test["schemas"] if s["tables"] > 0}
 
 
 async def test_a_source_test_is_its_connections_unless_it_chose_its_schemas(

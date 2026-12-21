@@ -10389,12 +10389,40 @@ export interface components {
              */
             updated_at: string;
         };
-        /** ConnectorForm */
-        ConnectorForm: {
-            /** Database Label */
-            database_label: string;
-            /** Default Port */
-            default_port: number;
+        /**
+         * ConnectorField
+         * @description One box of the connection form (libs/source_drivers/registry.py FormField).
+         */
+        ConnectorField: {
+            /** Default */
+            default: string | number | null;
+            /** Hint */
+            hint: string | null;
+            /** Label */
+            label: string;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "host" | "port" | "database_name" | "username" | "secret" | "sslmode";
+            /** Options */
+            options: components["schemas"]["ConnectorOption"][];
+            /** Placeholder */
+            placeholder: string | null;
+            /** Required */
+            required: boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "number" | "secret" | "select";
+        };
+        /** ConnectorOption */
+        ConnectorOption: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /**
          * ConnectorView
@@ -10412,13 +10440,19 @@ export interface components {
             code: string;
             /** Connected Count */
             connected_count: number;
-            form: components["schemas"]["ConnectorForm"] | null;
+            /** Form */
+            form: components["schemas"]["ConnectorField"][] | null;
             /** Name */
             name: string;
             /** Prep Notes */
             prep_notes: string[];
             /** Sample Sql */
             sample_sql: string | null;
+            /**
+             * Schemas
+             * @default false
+             */
+            schemas: boolean;
             /** Subtitle */
             subtitle: string | null;
         };

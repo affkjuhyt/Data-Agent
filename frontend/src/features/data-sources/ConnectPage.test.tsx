@@ -1,8 +1,6 @@
 /**
- * The connect flow against the v1 mock: the first test fails the read-only check and blocks the
- * flow; after "Kiểm tra lại" it passes, tables are chosen and assigned, and saving opens the source.
- * The second: the TLS mode chosen is what the api receives, and a check that fails without
- * blocking (TLS the owner turned off) does not hold the flow back.
+ * The connect flow against the v1 mock: a connection is made or picked and tested, and only then
+ * is the source made on it, with the schemas chosen.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -12,7 +10,11 @@ import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import ConnectPage from './ConnectPage';
 
-const app = vi.hoisted(() => ({ navigate: vi.fn(), routeId: 'oracle' as string | undefined }));
+const app = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  routeId: 'oracle' as string | undefined,
+  dataSpace: undefined as { id: string } | undefined,
+}));
 vi.mock('../../AppStateContext', () => ({ useAppState: () => app }));
 
 const server = setupServer();
@@ -24,6 +26,7 @@ afterEach(() => {
   server.resetHandlers();
   app.navigate.mockReset();
   app.routeId = 'oracle';
+  app.dataSpace = undefined;
 });
 afterAll(() => server.close());
 
@@ -31,6 +34,39 @@ const pick = (combobox: string, option: string) => {
   fireEvent.click(screen.getByRole('button', { name: combobox }));
   fireEvent.click(screen.getByRole('option', { name: option }));
 };
+
+const open = () =>
+  render(
+    <ToastProvider>
+      <ConnectPage />
+    </ToastProvider>,
+  );
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const enabled = async (name: string) => {
+  const button = screen.getByRole('button', { name });
+  await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
+  return button;
+};
+const answer = (id: string, over: Record<string, unknown>) => ({
+  id,
+  data_space_id: 'ds-rui-ro-tin-dung',
+  shared: false,
+  name: 'ERP',
+  kind: 'postgresql',
+  host: 'db.noibo',
+  port: 5432,
+  database_name: 'core',
+  config: {},
+  has_credentials: true,
+  status: 'ok',
+  status_reason: null,
+  last_checked_at: '2026-10-08T08:00:00+07:00',
+  source_count: 0,
+  sources: [],
+  created_by: null,
+  ...over,
+});
 
 describe('ConnectPage', () => {
   it('takes up a flow left by a reload, at its test, keeping the stored account', async () => {
@@ -58,10 +94,12 @@ describe('ConnectPage', () => {
     expect(await screen.findByText('Kết quả kiểm tra')).toBeInTheDocument();
     second.unmount();
 
-    // After it: the source made is read again at its test, and its account is kept.
+    // After it: the connection made is read again at its test, and its account is kept.
     render(page());
     expect(await screen.findByText('Kết quả kiểm tra')).toBeInTheDocument();
-    expect(screen.getByText(/Tài khoản và mật khẩu đã lưu được giữ/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tài khoản và mật khẩu đã lưu của kết nối được giữ/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu lại' }));
     expect(await screen.findByLabelText('Tên hiển thị')).toHaveValue('');
     expect(window.sessionStorage.getItem('connect-draft:oracle')).toBeNull();
@@ -75,7 +113,9 @@ describe('ConnectPage', () => {
     );
     expect(await screen.findByRole('heading', { name: 'Kết nối Oracle' })).toBeInTheDocument();
     const next = screen.getByRole('button', { name: 'Kiểm tra' });
-    expect(next).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(next);
+    expect(await screen.findByText('Nhập máy chủ.')).toBeInTheDocument();
+    expect(screen.getByText('Nhập tên hiển thị.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Tên hiển thị'), {
       target: { value: 'Hệ thống thẻ tín dụng' },
@@ -89,7 +129,6 @@ describe('ConnectPage', () => {
     const password = screen.getByLabelText('Mật khẩu');
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveValue('');
-    await waitFor(() => expect(next).not.toHaveAttribute('aria-disabled', 'true'));
     fireEvent.click(next);
 
     expect(await screen.findByText('Kết quả kiểm tra')).toBeInTheDocument();
@@ -148,29 +187,26 @@ describe('ConnectPage', () => {
     app.routeId = 'sqlserver';
     let sent: { sslmode?: string } | undefined;
     server.use(
-      http.post('*/v1/sources', async ({ request }) => {
+      http.post('*/v1/connections', async ({ request }) => {
         sent = (await request.clone().json()) as { sslmode?: string };
       }),
-      http.post('*/v1/sources/:action', () =>
-        HttpResponse.json({
-          checked_at: new Date().toISOString(),
-          checks: [
-            { key: 'login', title: 'Đăng nhập', ok: true, detail: '12 ms' },
-            { key: 'tls', title: 'Mã hoá TLS', ok: false, detail: 'tắt', blocking: false },
-            { key: 'read_only', title: 'Không có quyền ghi', ok: true, detail: 'chỉ đọc' },
-          ],
-          fix: null,
-          schema: 'dbo',
-          table_count: 0,
-          tables: [],
-        }),
+      http.get('*/v1/connections/:id', ({ params }) =>
+        HttpResponse.json(
+          answer(String(params.id), {
+            last_test: {
+              checks: [
+                { key: 'login', title: 'Đăng nhập', ok: true, detail: '12 ms' },
+                { key: 'tls', title: 'Mã hoá TLS', ok: false, detail: 'tắt', blocking: false },
+              ],
+              fix: null,
+              latency_ms: 5,
+              schemas: [{ name: 'dbo', tables: 1 }],
+            },
+          }),
+        ),
       ),
     );
-    render(
-      <ToastProvider>
-        <ConnectPage />
-      </ToastProvider>,
-    );
+    open();
     expect(await screen.findByRole('heading', { name: 'Kết nối SQL Server' })).toBeInTheDocument();
     // SQL Server's driver cannot verify a certificate: only require and disable are offered.
     fireEvent.click(screen.getByRole('button', { name: 'Mã hoá TLS' }));
@@ -179,16 +215,109 @@ describe('ConnectPage', () => {
       'Tắt',
     ]);
     fireEvent.click(screen.getByRole('option', { name: 'Tắt' }));
-    fireEvent.change(screen.getByLabelText('Tên hiển thị'), { target: { value: 'ERP' } });
-    fireEvent.change(screen.getByLabelText('Máy chủ'), { target: { value: 'erp-db.noibo' } });
-    fireEvent.change(screen.getByLabelText('Tài khoản'), { target: { value: 'agent_ro' } });
-    const next = screen.getByRole('button', { name: 'Kiểm tra' });
-    await waitFor(() => expect(next).not.toHaveAttribute('aria-disabled', 'true'));
-    fireEvent.click(next);
+    type('Tên hiển thị', 'ERP');
+    // The connection is called as the source unless it is named.
+    expect(screen.getByLabelText('Tên kết nối')).toHaveValue('ERP');
+    type('Máy chủ', 'erp-db.noibo');
+    type('Tài khoản', 'agent_ro');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
 
     expect(await screen.findByLabelText('Cần chú ý')).toBeInTheDocument();
     expect(sent?.sslmode).toBe('disable');
-    expect(screen.getByRole('button', { name: 'Chọn dữ liệu' })).not.toHaveAttribute(
+    await enabled('Chọn dữ liệu');
+  });
+
+  it('makes the source on a connection already there, reading the schemas chosen', async () => {
+    app.routeId = 'postgresql';
+    const sent: unknown[] = [];
+    server.use(
+      http.post('*/v1/sources', async ({ request }) => {
+        sent.push(await request.clone().json());
+      }),
+    );
+    open();
+    await screen.findByLabelText('Tên hiển thị');
+    type('Tên hiển thị', 'Bán hàng');
+    expect(screen.queryByLabelText('Máy chủ')).toBeNull();
+    pick('Kết nối có sẵn', 'Core banking · core-db.noibo:5432/core · Kết nối được');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+
+    // The engine's default schema is chosen first; a name the api cannot enable is not offered.
+    expect(await screen.findByRole('checkbox', { name: /^dbo/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^sales-2024/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^sales\s*2 bảng/ }));
+    expect(sent).toEqual([]);
+    fireEvent.click(await enabled('Chọn dữ liệu'));
+    expect(await screen.findByRole('checkbox', { name: /card_accounts/ })).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        name: 'Bán hàng',
+        mode: 'ingest',
+        connection_id: 'conn-core',
+        scan_schemas: ['dbo', 'sales'],
+      },
+    ]);
+
+    // The source is there: its connection and mode are settled.
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay lại' }));
+    expect(await screen.findByText(/Nguồn đã tạo qua kết nối Core banking/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('tests the corrected host after going back, on the same connection', async () => {
+    const patched: unknown[] = [];
+    server.use(
+      http.patch('*/v1/connections/:id', async ({ request }) => {
+        patched.push(await request.clone().json());
+      }),
+    );
+    open();
+    await screen.findByRole('heading', { name: 'Kết nối Oracle' });
+    type('Tên hiển thị', 'Thẻ');
+    type('Máy chủ', 'sai.noibo');
+    type('Tài khoản', 'agent_ro');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    await screen.findByText('Kết quả kiểm tra');
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+
+    expect(await screen.findByLabelText('Máy chủ')).toHaveValue('sai.noibo');
+    type('Máy chủ', 'dung.noibo');
+    type('Tài khoản', 'agent_ro');
+    type('Mật khẩu', 'mk');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    await screen.findByText('Kết quả kiểm tra');
+    expect(patched).toEqual([
+      { host: 'dung.noibo', credentials: { username: 'agent_ro', password: 'mk' } },
+    ]);
+  });
+
+  it("stops at another Data Space's connection that has not passed its test", async () => {
+    app.routeId = 'postgresql';
+    app.dataSpace = { id: 'ds-rui-ro-tin-dung' };
+    const shared = answer('conn-shared', {
+      data_space_id: 'ds-khac',
+      shared: true,
+      name: 'Kho tập đoàn',
+      status: 'failed',
+      status_reason: 'Không tới được máy chủ.',
+      last_test: null,
+    });
+    server.use(
+      http.get('*/v1/connections', () =>
+        HttpResponse.json({ items: [shared], next_page_token: '' }),
+      ),
+      http.get('*/v1/connections/:id', () => HttpResponse.json(shared)),
+      // Its test is asked for only where it belongs.
+      http.post('*/v1/connections/:action', () => HttpResponse.error()),
+    );
+    open();
+    await screen.findByLabelText('Tên hiển thị');
+    type('Tên hiển thị', 'Kho');
+    pick('Kết nối có sẵn', 'Kho tập đoàn · db.noibo:5432/core · Không kết nối được · Dùng chung');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    expect(await screen.findByText(/Nhờ Data Space sở hữu nó kiểm tra lại/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chọn dữ liệu' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );

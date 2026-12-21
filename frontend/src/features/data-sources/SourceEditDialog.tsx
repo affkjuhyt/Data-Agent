@@ -8,13 +8,14 @@ import { Select } from '../../design-system/Select';
 import {
   durationSeconds,
   getSourceSettings,
+  listConnectors,
   patchSource,
   SSL_MODES,
-  tlsOptions,
   type SourceRow,
   type SslMode,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { connectorField } from './ConnectionFields';
 import { doorOf } from './sourceDoors';
 
 /*
@@ -91,6 +92,11 @@ function SettingsForm({
   initial: Settings;
   onClose: () => void;
 }) {
+  const connectors = useV1(['listConnectors'], listConnectors);
+  const tls = connectorField(
+    connectors.data?.items.find((c) => c.code === source.connector),
+    'sslmode',
+  );
   const form = useSchemaForm(settings, initial);
   const save = useV1Mutation(
     (values: Settings) => {
@@ -184,7 +190,7 @@ function SettingsForm({
                   placeholder="Mặc định của nguồn"
                   value={field.value}
                   onChange={field.onChange}
-                  options={tlsOptions(source.connector)}
+                  options={(tls?.options ?? []) as { value: SslMode; label: string }[]}
                 />
               )}
             />
