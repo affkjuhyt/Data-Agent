@@ -431,6 +431,22 @@
    ],
    "request_text": "format*, include_detail_rows"
   },
+  "GET /v1/answers/{id}/exports": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "{items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires_at có status expired; không kèm download_url (lấy link qua GET /v1/exports/{id}, có audit)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
   "GET /v1/exports/{id}": {
    "group": "Hỏi đáp",
    "groups": [

@@ -385,7 +385,7 @@ và mở lại được.
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
 - Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
-- Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn. Từ 1280px trở lên
+- Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn, các tệp. Từ 1280px trở lên
   khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
   trang mở khung trên lượt cuối, tab gần nhất, hoặc đóng nó.
 - Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), "Bối cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu,
@@ -403,7 +403,9 @@ trao chữ đã gõ. Placeholder "Hỏi về dữ liệu".
 - Nút "+" bên trái ô (`chat/ComposerMenu.tsx`, `Menu` của design-system có mục con), mở lên trên, đi được bằng
   bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn và mục con mở ngay dưới dòng của nó. Bốn mục:
   - **Trả lời kỹ** (bật/tắt): chip "Kỹ", gửi `answer_depth = careful`, chạy chế độ `DEEP` của agent
-    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` (gõ hay chip "Báo cáo") luôn gửi Kỹ, không cần chip "Kỹ".
+    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` (gõ hay chip "Báo cáo") luôn gửi Kỹ, không cần chip "Kỹ",
+    và xin agent viết theo các phần có tiêu đề `##`: Tóm tắt, Kết quả chính, Phân tích, Lưu ý và giới hạn, Đề xuất;
+    phần nào không có căn cứ thì bỏ (`commandPrompt`). Trang báo cáo lấy mục lục từ các tiêu đề đó (§5.9).
   - **Dạng câu trả lời**: Biểu đồ, SQL, Dữ liệu, Báo cáo, Dự báo (các lệnh có `form` trong `chatCommands.ts`).
     Chọn một, chip mang tên nó; khi gửi câu hỏi thành `"/<lệnh> <câu hỏi>"` như gõ tay.
   - **Thêm chỉ số hoặc chiều**: ô tìm và cùng danh sách, cùng cách lọc của `@` (`pinOptions`).
@@ -457,7 +459,9 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
    `RefusalCard` khi lượt bị từ chối (hành động tiếp theo theo `next_action`: thử lại, diễn đạt lại, hỏi
    người phụ trách) hoặc `ClarificationCard` khi agent hỏi lại; câu hỏi lại luôn đứng trước mọi số. Lượt
    lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên. Khối đã tới mà lượt còn chạy: dưới câu trả lời có
-   dòng "Vẫn đang làm · N giây · **Xem các bước**", hết khi lượt dừng.
+   dòng "Vẫn đang làm · N giây · **Xem các bước**", hết khi lượt dừng. Câu trả lời đã xong có từ hai tiêu đề `##`
+   (`reportOutline`, thường là câu `/report`) có nút "Mở báo cáo" ngay dưới các khối (§5.9); nút không đoán từ chữ
+   câu hỏi.
 3. "Đi sâu" (`DrillPicker`): chọn một cột của biểu đồ và một chiều thì gửi câu tiếp "Đi sâu … theo …".
 4. Thẻ "Vì sao" (`DecompositionCard`): plan đề xuất kỹ năng phân rã; chỉ chạy khi người hỏi bấm, rồi vẽ
    waterfall, đóng góp, phương pháp, mức tin cậy.
@@ -469,8 +473,9 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
    "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9; hết khi được quyết) hoặc
    người đọc vừa báo sai.
 8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
-9. `TurnFooter`: giờ, Hỏi lại, 👍/👎 (`TurnFeedback`), Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức,
-   Lưu vào phiên) ([D105](../DECISIONS.md)). Nút đã bấm đậm theo `my_feedback` của câu trả lời, nên tải lại vẫn thấy.
+9. `TurnFooter`: giờ, Hỏi lại, 👍/👎 (`TurnFeedback`), Sao chép, Biên nhận (khi có), "…" (Mở thành báo cáo, Xuất…,
+   Lưu vào tri thức, Lưu vào phiên) ([D105](../DECISIONS.md)). "Xuất…" (`ExportDialog`): Excel tạo một job ở server
+   (`POST /v1/answers/{id}/exports`) rồi mở tab Tệp của khung, nơi theo dõi job (§5.7); CSV tải các dòng đang xem. Nút đã bấm đậm theo `my_feedback` của câu trả lời, nên tải lại vẫn thấy.
    👍 gửi `up` và toast "Cảm ơn phản hồi". 👎 gửi ngay `down` không lý do rồi mở popover "Vì sao chưa tốt?" gắn vào
    nút: chip "Sai ở đâu?" (sáu `error_kind`: Hiểu sai câu hỏi, Sai chỉ số, Sai kỳ, Sai con số, Sai tài liệu, Khác),
    "Ghi chú", "Con số hoặc cách hiểu đúng" và ô "Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi
@@ -504,6 +509,12 @@ sau khi tải lại. Mỗi loại một renderer trong `RENDERERS`:
 
 Một loại màn chưa biết được vẽ thành dữ liệu của nó, không bị bỏ. Số của KPI, biểu đồ, bảng do server điền
 từ các tập dữ liệu của lượt; màn chỉ vẽ.
+
+`AnswerBlocks`, `ComposedBlocks` và `ResultCard` có hai cách trình bày (`variant`, mẫu Presenter): `chat` (mặc định)
+và `document` của trang báo cáo (§5.9). Ở `document`, `ResultCard` vẽ cả biểu đồ (rộng cố định 680px, vì
+`ResponsiveContainer` đo bằng 0 lúc in) lẫn bảng thường đủ các dòng khối mang, không công tắc, không công cụ; biểu đồ
+không đổi kiểu, không menu điểm; khối mã và "Cách đối chiếu" mở sẵn. Trang báo cáo không truyền callback nào của chat,
+nên nút hỏi tiếp, "Kiểm tra" của giả thuyết, "SQL", "Tải CSV" đều không có.
 
 **Câu trả lời cũ** (không có `composed`) vẽ theo thứ tự server trả: `markdown`, `metric` (tối đa bốn thẻ,
 nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` (nút "SQL đã chạy", mở tab Dữ liệu),
@@ -542,7 +553,7 @@ một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượ
 - Đang mở mà gửi câu mới thì khung chuyển sang lượt mới, tab Các bước. Bấm lối vào của một lượt cũ thì khung chuyển
   sang lượt đó.
 - Đầu khung: tiêu đề "Cách làm" và nút Đóng, câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc
-  "N bước · T giây · k bước lỗi"), ba tab có số mục. Tab không có mục nào thì tắt. Mở bằng một nút thì focus vào khung;
+  "N bước · T giây · k bước lỗi"), bốn tab có số mục. Tab không có mục nào thì tắt. Mở bằng một nút thì focus vào khung;
   Esc đóng khung và trả focus về nút đã mở. Khung mở hay đổi lượt lúc người dùng đang gõ thì focus ở lại ô hỏi (§4.2).
 
 | Lối vào | Mở |
@@ -552,6 +563,7 @@ một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượ
 | "SQL" của `ResultCard`, "SQL đã chạy" của câu trả lời cũ | Dữ liệu, mở và cuộn tới truy vấn của khối |
 | "Xem SQL" trong "Cách tính" | Dữ liệu, truy vấn của câu trả lời |
 | Trích dẫn `[n]` loại tài liệu | Nguồn, đánh dấu và cuộn tới `[n]` |
+| Excel của "Xuất…" ở chân lượt | Tệp |
 | "Cách làm" trên đầu trang | Lượt cuối, tab gần nhất |
 
 **Các bước** (`StepTimeline`, `chat/StepTimeline.tsx`): danh sách luôn mở, theo thứ tự việc đã xảy ra. Lúc lượt chạy
@@ -578,7 +590,7 @@ thẻ được cuộn tới; thẻ đó mở ra và nhận focus khi focus khôn
   dòng của truy vấn này".
 - Lần chạy lỗi, hết giờ hoặc bị huỷ chỉ có dòng "Lỗi: …": nó không lưu dòng nào, nên không đọc `/rows` (route trả
   410, đọc thành "hết hạn").
-- "Mở trong Khám phá" khi khối của nó có cách đọc. Xuất cả câu trả lời là "Xuất…" ở chân lượt (§5.4), không ở khung.
+- "Mở trong Khám phá" khi khối của nó có cách đọc. Xuất cả câu trả lời ở tab Tệp hoặc "Xuất…" ở chân lượt (§5.4).
 
 Dòng chỉ qua `/rows` và SQL chỉ qua `/sql`, nên quyền và việc che số do server quyết; khung không lấy dòng của khối
 câu trả lời để lấp một lần bị từ chối. Chỉ câu trả lời cũ (không `composed`) mới hiện các dòng nó đã kèm, cho
@@ -587,11 +599,62 @@ câu trả lời để lấp một lần bị từ chối. Chỉ câu trả lờ
 **Nguồn** (`CitationPanel`, như khối trích dẫn của câu trả lời): `message.citations` theo số `[n]`: loại, tên nguồn,
 đoạn trích; `[n]` được chọn đánh dấu và hiện cả đoạn (§5.8). Nguồn web là link của nó.
 
+**Tệp** (`TurnFiles`, `chat/TurnFiles.tsx`): những gì lấy được ra khỏi lượt, mỗi thứ một dòng; số mục của tab là số
+dòng, dòng nào không có thì không vẽ (`useTurnFiles`).
+
+| Dòng | Có khi | Hành động |
+| --- | --- | --- |
+| Báo cáo · `<câu hỏi>` | câu trả lời đã xong, không phải từ chối hay hỏi lại (`hasReport`) | Mở (trang báo cáo), Tải PDF (trang báo cáo `?print=1`, tab mới) |
+| Excel của câu trả lời | câu trả lời có kết quả, như "Xuất…" | Tạo tệp (`POST /v1/answers/{id}/exports`, `xlsx`) |
+| Mỗi lần xuất trước của chính người hỏi | | `Đang tạo` · `Chờ duyệt` · `Sẵn sàng · hết hạn HH:mm` và Tải · `Hết hạn` · `Lỗi: không tạo được tệp` |
+| CSV · `<tên khối>` | mỗi khối `table`, `chart` có dòng (câu trả lời cũ: kết quả của nó) | Tải các dòng khối mang, như "Tải CSV" của `ResultCard` |
+
+Các lần xuất đọc từ `GET /v1/answers/{id}/exports` ([api](api.md) §7.11) qua TanStack Query, đọc lại mỗi 2 giây khi
+còn job `queued` hay `running`; nên tệp chờ duyệt (BR-85) vẫn ở đó sau khi tải lại trang. Danh sách không mang link:
+Tải đọc `GET /v1/exports/{id}`, route ký link và ghi audit, rồi trình duyệt theo link đó. Tệp Excel chỉ do server tạo.
+
 ### 5.8 Tài liệu trong câu trả lời
 
 Bấm trích dẫn `[n]` loại tài liệu mở tab Nguồn của khung "Cách làm" (§5.7), đánh dấu `[n]`; bấm tên tài liệu ở đó
 ("Mở đoạn gốc") vào `DocumentViewerPage` đúng trang, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
 [documents](documents.md).
+
+### 5.9 Báo cáo của một lượt
+
+`/analyst/artifact/<answer id>` (`ARTIFACT`, mục sáng là Hỏi đáp; `features/ask/report/AnswerReportPage.tsx`): câu
+trả lời của một lượt đọc như một tài liệu. Báo cáo không phải dữ liệu mới và không có bản lưu riêng: trang đọc
+`loadAnswerMessage(answerId)` (`GET /v1/answers/{id}`, cùng `AskMessage` chat vẽ) và `GET /v1/questions/{id}`, rồi vẽ
+các khối ở `variant="document"` (§5.5). Mọi số, số bị che, nhãn tin cậy và "Đang kiểm tra" vì thế đúng như trong
+chat; trang không mở thêm quyền đọc nào.
+
+- Thanh nút (không in): Về cuộc trò chuyện, Hỏi lại, Kiểm lại số (khi có biên nhận), Xuất Excel (khi câu trả lời có
+  kết quả; trạng thái job hiện cạnh nút, như một dòng của tab Tệp), Tải PDF.
+- Đầu trang: câu hỏi là tiêu đề; Data Space, giờ hỏi và nhãn cách hỏi (`askedLabels`); "Trả lời bởi <agent> ·
+  v<phiên bản>" (`AnsweredBy`), nhãn tin cậy (`TrustLabel`) và "Đang kiểm tra" khi `under_review`.
+- Mục lục: các tiêu đề `##` của khối markdown (`reportOutline`, hàm thuần; `###` không vào), chỉ khi có từ hai mục;
+  bên trái từ 1280px, trên đầu khi hẹp hơn. Bấm một mục cuộn tới tiêu đề đó (`MarkdownContent` đánh dấu `h2` bằng
+  `data-outline`).
+- Phụ lục: "Cách tính" (`HowCalculated`) mở sẵn, các nguồn (`CitationPanel`), số biên nhận (link trang biên nhận);
+  phụ lục rỗng thì không vẽ.
+- Lượt bị từ chối hay agent đang hỏi lại: "Lượt này không có câu trả lời để làm báo cáo" kèm "Về cuộc trò chuyện".
+  Câu hỏi còn chạy (một chip vừa sửa): "Câu trả lời chưa xong"; trang đọc lại câu hỏi mỗi 3 giây và đọc lại câu trả
+  lời khi nó xong, không theo luồng. 403 là `AccessDenied`, như mọi vùng dữ liệu.
+
+**PDF** là bản in của trình duyệt: "Tải PDF" gọi `window.print()`; `?print=1` (lối của tab Tệp) mở hộp in một lần khi
+trang và biên nhận đã đọc xong. Kiểu in ở `report/report.css`, chỉ trang này import, và chỉ có hiệu lực khi trang
+báo cáo đang hiện (`:has(.answer-report)`): khung app thôi cao bằng màn và cuộn trong, mọi thứ ngoài báo cáo bị ẩn;
+A4, lề 15 mm, số trang ở góc dưới (`@page`); khối, hình và dòng bảng không bị cắt giữa trang, bảng dài lặp hàng đầu.
+Thanh nút và mục lục ẩn khi in (`print:hidden`). Cuối bản in là chân trang AC-01-06-01: "In bởi <người in> lúc <giờ
+in> · dữ liệu tới <`knowledge_at` khi hỏi "Như tại…", không thì giờ trả lời> · Biên nhận <số>". Bản in chỉ có những
+gì người đọc thấy trên màn, qua đúng route và quyền của chat; biểu đồ là SVG, font tiếng Việt của trình duyệt.
+Không có dòng audit "đã xuất PDF", và người dùng chọn "Lưu thành PDF" trong hộp in. PDF dựng ở server và ảnh PNG
+của biểu đồ chưa làm.
+
+**Hỏi lại** từ trang báo cáo về cuộc trò chuyện với `?rerun=<question id>`: `AskDataPage` mở lại cuộc trò chuyện,
+bỏ tham số khỏi URL rồi gọi đúng hàm `retry` của nút "Hỏi lại" trên lượt đó một lần (cùng chữ, cùng cách hỏi, cùng
+agent); lượt mới có báo cáo riêng. Không có lượt đó thì không gửi gì và báo "Không tìm thấy câu hỏi để hỏi lại.".
+**Kiểm lại số** mở trang biên nhận ở phần "Chạy lại tại thời điểm cũ" (`?part=rerun`): cùng truy vấn, cùng mốc, so
+từng số.
 
 ## 6. Dữ liệu: client và mock
 

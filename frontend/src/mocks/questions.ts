@@ -206,6 +206,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
   const conversations = new Map<string, Conversation>(seed.map((c) => [c.id, c]));
   const questions = new Map<string, Asked>();
   const turns = new Map<string, number>();
+  const exports = new Map<string, components['schemas']['ExportView']>();
   const answers = new Map<string, Answer>([
     [
       'answer-npl-session',
@@ -447,6 +448,44 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
     http.get('*/v1/answers/:id', ({ params }) => {
       const answer = answers.get(String(params.id));
       return answer ? HttpResponse.json(answer) : undefined;
+    }),
+    // An export is built by the next read of the list, as the worker would in a moment.
+    http.post('*/v1/answers/:id/exports', ({ params }) => {
+      const id = `export-${exports.size + 1}`;
+      exports.set(id, {
+        id,
+        answer_id: String(params.id),
+        artifact_id: null,
+        requested_by: 'u-asker',
+        format: 'xlsx',
+        include_detail_rows: false,
+        row_count: 3,
+        status: 'queued',
+        hitl_request_id: null,
+        expires_at: null,
+        created_at: new Date().toISOString(),
+        download_url: null,
+      });
+      return HttpResponse.json({ id, status: 'queued' }, { status: 202 });
+    }),
+    http.get('*/v1/answers/:id/exports', ({ params }) => {
+      const items = [...exports.values()].filter((job) => job.answer_id === String(params.id));
+      for (const job of items)
+        if (job.status === 'queued')
+          exports.set(job.id, {
+            ...job,
+            status: 'ready',
+            expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+          });
+      return HttpResponse.json({ items: items.reverse() });
+    }),
+    http.get('*/v1/exports/:id', ({ params }) => {
+      const job = exports.get(String(params.id));
+      if (!job) return undefined;
+      return HttpResponse.json({
+        ...job,
+        download_url: job.status === 'ready' ? `https://files.local/${job.id}.xlsx` : null,
+      });
     }),
     http.get('*/v1/questions/:id/steps', ({ params }) => {
       const q = questions.get(String(params.id));

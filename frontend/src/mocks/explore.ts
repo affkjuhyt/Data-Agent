@@ -4,12 +4,11 @@ import type { components } from '../lib/v1/schema';
 import { BUILTIN_TEMPLATE_IDS } from './agentBuilder';
 
 /*
- * Khám phá (2140:15461 and its states), the full-screen artifact (2074:4442) and the onboarding
- * screen (2076:5584), in the A3 shapes the api sends: certified metrics (GET /v1/metrics
- * ?certified=true, GET /v1/metrics/{id}), the entities' dimensions (GET /v1/entities
- * ?status=active, GET /v1/entities/{key}), a query_run (POST /v1/explore/queries, A2 Truy vấn
- * GET /v1/query-runs/{id}, /rows, /sql), the decomposition skill run behind "Agent giải thích",
- * a question asked with purpose explore, and one answer opened as an artifact.
+ * Khám phá (2140:15461 and its states) and the onboarding screen (2076:5584), in the A3 shapes
+ * the api sends: certified metrics (GET /v1/metrics?certified=true, GET /v1/metrics/{id}), the
+ * entities' dimensions (GET /v1/entities?status=active, GET /v1/entities/{key}), a query_run
+ * (POST /v1/explore/queries, A2 Truy vấn GET /v1/query-runs/{id}, /rows, /sql), the
+ * decomposition skill run behind "Agent giải thích", and a question asked with purpose explore.
  *
  * Each handler answers only its own ids or its own query (certified=true, status=active,
  * category=decomposition, purpose explore) and lets every other request through to the
@@ -376,62 +375,6 @@ function understand(text: string) {
   return chips;
 }
 
-/* ─── Artifact: một câu trả lời ─────────────────────────────────────────── */
-
-const ARTIFACT_ANSWER = 'ans-npl-region';
-const ARTIFACT_QUESTION = 'q-npl-region';
-
-function artifactAnswer(queryRunId: string): Schemas['AnswerView'] {
-  const figure = (key: string, label: string, value: string) => ({
-    key,
-    label,
-    value,
-    unit: '%',
-    decimals: 2,
-    dimensions: {},
-    display_state: 'shown',
-    query_run_id: queryRunId,
-    metric_version_id: 'exp-npl-ratio-v4',
-    trust: 'certified',
-  });
-  return {
-    id: ARTIFACT_ANSWER,
-    under_review: false,
-    my_report_pending: false,
-    question_id: ARTIFACT_QUESTION,
-    plan_id: 'plan-npl-region',
-    kind: 'data',
-    forecast_job_id: null,
-    number_check: { numbers_total: 3, traced: 3, untraceable_final: 0 },
-    text: 'Nợ xấu bán lẻ tăng mạnh nhất ở DH Bắc Bộ, giảm nhẹ ở Đông Nam Bộ.',
-    figures: [
-      figure('f1', 'DH Bắc Bộ', '0.61'),
-      figure('f2', 'Tây Nguyên', '0.32'),
-      figure('f3', 'Đông Nam Bộ', '-0.04'),
-    ],
-    chart_spec: { type: 'bar', x: 'vung', y: 'value' },
-    citations: [],
-    filed_vs_current: null,
-    reconcile_badge: null,
-    agent_name: 'Agent Phân tích',
-    latency_ms: 1200,
-    lineage_hash: null,
-    data_product_id: null,
-    product_scope: 'out_of_scope',
-    created_at: '2026-10-08T09:58:00+07:00',
-    // A metric outside every data product: exploratory (AE-04/06).
-    trust_code: 'EXPLORATORY',
-    trust: {
-      version: 1,
-      path: 'governed',
-      trust_code: 'EXPLORATORY',
-      figures: {},
-      blocks: [],
-      stopped: null,
-    },
-  };
-}
-
 function question(id: string, text: string, chips: unknown[] | null): Schemas['QuestionView'] {
   return {
     id,
@@ -480,19 +423,6 @@ function onboardingFixture(): Onboarding {
 export function createExploreHandlers() {
   queryRuns = new Map();
   runSeq = 0;
-  const artifactRun = recordQueryRun({
-    columns: [
-      { name: 'metric', type: 'text' },
-      { name: 'vung', type: 'text' },
-      { name: 'value', type: 'numeric' },
-    ],
-    rows: [
-      ['NPL_RATIO', 'DH Bắc Bộ', 0.61],
-      ['NPL_RATIO', 'Tây Nguyên', 0.32],
-      ['NPL_RATIO', 'Đông Nam Bộ', -0.04],
-    ],
-    sql: 'SELECT vung, npl_ratio_delta AS value FROM semantic.credit_risk_retail GROUP BY vung',
-  });
   const skillRuns = new Map<string, string>();
   const asked = new Map<string, string>();
   // Dev mock only: the page reload resets MSW state, so finishing or skipping onboarding would
@@ -660,17 +590,11 @@ export function createExploreHandlers() {
     }),
     http.get('*/v1/questions/:id', ({ params }) => {
       const id = String(params.id);
-      if (id === ARTIFACT_QUESTION)
-        return HttpResponse.json(question(id, 'Nợ xấu bán lẻ tăng ở đâu so với T8?', null));
       const text = asked.get(id);
       return text === undefined
         ? undefined
         : HttpResponse.json(question(id, text, understand(text)));
     }),
-
-    http.get(`*/v1/answers/${ARTIFACT_ANSWER}`, () =>
-      HttpResponse.json(artifactAnswer(artifactRun.id)),
-    ),
 
     // POST /v1/workspaces/:id/tiles lives in createSessionHandlers (appends to the notebook).
 

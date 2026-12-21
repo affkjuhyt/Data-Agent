@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useState } from 'react';
  * an answer reach it through TurnPanelOpener, bound to their turn by AssistantTurn.
  */
 
-export type PanelTab = 'steps' | 'data' | 'sources';
+export type PanelTab = 'steps' | 'data' | 'sources' | 'files';
 
 /** Opens the panel on this turn: a tab and, for Dữ liệu a query_run_id, for Nguồn a citation [n]. */
 type OpenPanel = (tab: PanelTab, focus?: string) => void;

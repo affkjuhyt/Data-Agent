@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../design-system/Toast';
 import AskDataPage from './AskDataPage';
+import { commandPrompt } from './chatCommands';
 import type { AskMessage } from './types';
 
 const { send, retry, navigate, saveAnswerToSession, listAgents, queries } = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ const { send, retry, navigate, saveAnswerToSession, listAgents, queries } = vi.h
 }));
 let messages: AskMessage[] = [];
 let searchStr = '';
+let routeId: string | undefined;
+let conversationId: string | null = null;
 let askableAgents: { id: string; name: string }[] = [];
 let agentDetail: unknown = null;
 /** The page's handler for an agent the api refused. */
@@ -29,7 +32,7 @@ vi.mock('../../AppStateContext', () => ({
   useAppState: () => ({
     user: { id: 'u1', name: 'Đỗ Hải Yến' },
     navigate,
-    routeId: undefined,
+    routeId,
     searchStr,
   }),
 }));
@@ -125,7 +128,7 @@ vi.mock('./hooks/useQuestionStream', () => ({
     messages,
     sending: false,
     hydrating: false,
-    conversationId: null,
+    conversationId,
     send,
     retry,
     addNotice: vi.fn(),
@@ -190,6 +193,9 @@ describe('AskDataPage', () => {
     navigate.mockReset();
     messages = [];
     searchStr = '';
+    routeId = undefined;
+    conversationId = null;
+    window.history.replaceState(null, '', '/');
     askableAgents = [];
     agentDetail = null;
     queries.clear();
@@ -239,8 +245,7 @@ describe('AskDataPage', () => {
   });
 
   describe('every way of asking follows the chips', () => {
-    const REPORT =
-      'Chuẩn bị nội dung báo cáo phân tích cho yêu cầu sau, gồm kết quả, biểu đồ và insight';
+    const REPORT = commandPrompt('report', '').replace(/: $/, '');
     const chooseReportAndPin = async (user: ReturnType<typeof userEvent.setup>) => {
       const plus = () => screen.getByRole('button', { name: 'Thêm vào câu hỏi' });
       await user.click(plus());
@@ -336,6 +341,44 @@ describe('AskDataPage', () => {
     expect(screen.getByRole('button', { name: 'Tốt' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chưa tốt' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Báo sai' })).toBeNull();
+  });
+
+  describe("a report's Hỏi lại (?rerun=)", () => {
+    const reopened = (rerun: string) => {
+      routeId = 'c-1';
+      conversationId = 'c-1';
+      messages = conversation;
+      window.history.replaceState(null, '', `/analyst/ask/c-1?agent=ag-1&rerun=${rerun}`);
+    };
+
+    it('asks that turn again once, as its own Hỏi lại, and drops the parameter', () => {
+      reopened('question-1');
+      const { rerender } = wrap(<AskDataPage />);
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(retry).toHaveBeenCalledWith('a1');
+      expect(window.location.search).toBe('?agent=ag-1');
+      rerender(
+        <ToastProvider>
+          <AskDataPage />
+        </ToastProvider>,
+      );
+      expect(retry).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing for a question the conversation does not hold', async () => {
+      reopened('question-elsewhere');
+      wrap(<AskDataPage />);
+      expect(await screen.findByText('Không tìm thấy câu hỏi để hỏi lại.')).toBeInTheDocument();
+      expect(retry).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('a reload after it asks nothing', () => {
+      reopened('question-1');
+      wrap(<AskDataPage />).unmount();
+      wrap(<AskDataPage />);
+      expect(retry).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('opens the turn panel from a turn and from the page header, never by itself', () => {

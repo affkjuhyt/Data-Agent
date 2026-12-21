@@ -20,16 +20,18 @@ function sqlRunId(message: AskMessage): string | null {
 }
 
 /** "Cách tính": the metric and the cut, then "Xem SQL" to its query in the turn panel. Closed
- *  until asked. */
+ *  until asked, except in a report. */
 export function HowCalculated({
   message,
   onEditReading,
+  defaultOpen = false,
 }: {
   message: AskMessage;
+  defaultOpen?: boolean;
   /** Saves the edited chip as a new plan version and runs the question again; rejects with the api's reason. */
   onEditReading?: (chip: ReadingChip, value: string) => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();

@@ -1,0 +1,48 @@
+/*
+ * The report's print (docs/design/ui.md §5.9). The app shell is a screen-high frame that scrolls
+ * inside, which a print would cut to one page: while a report is on the page, its ancestors grow
+ * with it and everything beside them is left out. Scoped by :has, since a stylesheet stays loaded
+ * after the page that imported it is gone.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+    @bottom-right {
+      content: counter(page) ' / ' counter(pages);
+      font-size: 9pt;
+    }
+  }
+
+  body:has(.answer-report) {
+    background: white;
+  }
+
+  body:has(.answer-report) :has(.answer-report) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  body:has(.answer-report) > :not(:has(.answer-report)),
+  body:has(.answer-report) :has(.answer-report) > :not(:has(.answer-report)):not(.answer-report) {
+    display: none !important;
+  }
+
+  .answer-report [data-testid='answer-block'],
+  .answer-report figure,
+  .answer-report tr {
+    break-inside: avoid;
+  }
+
+  .answer-report thead {
+    display: table-header-group;
+  }
+
+  .answer-report [data-outline] {
+    break-after: avoid;
+  }
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Drawer } from '../../design-system/Drawer';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -138,7 +138,12 @@ export default function AnswerReceiptPage() {
 
 function ReceiptBody({ receipt, onAskAgain }: { receipt: AnswerReceipt; onAskAgain?: AskAgain }) {
   const toast = useToast();
-  const { navigate } = useAppState();
+  const { navigate, searchStr } = useAppState();
+  // A report's "Kiểm lại số" opens the receipt on its replay (?part=rerun).
+  useEffect(() => {
+    if (new URLSearchParams(searchStr).get('part') === 'rerun')
+      document.getElementById('receipt-rerun')?.scrollIntoView?.({ block: 'start' });
+  }, [searchStr]);
   const askOnPage: AskAgain = (question) => askInAnalyst(navigate, question);
   const external = receipt.models.filter((m) => m.external).map((m) => m.provider_label);
   const copyHash = async () => {

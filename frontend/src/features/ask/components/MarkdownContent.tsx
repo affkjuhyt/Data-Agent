@@ -90,6 +90,12 @@ function CitationMarker({
 const heading2 = ({ children }: { children?: ReactNode }) => (
   <p className="mt-da-md da-heading-2">{children}</p>
 );
+// A report's outline is its "##" headings (report/reportOutline.ts); its links find them by this mark.
+const section = ({ children }: { children?: ReactNode }) => (
+  <p data-outline className="mt-da-md da-heading-2">
+    {children}
+  </p>
+);
 const heading3 = ({ children }: { children?: ReactNode }) => (
   <p className="da-heading-3">{children}</p>
 );
@@ -105,7 +111,7 @@ export function MarkdownContent({
 }) {
   const components = {
     h1: heading2,
-    h2: heading2,
+    h2: section,
     h3: heading3,
     h4: heading3,
     h5: heading3,

@@ -214,6 +214,7 @@ async def load(
             certified=v.status == "certified",
             time_grain=v.time_grain,
             time_dimension_id=v.time_dimension_id,
+            business_condition_codes=tuple(v.business_condition_codes or ()),
         )
         for mid, v in version_rows.items()
     }
@@ -399,6 +400,46 @@ async def load(
         synonyms=targets,
         calendar=calendar,
     )
+    # Named business conditions in force (DF-28): the certified version of each active condition.
+    # A condition whose only version is still pending is absent, so a metric referencing it breaks
+    # at compile time (compiler._side) rather than reading a different scope.
+    conditions = (
+        await session.scalars(
+            select(ctx.BusinessCondition).where(
+                ctx.BusinessCondition.data_space_id == space_id,
+                ctx.BusinessCondition.status == "active",
+            )
+        )
+    ).all()
+    business_conditions: dict[str, c.ConditionNode] = {}
+    dim_by_code = {d.code: d for d in dims}
+    for bc in conditions:
+        in_force = (
+            await session.scalars(
+                select(ctx.BusinessConditionVersion)
+                .where(
+                    ctx.BusinessConditionVersion.business_condition_id == bc.id,
+                    ctx.BusinessConditionVersion.status == "certified",
+                )
+                .order_by(ctx.BusinessConditionVersion.version.desc())
+            )
+        ).first()
+        if in_force is None:
+            continue
+        try:
+            node = c.condition_of(in_force.tree or {})
+        except c.CompileError:
+            continue  # a malformed stored tree is treated as absent: referencing metrics fail closed
+        # Fail closed (DF-28 Đ4): a condition that filters on a dimension this asker may not read
+        # (its table withheld or a column masked) or that no longer exists is left out, so a metric
+        # referencing it breaks with "unknown business condition" rather than filtering on a hidden
+        # column and leaking it through the result.
+        leaf_codes = c.condition_dimensions(node)
+        if any(
+            code not in dim_by_code or dim_by_code[code].id not in readable for code in leaf_codes
+        ):
+            continue
+        business_conditions[bc.code] = node
     layer = c.Layer(
         measures={
             m.code: c.Measure(m.code, m.expression, m.entity_id, m.additivity) for m in measures
@@ -422,6 +463,7 @@ async def load(
         ),
         calendar=calendar,
         history=history,
+        business_conditions=business_conditions,
     )
     table_names = tuple(
         dict.fromkeys(

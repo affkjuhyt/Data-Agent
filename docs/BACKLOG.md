@@ -62,7 +62,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
 | DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
-| DF-28 | "Hạn định nghiệp vụ" first-class: bộ lọc có tên, phiên bản, tổ hợp AND/OR/NOT, dùng lại qua nhiều metric | data | | todo | Tham chiếu qData (`warehouse-modeling.md`); nay điều kiện lọc nằm rải trong từng định nghĩa metric |
+| DF-28 | Hạn định nghiệp vụ — pha 2: REST CRUD + màn dựng cây (ManagePage, UI-19); chuyển filter Actual/Budget của DS-AW sang hạn định có tên; `business_condition_version_id[]` trên receipt | data | | todo | Lõi đã xong: bảng `context.business_condition(_version)`, compiler cây AND/OR/NOT + metric trỏ mã, loader nạp bản certified (fail-closed khi chiều bị che), nhập/xuất YAML. Spec `docs/specs/2026-12-21-df-28-business-conditions.md`; lồng hạn định + segment theo ngày đã hoãn (Đ1, Đ2) |
 | DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
 | DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
 | DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |
@@ -87,6 +87,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AL-21 | Mã tin cậy `FORECAST` riêng cho số dự báo | analytics | | chờ quyết định | Hiện `EXPLORATORY` kèm nhãn experimental |
 | AL-22 | Bỏ công tắc lùi `AGENT_SANDBOX_TRANSPORT=json`, `CHART_CHECK=off`, `SCIPY_STATS=off` và `ipc.sha256` | analytics | | todo | `ipc.sha256` không ai gọi |
 | AL-23 | Bỏ chế độ `AGENT_PYTHON_SANDBOX=local` | analytics | | chờ quyết định | Manifest dev và production dùng `service` |
+| AL-24 | Một lượt thành các tile có SQL thật trong Phiên (mỗi khối dữ liệu một tile chạy lại được), thay tile `question` chỉ được liệt kê | analytics | | todo | Mở đường cho "chạy lại đúng kế hoạch cũ trên dữ liệu mới" và báo cáo định kỳ từ chat; báo cáo của lượt (ui.md §5.9) chỉ trình bày câu trả lời |
 | AN-11 | Agent lập kế hoạch nhiều ô (N/M) khi dựng bảng, duyệt trước khi ghi | analytics | | todo | Dựng bảng qua phiên đã có |
 | AUD-03 | Bản tin: cảnh báo của Data Space chính kiểm `can_ask` và chính sách cột | analytics | | todo | `digests.alerts` không kiểm; `kpis` có kiểm |
 | IA-02 | Analyst Workspace: plan canvas, sửa nút DAG và chạy lại xuôi dòng, inspector, cây artifact | analytics | AN-11 | chờ quyết định | Gồm F4 |

@@ -4,6 +4,14 @@ import { TurnPanelOpener } from '../hooks/useTurnPanel';
 import type { AskMessage } from '../types';
 import { AssistantTurn } from './AssistantTurn';
 
+const { exportAnswer } = vi.hoisted(() => ({
+  exportAnswer: vi.fn(async () => ({ id: 'export-1', status: 'queued' })),
+}));
+vi.mock('../../../lib/v1/exports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/v1/exports')>()),
+  exportAnswer,
+}));
+
 // The turn as Thread draws it: its ways into the turn panel bound to it.
 const openPanel = vi.fn();
 const render = (ui: React.ReactNode) =>
@@ -86,6 +94,63 @@ describe('AssistantTurn', () => {
     expect(writeText).toHaveBeenCalledWith(base.content);
     fireEvent.click(screen.getByRole('button', { name: 'Biên nhận' }));
     expect(h.onReceipt).toHaveBeenCalledWith('ans-1');
+  });
+
+  it('"Xuất…" Excel asks the server for the file and opens the Tệp tab on it', async () => {
+    const run = {
+      kind: 'sql',
+      sql: '',
+      generated_by: 'semantic_layer',
+      columns: ['Năm', 'Doanh thu'],
+      rows: [{ Năm: 2013, 'Doanh thu': 16_351_550.34 }],
+    };
+    render(
+      <AssistantTurn
+        message={{ ...base, evidence: { runs: [run], clarifications: [], warnings: [] } }}
+        busy={false}
+        {...handlers()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm thao tác với câu trả lời' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xuất…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất' }));
+    await waitFor(() => expect(openPanel).toHaveBeenCalledWith('files'));
+    expect(exportAnswer).toHaveBeenCalledWith('ans-1', 'xlsx');
+  });
+
+  it('opens as a report from its menu, and a report in sections has Mở báo cáo under it', () => {
+    const onOpenReport = vi.fn();
+    const sections = {
+      ...base,
+      blocks: [
+        { type: 'markdown', id: 'm1', content: '## Tóm tắt\nDoanh thu tăng.', composed: true },
+        {
+          type: 'markdown',
+          id: 'm2',
+          content: '## Kết quả chính\nQuý 4 cao nhất.',
+          composed: true,
+        },
+      ],
+    };
+    const { rerender } = render(
+      <AssistantTurn message={base} busy={false} {...handlers()} onOpenReport={onOpenReport} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Mở báo cáo' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm thao tác với câu trả lời' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mở thành báo cáo' }));
+    expect(onOpenReport).toHaveBeenCalledWith('ans-1');
+    rerender(
+      <TurnPanelOpener.Provider value={openPanel}>
+        <AssistantTurn
+          message={sections as AskMessage}
+          busy={false}
+          {...handlers()}
+          onOpenReport={onOpenReport}
+        />
+      </TurnPanelOpener.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mở báo cáo' }));
+    expect(onOpenReport).toHaveBeenCalledTimes(2);
   });
 
   it('keeps its receipt outside every data product (AE-05, decided 13/12/2026)', () => {

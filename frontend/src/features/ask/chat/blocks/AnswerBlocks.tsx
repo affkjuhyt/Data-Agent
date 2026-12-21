@@ -8,7 +8,7 @@ import type { AnswerBlockView, AskMessage, Citation } from '../../types';
 import { CaveatsBlock } from './CaveatsBlock';
 import { ComposedBlocks, isComposed } from './ComposedBlocks';
 import { MetricCards, type MetricBlock } from './MetricCards';
-import { ResultCard } from './ResultCard';
+import { ResultCard, type AnswerVariant } from './ResultCard';
 import { SqlBlock } from './SqlBlock';
 import { BlockBoundary } from '../../../../design-system/ErrorBoundaries';
 
@@ -44,8 +44,11 @@ export function AnswerBlocks({
   onAsk,
   onOpenExplore,
   trust,
+  variant = 'chat',
 }: {
   message: AskMessage;
+  /** 'document': the report page's presentation, which passes none of the chat's callbacks. */
+  variant?: AnswerVariant;
   /** Shown on the first metric figure. Absent when the turn has no metric cards. */
   trust?: AnswerTrust;
   onOpenCitation?: (citation: Citation) => void;
@@ -69,6 +72,7 @@ export function AnswerBlocks({
         onAsk={onAsk}
         onOpenExplore={onOpenExplore}
         question={message.questionText}
+        variant={variant}
       />
     );
   }
@@ -127,6 +131,7 @@ export function AnswerBlocks({
               onExportCsv={onExportCsv}
               onSaveToSession={onSaveToSession}
               onPick={onPick}
+              variant={variant}
             />
           ),
         });

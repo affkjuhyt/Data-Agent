@@ -6,10 +6,11 @@ import { CitationPanel } from '../components/CitationPanel';
 import type { PanelTab } from '../hooks/useTurnPanel';
 import type { AskMessage, Citation } from '../types';
 import { StepTimeline, stepsSummary, useElapsedSeconds } from './StepTimeline';
+import { TurnFiles, useTurnFiles } from './TurnFiles';
 import { TurnQueries, turnQueries } from './TurnQueries';
 
 /*
- * "Cách làm": one turn's steps, queries and sources beside the chat (docs/design/ui.md §5.7), the
+ * "Cách làm": one turn's steps, queries, sources and files beside the chat (docs/design/ui.md §5.7), the
  * detail of a master–detail screen. The answer in the thread stays whole without it; this only
  * adds what the agent did, read through the routes that check the reader's rights.
  */
@@ -42,11 +43,13 @@ export function TurnPanel({
   const steps = message.steps ?? [];
   const queries = useMemo(() => turnQueries(message), [message]);
   const citations = message.citations ?? [];
+  const files = useTurnFiles(message);
   const elapsed = useElapsedSeconds(running, steps[0]?.startedAt);
   const counts: Record<PanelTab, number> = {
     steps: steps.length,
     data: queries.length,
     sources: citations.length,
+    files: files.count,
   };
   // A tab with nothing in it is off; the steps tab always says how the turn went.
   const shown = tab !== 'steps' && counts[tab] === 0 ? 'steps' : tab;
@@ -100,6 +103,7 @@ export function TurnPanel({
                   count: counts.sources,
                   disabled: !counts.sources,
                 },
+                { value: 'files', label: 'Tệp', count: counts.files, disabled: !counts.files },
               ]}
             />
           </div>
@@ -118,6 +122,8 @@ export function TurnPanel({
           </>
         ) : shown === 'data' ? (
           <TurnQueries queries={queries} focus={focus} onOpenExplore={onOpenExplore} />
+        ) : shown === 'files' ? (
+          <TurnFiles message={message} files={files} />
         ) : (
           <CitationPanel citations={citations} focus={Number(focus)} onOpen={onOpenDocument} />
         )}
