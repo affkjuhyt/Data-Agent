@@ -1072,6 +1072,7 @@ async def import_model(
                 display_name=cond.label,
                 tree=cond.tree,
                 status="draft",
+                created_by=principal.user_id,
             )
             session.add(first)
             emit(
@@ -1113,6 +1114,7 @@ async def import_model(
             display_name=cond.label,
             tree=cond.tree,
             status="draft",
+            created_by=principal.user_id,
         )
         session.add(bc_version)
         row.updated_by, row.updated_at = principal.user_id, now()

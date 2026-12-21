@@ -894,7 +894,7 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 | valid\_to | timestamptz |  |
 | proposal\_id | uuid | logic → inbox.proposal |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (business\_condition\_id, version); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (business\_condition\_id) REFERENCES context.business\_condition(id). Chỉ mục: duy nhất (business\_condition\_id) WHERE status = 'certified', để mỗi hạn định chỉ có một phiên bản đang dùng.
+Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: UNIQUE (business\_condition\_id, version); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (business\_condition\_id) REFERENCES context.business\_condition(id). Chỉ mục: duy nhất (business\_condition\_id) WHERE status = 'certified', để mỗi hạn định chỉ có một phiên bản đang dùng. created\_by là tác giả định nghĩa — người duyệt phải khác tác giả (BR-100).
 
 #### context.relationship
 

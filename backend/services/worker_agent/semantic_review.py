@@ -846,6 +846,9 @@ async def business_condition_submitted(event: Event) -> None:
         if bc is None:
             return
         space_id, code, vno, tree = bc.data_space_id, bc.code, version.version, version.tree
+        # Four-eyes (BR-100): the proposer is the definition's AUTHOR, so the inbox refuses an
+        # author who approves their own condition — not merely whoever submitted it for review.
+        author = version.created_by or submitted_by
     await _open(
         event,
         space_id=space_id,
@@ -858,7 +861,7 @@ async def business_condition_submitted(event: Event) -> None:
             "version": vno,
             "tree": tree,
         },
-        proposed_by=submitted_by,
+        proposed_by=author,
         eval_run_id=None,
     )
 

@@ -386,6 +386,11 @@ class BusinessConditionVersion(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="Tác giả định nghĩa; người duyệt phải khác (BR-100)",
+    )
 
 
 class DataElement(Base):

@@ -1798,6 +1798,7 @@ CREATE TABLE context.business_condition_version (
   valid_to timestamptz,
   proposal_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
   CONSTRAINT business_condition_version_pkey PRIMARY KEY (id),
   UNIQUE (business_condition_id, version),
   CHECK (status IN ('draft','testing','pending_review','certified','superseded','broken')),
