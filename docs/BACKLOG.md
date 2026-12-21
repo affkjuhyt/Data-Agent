@@ -55,7 +55,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
 | DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
 | DF-28 | "Hạn định nghiệp vụ" first-class: bộ lọc có tên, phiên bản, tổ hợp AND/OR/NOT, dùng lại qua nhiều metric | data | | todo | Tham chiếu qData (`warehouse-modeling.md`); nay điều kiện lọc nằm rải trong từng định nghĩa metric |
-| DF-29 | Thêm loại luật chất lượng `decimal_precision` và `time_order` (so cột ↔ cột) | data | | todo | `design/data.md` §8; tham chiếu qData (`data-quality.md`) — qData có 8 loại, ta thiếu hai loại này |
 | DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
 | DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
 | DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |

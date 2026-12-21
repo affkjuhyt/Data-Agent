@@ -19851,7 +19851,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "not_null" | "range" | "unique" | "in_list" | "sum_matches" | "freshness" | "custom_sql" | "compound_unique" | "match_regex";
+            kind: "not_null" | "range" | "unique" | "in_list" | "sum_matches" | "freshness" | "custom_sql" | "compound_unique" | "match_regex" | "decimal_precision" | "time_order";
             /** Params */
             params?: {
                 [key: string]: unknown;

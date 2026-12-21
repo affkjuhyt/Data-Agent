@@ -5946,7 +5946,7 @@ CREATE TABLE ingest.quality_rule (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT quality_rule_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex')),
+  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex','decimal_precision','time_order')),
   CHECK (severity IN ('high','medium','low')),
   CHECK (origin IN ('manual','agent_suggested')),
   CHECK (status IN ('draft','active','disabled'))

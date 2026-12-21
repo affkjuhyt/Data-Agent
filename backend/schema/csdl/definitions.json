@@ -27795,7 +27795,7 @@
      "not_null": true,
      "default": null,
      "unique": false,
-     "comment": "not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex (DF-07: mỗi kind một expectation GX, libs/quality_vocab)",
+     "comment": "not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex, decimal_precision, time_order (mỗi kind một expectation GX, libs/quality_vocab; DF-29 thêm hai kind cuối)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -27856,7 +27856,7 @@
    "constraints": [
     {
      "kind": "check",
-     "sql": "CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex'))"
+     "sql": "CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex','decimal_precision','time_order'))"
     },
     {
      "kind": "check",

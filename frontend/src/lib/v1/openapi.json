@@ -36587,7 +36587,9 @@
        "freshness",
        "custom_sql",
        "compound_unique",
-       "match_regex"
+       "match_regex",
+       "decimal_precision",
+       "time_order"
       ],
       "title": "Kind",
       "type": "string"
