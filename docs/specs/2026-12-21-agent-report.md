@@ -1,6 +1,6 @@
 # Sản phẩm của agent: báo cáo, tệp, PDF, chạy lại
 
-Trạng thái: chờ owner duyệt. Dự án 5/5 của màn chat. Tham chiếu: báo cáo HTML và "Task Files" trong khung
+Trạng thái: owner duyệt 21/12 (PDF in ở trình duyệt, chưa làm PNG; Q2 xét sau deploy, Q4 không làm). Dự án 5/5 của màn chat. Tham chiếu: báo cáo HTML và "Task Files" trong khung
 "Computer" của DB-GPT, canvas và tệp tải về của ChatGPT, "chạy lại cả lượt" của DB-GPT. Người hỏi lấy được câu trả lời
 của agent ra khỏi luồng chat thành một sản phẩm: mở như một tài liệu, in ra PDF, tải các tệp của lượt, chạy lại.
 
