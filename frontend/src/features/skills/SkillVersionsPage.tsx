@@ -28,6 +28,7 @@ import {
 } from '../../lib/v1/skills';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { VERSION_TONE } from './labels';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P03 · Phiên bản kỹ năng · Duyệt & ngừng" (2294:18535, UC-03-05, UC-03-06): the versions of
@@ -281,7 +282,7 @@ function Versions({ data }: { data: Loaded }) {
           <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
             <h2 className="text-foreground da-heading-3">Phiên bản</h2>
             <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản" />
-            <table className="w-full border-collapse">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -353,7 +354,7 @@ function Versions({ data }: { data: Loaded }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={view} />
           </section>
 

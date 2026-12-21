@@ -95,6 +95,7 @@ function SessionList() {
             {page.items.map((ws) => (
               <li key={ws.id} className="border-b border-border last:border-b-0">
                 <Button
+                  wrap
                   kind="ghost"
                   onClick={() => navigate('analyst', 'SESSIONS', ws.id)}
                   className="h-auto w-full flex-row items-center gap-da-md py-da-md text-left hover:bg-subtle"

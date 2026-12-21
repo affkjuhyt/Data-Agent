@@ -143,7 +143,7 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
                 columns={run.table.columns}
                 rows={run.table.rows}
                 highlightRow={run.table.highlighted_row}
-                className="w-full table-fixed border-collapse da-body-small"
+                className="w-full border-collapse da-body-small"
                 searchLabel="Tìm trong bảng hợp nhất"
               />
               {run.table.note && (

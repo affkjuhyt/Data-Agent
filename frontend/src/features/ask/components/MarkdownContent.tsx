@@ -15,6 +15,7 @@ import remarkGfm from 'remark-gfm';
 import { SKIP, visit } from 'unist-util-visit';
 import { outlineId } from '../report/reportOutline';
 import type { Citation } from '../types';
+import { Table } from '../../../design-system/Table';
 
 type OpenCitation = (citation: Citation) => void;
 
@@ -144,7 +145,7 @@ export function MarkdownContent({
     ),
     table: ({ children }) => (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse da-body-small">{children}</table>
+        <Table className="w-full border-collapse da-body-small">{children}</Table>
       </div>
     ),
     th: ({ children }) => (

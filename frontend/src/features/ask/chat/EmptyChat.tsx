@@ -39,6 +39,7 @@ export function EmptyChat({
           {starters.map((q) => (
             <li key={q}>
               <Button
+                wrap
                 kind="ghost"
                 icon="arrow-up"
                 onClick={() => onAsk(q)}

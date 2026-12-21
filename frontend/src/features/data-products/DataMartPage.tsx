@@ -538,6 +538,7 @@ function StarModel({
           ))}
         </svg>
         <Button
+          wrap
           kind="secondary"
           size="sm"
           type="button"
@@ -553,6 +554,7 @@ function StarModel({
           const suggested = dimension.suggested && mart.suggestion;
           return (
             <Button
+              wrap
               kind="secondary"
               size="sm"
               key={`${dimension.name}-${index}`}
@@ -608,7 +610,8 @@ function TableBox({
       {table.lines.map((line) => (
         <p
           key={line}
-          className="whitespace-nowrap px-[10px] py-[3px] text-muted-foreground da-caption"
+          title={line}
+          className="truncate px-[10px] py-[3px] text-muted-foreground da-caption"
         >
           {line}
         </p>

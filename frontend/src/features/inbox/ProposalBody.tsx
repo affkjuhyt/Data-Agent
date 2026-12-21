@@ -10,6 +10,7 @@ import { decideProposal, getProposal } from '../../lib/v1/api';
 import type { DecideProposal, Proposal, ProposalImpact } from '../../lib/v1/types';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { Outcome, PROPOSAL_WORD } from './Outcome';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Duyệt đề xuất" (2301:19369, UC-07-03): one proposed change, decided by a person through
@@ -277,7 +278,7 @@ function ChangeSummary({ summary, diff }: { summary: Proposal['summary']; diff: 
     <>
       <p className="text-foreground da-body">{summary.headline}</p>
       {summary.fields && summary.fields.length > 0 && (
-        <table aria-label="Thay đổi" className="w-full border-collapse">
+        <Table aria-label="Thay đổi" className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border text-left text-muted-foreground da-caption">
               <th className="w-[160px] px-da-lg py-da-md font-normal">Mục</th>
@@ -300,7 +301,7 @@ function ChangeSummary({ summary, diff }: { summary: Proposal['summary']; diff: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       <Button
         kind="ghost"
@@ -334,7 +335,7 @@ function ImpactSection({
         <h3 className="flex-1 text-foreground da-heading-3">Ảnh hưởng</h3>
         <span className="text-muted-foreground da-caption">{impact.window_label}</span>
       </div>
-      <table className="w-full border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <th className="w-[90px] px-da-lg py-da-md font-normal">Kỳ</th>
@@ -353,7 +354,7 @@ function ImpactSection({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <p className={`da-body-small ${level === 'low' ? 'text-foreground' : 'text-warning'}`}>
         {impact.summary}
       </p>

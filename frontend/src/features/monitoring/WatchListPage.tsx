@@ -20,6 +20,7 @@ import {
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { whenText } from './whenText';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P08 · Theo dõi · Danh sách" (2270:15950, UC-08-01): every monitor of the Data Space, newest
@@ -204,7 +205,7 @@ function WatchList({ items }: { items: Monitor[] }) {
             description="Bỏ bớt bộ lọc hoặc đổi từ khoá tìm."
           />
         ) : (
-          <table className="w-full table-fixed border-collapse da-body-small">
+          <Table className="w-full border-collapse da-body-small">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={view} column="name" className="px-da-md py-da-md font-normal">
@@ -282,7 +283,7 @@ function WatchList({ items }: { items: Monitor[] }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
         <TablePager view={view} />
         <p className="text-muted-foreground da-caption">

@@ -73,6 +73,7 @@ export function ExplainPanel({
             {result.next_steps.map((step) => (
               <li key={`${step.kind}-${step.title}`}>
                 <Button
+                  wrap
                   kind="secondary"
                   onClick={() => onStep(step)}
                   className="h-auto w-full items-start justify-start gap-[10px] px-da-md py-da-sm text-left hover:border-border-strong"

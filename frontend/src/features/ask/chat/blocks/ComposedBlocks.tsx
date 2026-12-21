@@ -442,6 +442,7 @@ function ReconciliationBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
       {details.length > 0 && (
         <>
           <Button
+            wrap
             kind="ghost"
             size="sm"
             onClick={() => setOpen((o) => !o)}
@@ -542,6 +543,7 @@ function CodeBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
   return (
     <section className="rounded-md border border-border">
       <Button
+        wrap
         kind="ghost"
         size="sm"
         onClick={() => setOpen((o) => !o)}

@@ -31,6 +31,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { count, dayMonth } from './format';
 import { MemberAddDialog } from './MemberAddDialog';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Cộng tác · Thành viên & quyền Data Space" (2084:6445, UC-11-08): the role × capability
@@ -133,6 +134,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
             </AsyncRegion>
             {pending.data && pending.data.items.length > 0 && (
               <Button
+                wrap
                 kind="ghost"
                 size="sm"
                 type="button"
@@ -206,7 +208,7 @@ function MatrixTable({ matrix }: { matrix: PermissionMatrix }) {
     <>
       <TableToolbar view={view} placeholder="Tìm vai trò…" searchLabel="Tìm vai trò" />
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full border-collapse">
+        <Table className="w-full border-collapse">
           <thead>
             <tr className="bg-subtle text-muted-foreground da-label">
               <SortableTh
@@ -246,7 +248,7 @@ function MatrixTable({ matrix }: { matrix: PermissionMatrix }) {
             ))}
             {view.total === 0 && tableEmptyRow(1 + CAPABILITIES.length)}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </>
@@ -275,6 +277,7 @@ function MemberRow({ member }: { member: DataSpaceMember }) {
   return (
     <li className="flex flex-col gap-da-xs">
       <Button
+        wrap
         kind="ghost"
         size="sm"
         type="button"

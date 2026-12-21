@@ -22,6 +22,7 @@ import {
   type MemoryScope,
 } from '../../lib/v1/agentBuilder';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P13 · Agent · Bộ nhớ" (2310:20345, UC-13-07): what the agent learnt from people, with where it
@@ -128,7 +129,7 @@ export function MemoryTab({
         {() => (
           <>
             <TableToolbar view={view} placeholder="Tìm ghi nhớ…" searchLabel="Tìm ghi nhớ" />
-            <table className="w-full table-fixed border-collapse">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -220,7 +221,7 @@ export function MemoryTab({
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={view} />
           </>
         )}

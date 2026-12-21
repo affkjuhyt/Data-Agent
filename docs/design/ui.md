@@ -89,6 +89,13 @@ Màn dùng `<Icon name>` (`design-system/Icon.tsx`): bộ SVG trong `design-syst
 - Chuỗi meta nối bằng dấu chấm giữa; emoji làm icon; thẻ trong thẻ; gradient.
 - Số liệu bịa, chỗ giữ chỗ giả làm dữ liệu.
 - Mã màu trong component (§2.2); import kit ngoài `design-system/` từ một màn.
+- Chữ chạy ra ngoài khung. Bảng là `Table` của `design-system/` (kiểu shadcn: khung `overflow-x-auto`
+  quanh `<table>`), tự tính độ rộng cột, không `table-fixed`: một cột không bao giờ hẹp hơn từ dài nhất của
+  nó, bảng rộng hơn cột chứa thì cuộn ngang. Ô bảng ngắt từ quá dài (`overflow-wrap: break-word`, `index.css`);
+  tiêu đề cột và `StatusChip` cắt bằng "…". Một `Button` mang chữ có thể dài (tên, câu hỏi, cả một thẻ) dùng
+  `wrap`: xuống dòng và cao theo chữ thay vì cao cố định 28–32px. Một chữ trong flex có `min-w-0` và
+  `break-words` hoặc `truncate`. Kiểm bằng cách quét các trang ở 1024, 1280 và 1440px: không phần tử chữ nào
+  rộng hơn khung của nó.
 
 ### 2.6 Bốn trạng thái của một vùng dữ liệu
 

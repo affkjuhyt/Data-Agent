@@ -16,6 +16,7 @@ import {
   type PermissionView,
 } from '../../lib/v1/adminAccess';
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Cộng tác · Cùng bảng dưới hai vai trò" (2084:6905, UC-11-02/08), opened from
@@ -165,7 +166,7 @@ function ViewCard({ view, name }: { view: PermissionView; name: string }) {
         {limited ? `Chỉ các dòng thoả ${view.row_conditions.join(' và ')}` : 'Mọi dòng'}
         {view.policy_ids.length > 0 && ` · ${view.policy_ids.length} chính sách áp dụng`}
       </StatusChip>
-      <table className="w-full table-fixed border-collapse border-b border-border">
+      <Table className="w-full border-collapse border-b border-border">
         <thead>
           <tr className="bg-subtle text-left text-muted-foreground da-caption">
             <th className="px-da-md py-da-sm font-normal">Cột</th>
@@ -187,7 +188,7 @@ function ViewCard({ view, name }: { view: PermissionView; name: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </article>
   );
 }

@@ -17,6 +17,7 @@ import {
   type SourceDrift,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P04 · Lệch cấu trúc · Duyệt thay đổi" (2281:17287, UC-04-03): a connected source changed its
@@ -235,7 +236,7 @@ function DriftView({ drift }: { drift: SourceDrift }) {
               placeholder="Tìm cột…"
               searchLabel="Tìm cột thay đổi"
             />
-            <table className="w-full table-fixed border-collapse">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -291,7 +292,7 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={changesView} />
           </section>
           {drift.impact.length > 0 && (
@@ -314,7 +315,7 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                 placeholder="Tìm đối tượng…"
                 searchLabel="Tìm đối tượng"
               />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -355,7 +356,7 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={impactView} />
             </section>
           )}

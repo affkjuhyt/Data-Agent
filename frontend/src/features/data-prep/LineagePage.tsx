@@ -224,6 +224,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
             >
               {layout.nodes.map((n) => (
                 <Button
+                  wrap
                   key={n.id}
                   kind="ghost"
                   aria-pressed={n.id === node?.id}

@@ -27,12 +27,19 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex h-5 items-center whitespace-nowrap rounded-sm px-1.5 text-[12px] font-medium leading-4',
+        'inline-flex h-5 min-w-0 max-w-full items-center whitespace-nowrap rounded-sm px-1.5 text-[12px] font-medium leading-4',
         TONE[tone],
         className,
       )}
     >
-      {children}
+      {/* In a narrow cell a long label ends in "…" rather than running into the next column. */}
+      {typeof children === 'string' ? (
+        <span className="min-w-0 truncate" title={children}>
+          {children}
+        </span>
+      ) : (
+        children
+      )}
     </span>
   );
 }

@@ -331,6 +331,7 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
                 {i > 0 && <Icon name="chevron-right" className="text-muted-foreground" />}
                 {l.open ? (
                   <Button
+                    wrap
                     kind="ghost"
                     onClick={() => navigate('data', l.open!.page, l.open!.id)}
                     className={cn('h-auto text-left', lineageBox(l.current))}
@@ -391,7 +392,12 @@ function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
   return (
     <>
       <span className="text-muted-foreground da-overline">{node.kind}</span>
-      <span className={cn('da-body-small', node.current ? 'text-primary' : 'text-foreground')}>
+      <span
+        className={cn(
+          'break-words da-body-small',
+          node.current ? 'text-primary' : 'text-foreground',
+        )}
+      >
         {node.title}
       </span>
       {node.detail && (

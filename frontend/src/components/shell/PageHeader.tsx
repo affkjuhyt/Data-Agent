@@ -48,7 +48,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-center gap-3">
         {kind && <KindTile kind={kind} size="lg" />}
         <div className="min-w-0 flex-1">
-          <h1 className="text-[20px] font-semibold leading-7 tracking-tight text-foreground">
+          <h1 className="break-words text-[20px] font-semibold leading-7 tracking-tight text-foreground">
             {title}
           </h1>
           {description && (

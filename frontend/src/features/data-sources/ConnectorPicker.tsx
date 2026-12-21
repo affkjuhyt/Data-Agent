@@ -242,6 +242,7 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
         {live.map((source) => (
           <li key={source.id}>
             <Button
+              wrap
               kind="secondary"
               onClick={() => navigate('data', 'SOURCE', source.id)}
               className="h-auto w-full flex-col gap-da-md rounded-lg border border-border p-da-md text-left hover:bg-subtle"

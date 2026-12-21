@@ -51,6 +51,7 @@ import {
   type DraftStep,
   type TableAssignment,
 } from './connectDraft';
+import { Table } from '../../design-system/Table';
 
 /*
  * "Kết nối nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connector
@@ -748,7 +749,7 @@ function ChooseTables({
       {test.tables.length > 0 && (
         <>
           <TableToolbar view={view} placeholder="Tìm bảng…" searchLabel="Tìm bảng" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -787,7 +788,7 @@ function ChooseTables({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </>
       )}
@@ -910,7 +911,7 @@ function Assign({
             placeholder="Tìm bảng đã chọn…"
             searchLabel="Tìm bảng đã chọn"
           />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -994,7 +995,7 @@ function Assign({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
           {needsMask && (
             <Checkbox checked={maskConfirmed} onChange={setMaskConfirmed}>

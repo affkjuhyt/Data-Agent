@@ -23,6 +23,7 @@ import {
   type CrawlSchemaVersion,
 } from '../../lib/v1/crawl';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P14 · Suy ngược schema · Chạy thử" (2389:15042, UC-14-02): one source's extraction schema.
@@ -180,7 +181,7 @@ function SchemaBody({ sourceName, schema }: { sourceName: string; schema: CrawlS
             title={`Schema ${draft ? 'đề xuất' : 'đang dùng'} · ${schema.fields.length} trường`}
           >
             <TableToolbar view={fields} placeholder="Tìm trường…" searchLabel="Tìm trường" />
-            <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+            <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
               <thead>
                 <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -282,7 +283,7 @@ function SchemaBody({ sourceName, schema }: { sourceName: string; schema: CrawlS
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={fields} />
           </Card>
           <Card title="Chạy thử trên mẫu giữ lại">

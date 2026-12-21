@@ -37,6 +37,7 @@ import { EmailViewer } from './EmailViewer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { takeFocus } from './focusPage';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Phi cấu trúc · Trình xem tài liệu" (2069:3041, UC-05-04, UC-05-05) at /data/document/<id>:
@@ -563,7 +564,7 @@ function PageText({ page }: { page: DocumentPage }) {
               {block.text}
             </h3>
           ) : tableRows(block.text) ? (
-            <table key={index} className="w-full border-collapse da-body-small">
+            <Table key={index} className="w-full border-collapse da-body-small">
               <tbody>
                 {tableRows(block.text)!.map((row, r) => (
                   <tr key={r} className="border-b border-border">
@@ -575,7 +576,7 @@ function PageText({ page }: { page: DocumentPage }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           ) : (
             <p key={index} className="whitespace-pre-line da-body">
               {block.text}
@@ -624,6 +625,7 @@ function FieldRow({ field, onJump }: { field: ExtractedField; onJump: (page: num
   return (
     <li>
       <Button
+        wrap
         kind="ghost"
         onClick={() => onJump(field.page)}
         aria-label={`${field.name}: ${field.value}, trang ${field.page}, độ tin ${field.confidence.toFixed(2).replace('.', ',')}`}
@@ -700,6 +702,7 @@ function ChunksTab({ doc, onJump }: { doc: DocumentView; onJump: (page: number) 
             {p.items.map((c) => (
               <li key={c.id}>
                 <Button
+                  wrap
                   kind="ghost"
                   onClick={() => onJump(c.page)}
                   className="h-auto w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"

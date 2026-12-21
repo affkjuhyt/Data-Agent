@@ -365,15 +365,15 @@ export function SortableTh<T>({
         <button
           type="button"
           onClick={() => view.toggleSort(column)}
-          className="inline-flex cursor-pointer select-none items-center gap-da-xs rounded-sm font-[inherit] text-[inherit] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+          className="inline-flex max-w-full cursor-pointer select-none items-center gap-da-xs rounded-sm text-left font-[inherit] text-[inherit] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
         >
-          {children}
-          <span aria-hidden className={active ? 'opacity-100' : 'opacity-40'}>
+          <span className="min-w-0 truncate">{children}</span>
+          <span aria-hidden className={cn('shrink-0', active ? 'opacity-100' : 'opacity-40')}>
             {active ? (view.sort!.dir === 'asc' ? '↑' : '↓') : '↕'}
           </span>
         </button>
       ) : (
-        <span className="inline-flex items-center gap-da-xs">{children}</span>
+        <span className="inline-flex max-w-full items-center gap-da-xs">{children}</span>
       )}
     </th>
   );

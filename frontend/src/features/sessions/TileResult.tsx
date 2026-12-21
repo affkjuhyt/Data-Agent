@@ -7,6 +7,7 @@ import { getTileData } from '../../lib/v1/sessions';
 /** What a tile's snapshot reads back; sessions.ts keeps the type to itself. */
 type TileData = NonNullable<Awaited<ReturnType<typeof getTileData>>>;
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * A query tile drawn from its latest snapshot (AN-11: a board looks like a board). x is the first
@@ -78,7 +79,7 @@ function TileDrawing({ result, title }: { result: TileData; title: string }) {
     );
   }
   return (
-    <table className="w-full border-collapse da-caption">
+    <Table className="w-full border-collapse da-caption">
       <thead>
         <tr className="border-b border-border text-left text-muted-foreground">
           {result.columns.map((c) => (
@@ -99,6 +100,6 @@ function TileDrawing({ result, title }: { result: TileData; title: string }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
