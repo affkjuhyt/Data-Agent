@@ -3009,7 +3009,7 @@
    "group": "Lớp ngữ cảnh",
    "method": "POST",
    "path": "/v1/entities/{key}:retire",
-   "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+   "summary": "Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026)",
    "use_cases": [
     "07-02"
    ],

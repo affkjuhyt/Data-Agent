@@ -377,7 +377,7 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | POST | /v1/entities | Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026) | 07-02 | steward |
 | PATCH | /v1/entities/{key} | Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026) | 07-02 | steward |
 | POST | /v1/entities/{key}:submit | Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026) | 07-02 | steward |
-| POST | /v1/entities/{key}:retire | Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:retire | Ngừng thực thể: đang dùng thì mở đề xuất, người khác duyệt; bản nháp ngừng ngay (thêm 21/12/2026) | 07-02 | steward |
 | GET | /v1/examples | Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026) | 07-02, 07-06 | ask |
 | PATCH | /v1/examples/{id} | Sửa SQL hoặc xác nhận câu hỏi mẫu; SQL chạy lại trước khi lưu (thêm 12/10/2026) | 07-02, 07-06 | steward |
 | GET | /v1/synonyms | Từ đồng nghĩa (thêm 12/10/2026) | 07-02 | ask |

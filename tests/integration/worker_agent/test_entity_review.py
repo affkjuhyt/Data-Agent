@@ -373,3 +373,17 @@ async def test_an_expired_entity_proposal_ends_its_change(bank: Bank) -> None:
     assert await housekeeping.expire_proposals(bank.org, now) == 1
     assert bank.seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == "expired"
     assert state(bank.seed, row)[:3] == ("active", "Doanh thu", None)
+
+
+async def test_an_apply_that_raises_still_ends_its_change(
+    bank: Bank, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.worker_agent import semantic_review
+
+    async def broken(*_: Any, **__: Any) -> bool:
+        raise RuntimeError("context unavailable")
+
+    row = edit(bank, {"name": "Doanh thu tháng"})
+    monkeypatch.setattr(semantic_review, "_apply_entity", broken)
+    assert await decided(bank, row, "accepted") == "apply_failed"
+    assert state(bank.seed, row)[:3] == ("active", "Doanh thu", None)

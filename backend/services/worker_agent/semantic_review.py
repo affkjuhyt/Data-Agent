@@ -831,6 +831,19 @@ def _requested(proposal: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+async def release(event: Event, proposal: dict[str, Any]) -> None:
+    """An entity proposal whose apply raised still ends the change it carries: left set, the
+    marker names a proposal that will never be decided again and the entity stays locked."""
+    if proposal["kind"] != "entity" or not proposal.get("target_ref"):
+        return
+    async with scoped_session(ROLE, event.org_id) as session:
+        await session.execute(
+            update(context.SemanticEntity)
+            .where(marked(uuid.UUID(str(proposal["target_ref"])), "proposal_id", proposal["id"]))
+            .values(pending_change=None)
+        )
+
+
 async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     """Apply a decided semantic proposal; False when its object is gone or has moved on."""
     accepted = event.payload.get("status") == "accepted"

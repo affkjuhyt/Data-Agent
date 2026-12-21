@@ -616,6 +616,7 @@ async def decided(event: Event) -> None:
         # accepted for good.
         logger.exception("proposal %s: its owning service failed to apply it", proposal["id"])
         outcome = False
+        await semantic_review.release(event, proposal)
     accepted = event.payload.get("status") == "accepted"
     if accepted:
         await _finish(event, proposal["id"], "applied" if outcome else "apply_failed")
