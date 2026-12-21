@@ -361,6 +361,10 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | GET | /v1/data-products/{id}/freshness | Độ tươi từng dataset so cam kết (freshness.check) | 07-13, 01-07 | ask |
 | GET | /v1/entities | Mô hình thực thể: thực thể, khoá, bảng nguồn, quan hệ kèm bản số (thêm 12/10/2026) | 07-02 | ask |
 | GET | /v1/entities/{key} | Một thực thể: định nghĩa, khoá liên kết giữa nguồn, hạt dữ liệu, chỉ số dùng nó (thêm 12/10/2026) | 07-02 | ask |
+| POST | /v1/entities | Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026) | 07-02 | steward |
+| PATCH | /v1/entities/{key} | Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:submit | Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:retire | Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026) | 07-02 | steward |
 | GET | /v1/examples | Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026) | 07-02, 07-06 | ask |
 | PATCH | /v1/examples/{id} | Sửa SQL hoặc xác nhận câu hỏi mẫu; SQL chạy lại trước khi lưu (thêm 12/10/2026) | 07-02, 07-06 | steward |
 | GET | /v1/synonyms | Từ đồng nghĩa (thêm 12/10/2026) | 07-02 | ask |
@@ -957,6 +961,10 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/data-products/{id}/freshness | ?at, ?periods | Mỗi dataset primary: last\_as\_of, last\_loaded\_at, expected\_as\_of, due\_at, next\_due\_at, state (fresh, overdue, missing); với ?periods trả trạng thái từng kỳ (shown, masked\_stale, not\_available) theo BR-178 | — |
 | GET /v1/entities | ?q | Danh sách Entity | — |
 | GET /v1/entities/{key} | — | Entity | 404 not\_found |
+| POST /v1/entities | code\*, name\*, description, primary\_dataset\_id\*, key\_columns\* | 201, Entity ở draft kèm pending\_change (create); phát entity.created | 409 conflict (mã đã dùng, kể cả bởi thực thể retired; bảng đã có thực thể chưa retired); 422 validation\_failed (mã sai mẫu, bảng ngoài Data Space, 1-8 cột khoá không trùng và là cột của bảng) |
+| PATCH /v1/entities/{key} | name, description, primary\_dataset\_id, key\_columns | Bản draft: 200, sửa thẳng và gửi duyệt lại (entity.created). Bản active: 202, dòng giữ nguyên, pending\_change (update), phát entity.change\_requested kèm before, after, base\_updated\_at. Chỉ trường gửi lên được tính; description null là xoá. If-Match (ETag của GET) bắt buộc | 428 precondition\_required; 412 precondition\_failed; 409 pending\_change (đã có thay đổi chờ duyệt); 409 in\_use (đổi bảng hay khoá của thực thể active có chiều, measure hay chỉ số dùng nó); 422 validation\_failed (không đổi gì) |
+| POST /v1/entities/{key}:submit | — | 202, Entity kèm pending\_change (create); phát entity.created | 409 invalid\_state (không ở draft); 409 pending\_change |
+| POST /v1/entities/{key}:retire | reason\* | 202, Entity (vẫn active cho tới khi đề xuất được chấp nhận) kèm pending\_change (retire); phát entity.retire\_requested | 409 invalid\_state (không active); 409 pending\_change; 409 in\_use |
 | GET /v1/examples | ?status, ?q, ?cursor | Danh sách Example | — |
 | PATCH /v1/examples/{id} | question, sql, status | Example | 422 validation\_failed (SQL không chạy được); 404 not\_found |
 | GET /v1/synonyms | ?q, ?cursor | Danh sách Synonym | — |

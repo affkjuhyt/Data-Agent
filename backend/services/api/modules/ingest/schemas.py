@@ -28,6 +28,8 @@ RuleKind = Literal[
     "custom_sql",
     "compound_unique",
     "match_regex",
+    "decimal_precision",
+    "time_order",
 ]
 Severity = Literal["high", "medium", "low"]
 

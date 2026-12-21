@@ -62,7 +62,7 @@ def now() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC)
 
 
-def _jsonable(payload: dict[str, Any]) -> dict[str, Any]:
+def jsonable(payload: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = json.loads(json.dumps(payload, default=str))
     return out
 
@@ -83,7 +83,7 @@ def emit(
             aggregate_type=aggregate_type,
             aggregate_id=aggregate_id,
             event_type=event_type,
-            payload=_jsonable(payload),
+            payload=jsonable(payload),
         )
     )
 

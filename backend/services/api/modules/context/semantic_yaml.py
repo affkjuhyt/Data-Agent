@@ -214,8 +214,13 @@ class ImportReport:
     created: dict[str, int] = field(default_factory=dict)
     updated: dict[str, int] = field(default_factory=dict)
     unchanged: dict[str, int] = field(default_factory=dict)
+    skipped_pending: dict[str, int] = field(default_factory=dict)
+    # Entities left as they are, with their dimensions and measures: a change of theirs awaits review.
+    pending_entities: list[str] = field(default_factory=list)
 
-    def count(self, kind: str, what: Literal["created", "updated", "unchanged"]) -> None:
+    def count(
+        self, kind: str, what: Literal["created", "updated", "unchanged", "skipped_pending"]
+    ) -> None:
         bucket = getattr(self, what)
         bucket[kind] = bucket.get(kind, 0) + 1
 
@@ -718,6 +723,10 @@ async def import_model(
     for sm in file.semantic_models:
         dataset = datasets[sm.model]
         entity = await by_code(context.SemanticEntity, sm.name)
+        if entity is not None and entity.pending_change is not None:
+            report.count("semantic_model", "skipped_pending")
+            report.pending_entities.append(sm.name)
+            continue
         values = {
             "name": sm.label or sm.name,
             "description": sm.description,
@@ -793,6 +802,15 @@ async def import_model(
         )
     ).all():
         dim_ids.setdefault(code, dim_id)
+    if report.pending_entities:
+        wanted = {d for m in file.metrics for d in [*m.dimensions, m.time_dimension] if d}
+        if missing := sorted(wanted - dim_ids.keys()):
+            raise ImportProblem(
+                [
+                    f"chiều {', '.join(missing)} thuộc thực thể đang chờ duyệt"
+                    f" ({', '.join(report.pending_entities)}), chưa có"
+                ]
+            )
 
     for r in file.relationships:
         source, target = datasets[r.from_].id, datasets[r.to].id
@@ -1237,6 +1255,8 @@ async def _import(
                 "created": report.created,
                 "updated": report.updated,
                 "unchanged": report.unchanged,
+                "skipped_pending": report.skipped_pending,
+                "pending_entities": report.pending_entities,
             }
         )
     )
