@@ -118,3 +118,78 @@ async def test_a_review_decided_in_the_inbox_decides_the_report_and_tells_the_re
     _resolve(seed, bank, confirmed, "rejected", steward, "đổi ý")
     await _every_outbox()
     assert seed.one("SELECT status FROM qa.feedback WHERE id = %s", confirmed) == "confirmed"
+
+
+@pytest.mark.req("AC-07-06-02")
+async def test_a_report_sent_to_an_eval_set_becomes_its_item(seed: Seed) -> None:
+    """feedback.sent_to_eval from qa.outbox (feedback_to_eval.py): the item :to-eval reserved,
+    asked with the conversation's earlier turns, once however often the event comes."""
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Thử eval")
+    user = seed.row("org.app_user", org_id=org, external_id="kc-r", username="r", display_name="R")
+    space = seed.row("org.data_space", org_id=org, code="DS-EV", name="Eval", steward_id=user)
+    conversation = seed.row("qa.conversation", org_id=org, data_space_id=space, user_id=user)
+    texts = ["Doanh thu tháng 3/2024?", "Còn tháng 4 thì sao?"]
+    [_, question] = [
+        seed.row("qa.question", org_id=org, conversation_id=conversation, seq=n, text=t)
+        for n, t in enumerate(texts, start=1)
+    ]
+    plan = seed.row("qa.plan", org_id=org, question_id=question, version=1, chips="[]")
+    answer = seed.row(
+        "qa.answer", org_id=org, question_id=question, plan_id=plan, text="Doanh thu 9 tỷ."
+    )
+    item = uuid.uuid4()
+    feedback = seed.row(
+        "qa.feedback",
+        org_id=org,
+        answer_id=answer,
+        user_id=user,
+        rating="wrong",
+        error_kind="wrong_number",
+        expected_value="123",
+        status="confirmed",
+        reviewer_id=user,
+        decided_at="2026-12-20T08:00:00Z",
+        eval_item_id=item,
+        created_by=user,
+    )
+    eval_set = seed.row(
+        "eval.eval_set", org_id=org, data_space_id=space, subject_type="context", name="Bộ chuẩn"
+    )
+    seed.row(
+        "qa.outbox",
+        org_id=org,
+        aggregate_type="feedback",
+        aggregate_id=feedback,
+        event_type="feedback.sent_to_eval",
+        payload=json.dumps(
+            {
+                "feedback_id": str(feedback),
+                "eval_item_id": str(item),
+                "eval_set_id": str(eval_set),
+                "answer_id": str(answer),
+                "question_id": str(question),
+                "conversation_id": str(conversation),
+                "data_space_id": str(space),
+                "requested_by": str(user),
+                "expected": "123",
+                "expected_action": "answer",
+            }
+        ),
+    )
+    await _every_outbox()
+    await _every_outbox()
+    rows = seed.all(
+        "SELECT origin, origin_ref::text, status, verification_status, expected, input"
+        " FROM eval.eval_item WHERE id = %s",
+        item,
+    )
+    assert rows == [
+        (
+            "feedback",
+            str(feedback),
+            "active",
+            "draft",
+            {"value": "123"},
+            {"question": texts[1], "history": [{"role": "user", "text": texts[0]}]},
+        )
+    ]

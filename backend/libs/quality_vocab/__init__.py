@@ -42,8 +42,15 @@ EXPECTATIONS: dict[str, Expectation] = {
     # The newest value against now - max_age_hours (GX: column max between, a moving bound).
     "freshness": Expectation("expect_column_max_to_be_between", True, False),
     "custom_sql": Expectation("expect_query_to_return_no_rows", False, False),
+    # DF-29: beyond GX Core — a numeric column's decimal places at most `scale`, in GX's shape.
+    "decimal_precision": Expectation(
+        "expect_column_values_decimal_places_to_be_at_most", True, True
+    ),
+    # DF-29: two columns in order (GX's column-pair comparison family); `other` and `op` in params.
+    "time_order": Expectation("expect_column_pair_values_a_to_be_greater_than_b", True, True),
 }
 KINDS = frozenset(EXPECTATIONS)
+TIME_ORDER_OPS = frozenset({">", ">=", "<", "<=", "=", "<>"})
 MAX_REGEX = 500
 _COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE)
 
@@ -143,7 +150,7 @@ def validate(kind: str, column: str | None, params: Mapping[str, Any]) -> None:
         raise RuleInvalid(f"unknown kind {kind}")
     # Only the kinds DF-07 added must name their column here; an older one without it is
     # accepted and its check records "rule incomplete", as before.
-    if kind == "match_regex" and not column:
+    if kind in {"match_regex", "decimal_precision", "time_order"} and not column:
         raise RuleInvalid(f"a {kind} rule names a column")
     if not expectation.counts_rows and (
         params.get("mostly") is not None or params.get("row_condition")
@@ -168,6 +175,18 @@ def validate(kind: str, column: str | None, params: Mapping[str, Any]) -> None:
             re.compile(pattern)
         except re.error as exc:
             raise RuleInvalid(f"the regex does not compile: {exc}") from exc
+    if kind == "decimal_precision":
+        scale = params.get("scale")
+        if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
+            raise RuleInvalid("a decimal_precision rule has an integer scale of 0 or more")
+    if kind == "time_order":
+        other = params.get("other")
+        if not isinstance(other, str) or not other:
+            raise RuleInvalid("a time_order rule names the other column in other")
+        if other == column:
+            raise RuleInvalid("a time_order rule compares two different columns")
+        if params.get("op", ">=") not in TIME_ORDER_OPS:
+            raise RuleInvalid("a time_order rule's op is one of >, >=, <, <=, =, <>")
     # The seven older kinds keep their behaviour: one written incomplete is accepted and its
     # check records "rule incomplete" (worker_agent/quality.py), as before DF-07.
 

@@ -26,7 +26,10 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 // Test-run lookups fall through to the run handlers, so these go first.
 beforeEach(() => server.resetHandlers(...createHandlers()));
-afterEach(() => navigate.mockReset());
+afterEach(() => {
+  navigate.mockReset();
+  routeId = '';
+});
 afterAll(() => server.close());
 
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
@@ -69,6 +72,89 @@ describe('CreateAgentPage', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Kích hoạt' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+  });
+
+  it('a template from the url prefills the draft and sends its uuid', async () => {
+    let sent: { kind: string; template_ref?: string } | undefined;
+    let drafted: { template_ref?: string } | undefined;
+    server.use(
+      http.post('*/v1/agents:draft-from-text', async ({ request }) => {
+        drafted = (await request.clone().json()) as typeof drafted;
+        return undefined;
+      }),
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    routeId = '209dbe2a-4775-5184-a7b2-41acfd77a983';
+    wrap(<CreateAgentPage />);
+    expect(
+      await screen.findByDisplayValue(/So sánh các nguồn và đưa ra danh sách chênh lệch/, {}, SLOW),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW),
+    ).toBeInTheDocument();
+    expect(drafted?.template_ref).toBe(routeId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(sent?.template_ref).toBe(routeId);
+    // The draft says monitor; the template says reconcile, and the api refuses a mismatch.
+    expect(sent?.kind).toBe('reconcile');
+  });
+
+  it('a short-named template drafts at once and its config is created as drafted', async () => {
+    const id = '00000000-0000-4000-8000-00000000abcd';
+    const config = {
+      goal: 'Theo dõi nợ quá hạn',
+      data_scope: {},
+      skill_ids: [],
+      autonomy: 'propose_approve',
+      checkpoints: ['before_write_derived', 'send_external'],
+      denied_actions: ['modify_source_data'],
+      limits: { max_cost_per_run: 50000 },
+      model_by_task: { plan: 'main' },
+      tools: [{ tool: 'query', permission_level: 'read', requires_checkpoint: false }],
+    };
+    let sent: { config: unknown } | undefined;
+    server.use(
+      http.get('*/v1/agent-templates/:id', () =>
+        HttpResponse.json({
+          id,
+          name: 'Theo dõi quá hạn',
+          description: null,
+          source: 'org',
+          kind: 'monitor',
+          skill_count: 0,
+          use_count: 0,
+          created_by: null,
+          created_at: null,
+          updated_at: null,
+          can_edit: false,
+          can_delete: false,
+          config,
+          skills: [],
+          from_agent_id: null,
+        }),
+      ),
+      http.post('*/v1/agents:draft-from-text', () =>
+        HttpResponse.json({ ...config, template_ref: id, out_of_scope: [] }),
+      ),
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    routeId = id;
+    wrap(<CreateAgentPage />);
+    expect(await screen.findByDisplayValue('Theo dõi quá hạn', {}, SLOW)).toBeInTheDocument();
+    const create = await screen.findByRole('button', { name: 'Tạo agent' });
+    await waitFor(() => expect(create).not.toHaveAttribute('aria-disabled', 'true'), SLOW);
+    fireEvent.click(create);
+    await waitFor(() => expect(sent).toBeDefined(), SLOW);
+    // What the worker reads by name stays a string; model routing and limits are kept.
+    expect(sent?.config).toEqual(config);
   });
 
   it('corrected draft lines are sent', async () => {
@@ -176,7 +262,7 @@ describe('CreateAgentPage', () => {
     dataSpace = null;
     try {
       wrap(<CreateAgentPage />);
-      fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /Báo cáo định kỳ/ }));
       expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
       expect(screen.getAllByText(/Chọn một Data Space ở đầu thanh bên/).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute(
@@ -190,9 +276,9 @@ describe('CreateAgentPage', () => {
 
   it('starts from a template and cancels back to the team', async () => {
     wrap(<CreateAgentPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Báo cáo định kỳ/ }));
     expect(screen.getByLabelText('Bạn muốn agent làm gì?')).toHaveValue(
-      'Soạn bản tin tuần từ chỉ số và biến động, bạn duyệt trước khi gửi',
+      'Tóm tắt chỉ số và điểm cần chú ý cho nhóm của bạn.',
     );
     expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
 
@@ -528,6 +614,40 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(reason).toBe('Số liệu lệch');
   });
 
+  it('Phiên bản tab offers the rollback only on the deployment serving now', async () => {
+    const deployment = (id: string, version: number, status: string, created: string) => ({
+      id,
+      agent_id: 'agent-reconcile',
+      agent_name: 'Agent Đối soát',
+      config_version: version,
+      previous_version: version - 1,
+      traffic_pct: 100,
+      status,
+      rollback_reason: null,
+      started_at: created,
+      created_at: created,
+    });
+    server.use(
+      http.get('*/v1/agents/agent-reconcile/configs', () =>
+        HttpResponse.json({ items: [], next_page_token: '' }),
+      ),
+      http.get('*/v1/deployments', () =>
+        HttpResponse.json({
+          items: [
+            deployment('dep-old', 5, 'completed', '2026-12-01T02:00:00Z'),
+            deployment('dep-new', 6, 'completed', '2026-12-02T02:00:00Z'),
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }));
+    await screen.findByText('v6');
+    expect(screen.getByRole('button', { name: 'Quay lui về v5' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quay lui về v4' })).toBeNull();
+  });
+
   it('Đánh giá starts an eval run', async () => {
     let started: unknown;
     server.use(
@@ -542,5 +662,98 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
       expect(navigate).toHaveBeenCalledWith('agents', 'EVALUATE', 'agent-reconcile'),
     );
     expect(started).toEqual({ config_version: 5 });
+  });
+});
+
+describe('AgentConfigPage, suggested questions and asking the agent', () => {
+  beforeEach(() => {
+    routeId = 'agent-reconcile';
+  });
+
+  const patchSeen = () => {
+    const seen: { ifMatch: string | null; body: unknown }[] = [];
+    server.use(
+      http.patch('*/v1/agents/agent-reconcile', async ({ request }) => {
+        seen.push({ ifMatch: request.headers.get('If-Match'), body: await request.clone().json() });
+        return undefined;
+      }),
+    );
+    return seen;
+  };
+
+  it('edits, reorders and saves suggested questions when the viewer may manage', async () => {
+    const seen = patchSeen();
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Câu hỏi gợi ý 1' }), {
+      target: { value: '  Dư nợ tháng này?  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm câu hỏi' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Câu hỏi gợi ý 2' }), {
+      target: { value: 'Nợ xấu theo vùng?' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Lên' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu hỏi gợi ý' }));
+    expect(await screen.findByText('Đã lưu câu hỏi gợi ý')).toBeInTheDocument();
+    expect(seen[0].ifMatch).toMatch(/^"agent-reconcile-/);
+    expect(seen[0].body).toEqual({
+      suggested_questions: ['Nợ xấu theo vùng?', 'Dư nợ tháng này?'],
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xoá' })[0]);
+    expect(screen.queryByDisplayValue('Nợ xấu theo vùng?')).toBeNull();
+  });
+
+  it('shows the api message when a question is refused', async () => {
+    patchSeen();
+    wrap(<AgentConfigPage />);
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }));
+      fireEvent.change(screen.getByRole('textbox', { name: `Câu hỏi gợi ý ${i + 1}` }), {
+        target: { value: 'Giống nhau' },
+      });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu hỏi gợi ý' }));
+    expect(await screen.findByText(/Câu hỏi gợi ý không hợp lệ/)).toBeInTheDocument();
+  });
+
+  it('suggested questions are read-only without can_manage', async () => {
+    held.capabilities = new Set();
+    try {
+      wrap(<AgentConfigPage />);
+      await screen.findByRole('textbox', { name: 'Mục tiêu' });
+      expect(screen.queryByRole('button', { name: 'Thêm câu hỏi' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Lưu câu hỏi gợi ý' })).toBeNull();
+    } finally {
+      held.capabilities = new Set(['create_agent']);
+    }
+  });
+
+  it('adding is disabled at six questions', async () => {
+    wrap(<AgentConfigPage />);
+    const add = await screen.findByRole('button', { name: 'Thêm câu hỏi' });
+    for (let i = 0; i < 6; i++) fireEvent.click(add);
+    expect(screen.getAllByRole('textbox', { name: /^Câu hỏi gợi ý/ })).toHaveLength(6);
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('Hỏi agent này opens Agent Chat with the agent', async () => {
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hỏi agent này' }));
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+      query: { agent: 'agent-reconcile' },
+    });
+  });
+
+  it('Hỏi agent này is hidden for a paused agent', async () => {
+    // A copy is a draft: no version serves it, so it is not askable.
+    const copied = await fetch('http://localhost/v1/agents/agent-reconcile:copy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'COPY', name: 'Bản sao' }),
+    });
+    routeId = ((await copied.json()) as { id: string }).id;
+    wrap(<AgentConfigPage />);
+    await screen.findByRole('textbox', { name: 'Mục tiêu' });
+    expect(screen.queryByRole('button', { name: 'Hỏi agent này' })).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import {
   getQuestion,
   getQuestionSteps,
   questionEvents,
+  type AskOptions,
   type ConversationDetail,
 } from '../../../lib/v1/questions';
 import { invalidateV1 } from '../../../lib/v1/useV1';
@@ -29,7 +30,7 @@ import type { AnswerLayout } from '../answerLayout';
 import { readPlan } from '../dataAnswer';
 import type { ReadingChip } from '../interpretation';
 import { applyStepEvent, stepsFromView, type TurnStep } from '../steps';
-import type { AskMessage, ClarificationReply } from '../types';
+import type { AskMessage } from '../types';
 
 const POLL_MS = 400;
 // Reading a turn's steps back after `done`: a few short tries while the worker writes them.
@@ -45,9 +46,9 @@ const nextId = () => `${Date.now().toString(36)}-${(seq++).toString(36)}`;
 /** `sessionId`: the session (workspace) a new conversation is put in, e.g. an investigation. */
 type PendingTurn = {
   text: string;
-  layout: AnswerLayout;
+  layout?: AnswerLayout;
   sessionId?: string;
-  answerDepth?: 'fast' | 'careful';
+  asked?: AskOptions;
 };
 const STREAM_PAGE = 100;
 const MAX_TAIL_READS = 5;
@@ -106,6 +107,12 @@ async function messagesFromConversation(
       timestamp: turn.received_at,
       status: 'done',
       questionId: turn.question_id,
+      asked: {
+        answer_depth: turn.answer_depth,
+        knowledge_mode: turn.knowledge_mode,
+        knowledge_at: turn.knowledge_at,
+        agent_id: turn.agent_id,
+      },
     });
     const assistantId = `a-${turn.question_id}`;
     if (turn.answer_id) {
@@ -117,6 +124,7 @@ async function messagesFromConversation(
         let proposal: AskMessage['proposal'];
         let operatorWhy: string | undefined;
         let newQuestion: boolean | undefined;
+        let answeredBy: AskMessage['answeredBy'];
         try {
           const q = await getQuestion(turn.question_id);
           const plan = readPlan(q.plan);
@@ -125,6 +133,7 @@ async function messagesFromConversation(
           proposal = plan.proposal ?? undefined;
           operatorWhy = plan.operator?.why;
           newQuestion = q.seq > 1 && !!reading?.length && !reading.some((c) => c.inherited);
+          answeredBy = answeredByOf(q).answeredBy;
         } catch {
           /* plan optional on reopen */
         }
@@ -148,6 +157,7 @@ async function messagesFromConversation(
           ...(proposal && { proposal }),
           ...(operatorWhy && { operatorWhy }),
           ...(newQuestion !== undefined && { newQuestion }),
+          ...(answeredBy && { answeredBy }),
         });
       } catch {
         out.push({
@@ -192,7 +202,25 @@ async function messagesFromConversation(
   return { messages: out, running };
 }
 
-export function useQuestionStream() {
+/** The agent version a question names as its answerer, as the badge under the answer says it. */
+const answeredByOf = (q: {
+  agent?: { id: string; name: string | null; config_version: number } | null;
+}) =>
+  q.agent
+    ? {
+        answeredBy: {
+          id: q.agent.id,
+          name: q.agent.name ?? '',
+          configVersion: q.agent.config_version,
+        },
+      }
+    : {};
+
+export function useQuestionStream({
+  onAgentRefused,
+}: { onAgentRefused?: (agentId: string) => void } = {}) {
+  const refusedRef = useRef(onAgentRefused);
+  refusedRef.current = onAgentRefused;
   const [messages, setMessages] = useState<AskMessage[]>([]);
   const [queued, setQueued] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -345,6 +373,7 @@ export function useQuestionStream() {
                   ...(proposal && { proposal }),
                   ...(operator?.why && { operatorWhy: operator.why }),
                   newQuestion: q.seq > 1 && reading.length > 0 && !inherited,
+                  ...answeredByOf(q),
                 }));
               })
               .catch(() => undefined);
@@ -419,19 +448,14 @@ export function useQuestionStream() {
   );
 
   const runTurn = useCallback(
-    async (
-      text: string,
-      layout: AnswerLayout = 'auto',
-      sessionId?: string,
-      answerDepth: 'fast' | 'careful' = 'fast',
-    ) => {
+    async ({ text, layout = 'auto', sessionId, asked }: PendingTurn) => {
       const q = text.trim();
       if (!q) return;
       const generation = generationRef.current;
       const assistantId = nextId();
       setMessages((prev) => [
         ...prev,
-        { id: nextId(), role: 'user', content: q, timestamp: nowIso(), status: 'done' },
+        { id: nextId(), role: 'user', content: q, timestamp: nowIso(), status: 'done', asked },
         {
           id: assistantId,
           role: 'assistant',
@@ -449,10 +473,8 @@ export function useQuestionStream() {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        // OP-6: /report (layout report) asks for deep methodology via purpose on the question.
         const accepted = await askQuestion(q, conversationRef.current, {
-          purpose: layout === 'report' ? 'deep' : null,
-          answerDepth,
+          asked,
           // A session takes a conversation from its first question only (POST /v1/questions).
           sessionId: conversationRef.current ? undefined : sessionId,
         });
@@ -465,8 +487,12 @@ export function useQuestionStream() {
         patch(assistantId, (m) => ({ ...m, questionId: accepted.question_id }));
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
-        if (generation === generationRef.current)
+        if (generation === generationRef.current) {
+          // 404: not an agent of this Data Space; 409: not askable now.
+          if (asked?.agent_id && err instanceof V1Error && [404, 409].includes(err.status))
+            refusedRef.current?.(asked.agent_id);
           failTurn(assistantId, err, controller.signal.aborted);
+        }
       } finally {
         invalidateV1(HISTORY);
         // A stale turn ends after the next one started: the refs are that one's now.
@@ -485,11 +511,11 @@ export function useQuestionStream() {
       const live = () => mounted.current && generation === generationRef.current;
       runningRef.current = true;
       try {
-        await runTurn(first.text, first.layout, first.sessionId, first.answerDepth);
+        await runTurn(first);
         while (queueRef.current.length > 0 && live()) {
           const next = queueRef.current.shift();
           setQueued(queueRef.current.map((turn) => turn.text));
-          if (next) await runTurn(next.text, next.layout, next.sessionId, next.answerDepth);
+          if (next) await runTurn(next);
         }
       } finally {
         if (live()) {
@@ -502,40 +528,25 @@ export function useQuestionStream() {
   );
 
   const send = useCallback(
-    async (
-      text: string,
-      layout: AnswerLayout = 'auto',
-      sessionId?: string,
-      answerDepth: 'fast' | 'careful' = 'fast',
-    ) => {
+    async (text: string, layout?: AnswerLayout, sessionId?: string, asked?: AskOptions) => {
       const q = text.trim();
       if (!q) return;
       if (runningRef.current) {
-        queueRef.current.push({ text: q, layout, sessionId, answerDepth });
+        queueRef.current.push({ text: q, layout, sessionId, asked });
         setQueued(queueRef.current.map((turn) => turn.text));
         return;
       }
-      await drain({ text: q, layout, sessionId, answerDepth });
+      await drain({ text: q, layout, sessionId, asked });
     },
     [drain],
   );
 
-  /** A clarification is answered by asking again in the same conversation (UC-01-04). */
-  const answerClarification = useCallback(
-    async (_id: string, reply: ClarificationReply) => {
-      if (!reply.text.trim()) return;
-      // The card stays and reads "Đã chọn: …" once the answer is in the thread (Thread's
-      // answeredWith); cleared here, the turn's blocks drew its options again as live chips.
-      await send(reply.text);
-    },
-    [send],
-  );
-
-  /** "Hỏi lại": the same question again, as a new turn of the conversation (C6). */
+  /** "Hỏi lại": the same question again, asked the same way, as a new turn (C6). */
   const retry = useCallback(
     async (id: string) => {
-      const text = messagesRef.current.find((m) => m.id === id)?.questionText;
-      if (text) await send(text);
+      const at = messagesRef.current.findIndex((m) => m.id === id);
+      const text = messagesRef.current[at]?.questionText;
+      if (text) await send(text, 'auto', undefined, messagesRef.current[at - 1]?.asked);
     },
     [send],
   );
@@ -692,7 +703,6 @@ export function useQuestionStream() {
     conversationId,
     askerId,
     send,
-    answerClarification,
     retry,
     stop,
     addNotice,

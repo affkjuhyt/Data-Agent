@@ -140,6 +140,27 @@ async def test_a_data_quality_agent_audits_the_latest_snapshot_of_the_table_it_n
     assert narrative[-1]["text"] == recorded[1][4]
 
 
+async def test_data_quality_trial_uses_run_goal(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, credit, monkeypatch)
+    catalogue(bank)
+    run = agent_run(
+        bank,
+        goal="Kiểm toán bảng khách hàng VIP",
+        run_goal="Kiểm toán dữ liệu bảng Khoản vay khách hàng",
+        tools=AUDIT,
+        kind="data_quality",
+    )
+    await drain()
+    status, stop, _, _, error, *_ = run_row(seed, run)
+    assert (status, stop) == ("succeeded", "completed"), error
+    plan = steps(seed, run)[0]
+    assert plan[5] == {"goal": "Kiểm toán dữ liệu bảng Khoản vay khách hàng"}
+
+
 async def test_a_goal_naming_no_table_of_the_space_lists_them(
     seed: Seed,
     credit: dict[str, Any],

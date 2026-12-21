@@ -9,9 +9,16 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 Classification = Literal["public", "internal", "confidential", "restricted"]
 SLUG = r"^[a-z0-9][a-z0-9-]{1,79}$"
@@ -220,6 +227,55 @@ class EntityRelationship(BaseModel):
     status: str
 
 
+EntityName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+KeyColumns = Annotated[list[str], Field(min_length=1, max_length=8)]
+
+
+def _distinct(columns: list[str] | None) -> None:
+    if columns is not None and len(set(columns)) != len(columns):
+        raise ValueError("key_columns must not repeat a column")
+
+
+class EntityCreate(BaseModel):
+    code: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{1,63}$")
+    name: EntityName
+    description: str | None = Field(default=None, max_length=4_000)
+    primary_dataset_id: uuid.UUID
+    key_columns: KeyColumns
+
+    @model_validator(mode="after")
+    def _keys(self) -> EntityCreate:
+        _distinct(self.key_columns)
+        return self
+
+
+class EntityPatch(BaseModel):
+    """Only the fields sent count; description may be sent as null to clear it."""
+
+    name: EntityName | None = None
+    description: str | None = Field(default=None, max_length=4_000)
+    primary_dataset_id: uuid.UUID | None = None
+    key_columns: KeyColumns | None = None
+
+    @model_validator(mode="after")
+    def _set_fields(self) -> EntityPatch:
+        for name in self.model_fields_set - {"description"}:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        _distinct(self.key_columns)
+        return self
+
+
+class EntityRetire(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class EntityPendingChange(BaseModel):
+    action: Literal["create", "update", "retire"]
+    fields: dict[str, Any]
+    requested_at: datetime.datetime
+
+
 class EntityView(View):
     id: uuid.UUID
     # The entity's code: unique in its Data Space, the {key} of GET /v1/entities/{key}.
@@ -232,6 +288,10 @@ class EntityView(View):
     key_columns: list[str]
     status: str
     relationships: list[EntityRelationship] = Field(default_factory=list)
+    # A change waiting for review; the row keeps its values until it is accepted.
+    pending_change: EntityPendingChange | None = None
+    # The key check of the last submission (ok, reason, checked_at).
+    check_result: dict[str, Any] | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

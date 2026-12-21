@@ -11,8 +11,8 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 461 (A2 ghi 462 dòng; POST /v1/data-products ở hai nhóm) | 461 được `api` phục vụ | — |
-| Bảng (tab 3/3b) | 203 trong DDL | DDL sinh từ thiết kế | — |
+| Endpoint A2 (tab 4) | 472 (A2 ghi 473 dòng; POST /v1/data-products ở hai nhóm) | 472 được `api` phục vụ | — |
+| Bảng (tab 3/3b) | 204 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
@@ -237,7 +237,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | Nhóm | Đã phục vụ | Còn thiếu |
 | --- | --- | --- |
-| Hỏi đáp | 25/25 |  |
+| Hỏi đáp | 26/26 |  |
 | Truy vấn | 4/4 |  |
 | Phiên làm việc | 24/24 |  |
 | Kỹ năng | 17/17 |  |
@@ -245,7 +245,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Nạp dữ liệu | 26/26 |  |
 | Tài liệu | 28/28 |  |
 | Biến đổi dữ liệu | 26/26 |  |
-| Lớp ngữ cảnh | 52/52 |  |
+| Lớp ngữ cảnh | 56/56 |  |
 | Xung đột | 6/6 |  |
 | Hộp duyệt và đánh giá | 18/18 |  |
 | Chính sách | 8/8 |  |
@@ -254,7 +254,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Quản trị | 47/47 |  |
 | Kiểm toán | 5/5 |  |
 | Tích hợp | 12/12 |  |
-| Agent | 33/33 |  |
+| Agent | 39/39 |  |
 | Thu thập | 29/29 |  |
 | Dự báo | 29/29 |  |
 
@@ -323,19 +323,19 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +12 |
 | BR-60 | UC-06-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-61 | UC-07-07 | todo |  |
-| BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `backend/services/api/modules/qa/routes.py` +1 |
+| BR-62 | UC-07-07 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py` +3 |
 | BR-63 | UC-07-07 | todo |  |
 | BR-64 | UC-07-07 | todo |  |
 | BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-66 | UC-07-08 | todo |  |
 | BR-67 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +4 |
 | BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/alert_delivery.py`, `backend/services/worker_agent/channels/cards.py` +3 |
-| BR-69 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
+| BR-69 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-70 | UC-13-02 | todo | `backend/alembic/seed/tool_def.json`, `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py` +11 |
 | BR-71 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-72 | UC-13-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-73 | UC-13-04 | todo |  |
-| BR-74 | UC-13-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +2 |
+| BR-74 | UC-13-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-75 | UC-13-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-76 | UC-13-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-77 | UC-13-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/inbox.py` +5 |
@@ -344,7 +344,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-80 | UC-01-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-81 | UC-01-04 | todo | `backend/services/api/modules/context/semantic_yaml.py`, `backend/services/api/modules/qa/query.py`, `backend/services/worker_agent/metric_changes.py` +4 |
 | BR-82 | UC-01-04 | todo |  |
-| BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py` |
+| BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py`, `backend/services/worker_agent/feedback_to_eval.py` |
 | BR-84 | UC-01-05 | todo |  |
 | BR-85 | UC-01-06 | todo | `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md`, `backend/services/worker_agent/exports.py` +2 |
 | BR-86 | UC-01-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |
@@ -408,7 +408,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-144 | UC-12-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/integration.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-145 | UC-12-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/integration.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-146 | UC-12-04 | todo |  |
-| BR-147 | UC-13-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/org.py` +12 |
+| BR-147 | UC-13-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/org.py` +13 |
 | BR-148 | UC-13-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-149 | UC-14-01, UC-14-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +14 |
 | BR-150 | UC-14-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |
@@ -437,7 +437,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-173 | UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_release/__init__.py` +13 |
 | BR-174 | UC-14-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |
 | BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +21 |
-| BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
+| BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
 | BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +10 |
 | BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +28 |
 | BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +14 |
@@ -1234,7 +1234,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-06-01 | Chính | Cho eval_set 120 câu có đáp án / Khi bấm “Chạy lại toàn bộ” / Thì có eval_run với số đúng, sai, từ chối đúng, 120 eval_result chấm ba tầng (cách hiểu, con số, hành vi), so với lần trước; bảng câu sai có mong đợi, cách… | Đánh giá agent, E2E | todo | `tests/integration/worker_agent/test_eval_runs.py`, `tests/integration/worker_agent/test_semantic_review.py` |
-| AC-07-06-02 | Thay thế | Cho báo sai đã xác nhận ở UC-01-05 / Khi đưa vào bộ / Thì eval_set có eval_item mới trỏ feedback đó | CSDL | todo | `tests/integration/api/test_qa_answers.py` |
+| AC-07-06-02 | Thay thế | Cho báo sai đã xác nhận ở UC-01-05 / Khi đưa vào bộ / Thì eval_set có eval_item mới trỏ feedback đó | CSDL | todo | `tests/integration/api/test_qa_answers.py`, `tests/integration/worker_agent/test_feedback_reviews.py` |
 | AC-07-06-03 | Ngoại lệ | Cho câu có đáp án theo kỳ cũ đã đổi hợp lệ / Khi AC03 cập nhật đáp án không ghi lý do / Thì bị từ chối; có lý do thì đáp án mới được lưu | API | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-06-04 | Quy tắc | Cho đề xuất có eval_run giảm số câu đúng / Khi gắn kết quả / Thì đề xuất mang cờ bị chặn cho tới khi người duyệt xem từng câu bị đổi | CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-06-05 | Quy tắc | Cho Data Space chưa mở có tỷ lệ đúng 88% / Khi thêm người dùng mới / Thì bị chặn; Data Space đang mở tụt từ 91% xuống 89% thì người phụ trách và AC05 nhận báo | API, CSDL | todo | `tests/integration/api/test_org_admin.py`, `tests/integration/worker_agent/test_eval_runs.py` |

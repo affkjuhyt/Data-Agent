@@ -8,16 +8,15 @@ import { cn } from '../../../../lib/utils';
 import { ChartRenderer } from '../../components/ChartRenderer';
 import { DataGrid } from '../../components/DataGrid';
 import type { ReadingChip } from '../../interpretation';
+import { useOpenTurnPanel } from '../../hooks/useTurnPanel';
 import type { ChartSpec } from '../../types';
-import { RunSql } from '../RunSql';
 
 /*
  * The answer's result as one card: the chart or its table (a toggle), and a toolbar —
- * "Mở trong Khám phá" puts its reading on Khám phá's shelves (E3), "SQL" opens the SQL that ran
- * (design C8, first labelled "Khám phá", renamed so the two do not share a name), "Xem" the card
- * full size, "Bộ lọc n" the
- * filters the answer applied, read-only (C7: changing one is a follow-up question, so no
- * un-governed figure appears inside an answer), and "…" for CSV and saving to a session.
+ * "Mở trong Khám phá" puts its reading on Khám phá's shelves (E3), "SQL" opens its query in the
+ * turn panel's Dữ liệu tab, "Xem" the card full size, "Bộ lọc n" the filters the answer applied,
+ * read-only (C7: changing one is a follow-up question, so no un-governed figure appears inside an
+ * answer), and "…" for CSV and saving to a session.
  */
 
 type View = 'chart' | 'table';
@@ -57,7 +56,7 @@ export function ResultCard({
 }) {
   const [view, setView] = useState<View>(chart ? 'chart' : 'table');
   const [full, setFull] = useState(false);
-  const [explore, setExplore] = useState(false);
+  const openPanel = useOpenTurnPanel();
   const filters = reading.filter((chip) => chip.label !== 'Chỉ số');
   const menu = [
     ...(onExportCsv
@@ -127,13 +126,13 @@ export function ResultCard({
             Mở trong Khám phá
           </Button>
         )}
-        {queryRunId && (
+        {queryRunId && openPanel && (
           <Button
             kind="ghost"
             size="sm"
             icon="search"
             className={toolButton}
-            onClick={() => setExplore(true)}
+            onClick={() => openPanel('data', queryRunId)}
           >
             SQL
           </Button>
@@ -178,16 +177,6 @@ export function ResultCard({
       <Dialog open={full} title={title} size="lg" onClose={() => setFull(false)}>
         {body(true)}
       </Dialog>
-      {queryRunId && (
-        <Dialog
-          open={explore}
-          title="Truy vấn của câu trả lời"
-          size="lg"
-          onClose={() => setExplore(false)}
-        >
-          {explore && <RunSql queryRunId={queryRunId} />}
-        </Dialog>
-      )}
     </section>
   );
 }

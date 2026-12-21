@@ -1,25 +1,19 @@
-import { useState } from 'react';
 import { Button } from '../../../../design-system/Button';
-import { Icon } from '../../../../design-system/Icon';
-import { RunSql } from '../RunSql';
+import { useOpenTurnPanel } from '../../hooks/useTurnPanel';
 
-/** "SQL đã chạy", folded until asked for; the text is read through its query run (RunSql). */
+/** "SQL đã chạy" of an older answer: its query in the turn panel's Dữ liệu tab. */
 export function SqlBlock({ queryRunId }: { queryRunId: string }) {
-  const [open, setOpen] = useState(false);
+  const openPanel = useOpenTurnPanel();
+  if (!openPanel) return null;
   return (
-    <div className="flex flex-col gap-da-xs">
-      <Button
-        kind="ghost"
-        size="sm"
-        icon="database"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="h-auto w-fit px-0 text-muted-foreground"
-      >
-        SQL đã chạy
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
-      </Button>
-      {open && <RunSql queryRunId={queryRunId} />}
-    </div>
+    <Button
+      kind="ghost"
+      size="sm"
+      icon="database"
+      onClick={() => openPanel('data', queryRunId)}
+      className="h-auto w-fit px-0 text-muted-foreground"
+    >
+      SQL đã chạy
+    </Button>
   );
 }

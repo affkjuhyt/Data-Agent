@@ -1,3 +1,4 @@
+import type { AgentDetail } from './v1/agentBuilder';
 import type { ExploreMetric, ExploreModel } from './v1/explore';
 
 /*
@@ -80,4 +81,48 @@ export function documentStarterQuestions(titles: string[], count = 2): string[] 
   return [...new Set(titles.map((t) => t.trim()).filter(Boolean))]
     .slice(0, count)
     .map((title) => `Tóm tắt các điểm chính của tài liệu “${title}”`);
+}
+
+type SuggestionSource = 'owner' | 'scope' | 'space';
+
+/** An agent a person can put a question to: running, with a config version to answer by. */
+export const isAskable = (agent: { status: string; current_config_version: number | null }) =>
+  agent.status === 'running' && agent.current_config_version != null;
+
+/**
+ * What the empty chat offers: the agent owner's own questions, else starters from the agent's
+ * scope (its metrics; documents only when it can search them), else the Data Space's.
+ */
+export function agentSuggestions({
+  agent,
+  model,
+  documentTitles,
+}: {
+  agent: AgentDetail | null | undefined;
+  model: ExploreModel | null | undefined;
+  documentTitles: string[];
+}): { source: SuggestionSource; label: string | null; questions: string[] } {
+  if (!agent)
+    return {
+      source: 'space',
+      label: null,
+      questions: [...starterQuestions(model, 3), ...documentStarterQuestions(documentTitles)],
+    };
+  const owned = agent.suggested_questions ?? [];
+  if (owned.length > 0) return { source: 'owner', label: 'Gợi ý cho agent này', questions: owned };
+  const scope = agent.config?.data_scope.metrics;
+  const named = new Set(Array.isArray(scope) ? scope : []);
+  const scoped =
+    model && named.size > 0
+      ? { ...model, metrics: model.metrics.filter((m) => named.has(m.code) || named.has(m.id)) }
+      : model;
+  const searchesDocuments = agent.config?.tools.some((t) => t.tool === 'doc.search');
+  return {
+    source: 'scope',
+    label: 'Gợi ý tự động từ phạm vi của agent',
+    questions: [
+      ...starterQuestions(scoped, 3),
+      ...(searchesDocuments ? documentStarterQuestions(documentTitles) : []),
+    ],
+  };
 }

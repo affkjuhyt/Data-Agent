@@ -7,9 +7,9 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 AgentKind = Literal[
     "analysis", "monitor", "report", "reconcile", "data_prep", "data_quality", "document", "custom"
@@ -44,17 +44,22 @@ class ToolView(_Row):
     allowed_targets: list[uuid.UUID] | None
 
 
-class ConfigCreate(BaseModel):
+class TemplateConfig(BaseModel):
+    """What a template carries of an agent's config: everything but the data scope."""
+
     goal: str = Field(min_length=1, max_length=4_000)
-    data_scope: dict[str, Any] = Field(default_factory=dict)
     skill_ids: list[uuid.UUID] = Field(default_factory=list)
     autonomy: Autonomy = "propose_approve"
     checkpoints: list[Any] = Field(default_factory=list)
     denied_actions: list[str] = Field(default_factory=list)
     limits: dict[str, Any] = Field(default_factory=dict)
     model_by_task: dict[str, Any] = Field(default_factory=dict)
-    change_note: str | None = Field(default=None, max_length=4_000)
     tools: list[ToolIn] = Field(default_factory=list)
+
+
+class ConfigCreate(TemplateConfig):
+    data_scope: dict[str, Any] = Field(default_factory=dict)
+    change_note: str | None = Field(default=None, max_length=4_000)
 
 
 class ConfigView(_Row):
@@ -109,8 +114,18 @@ class AgentCreate(BaseModel):
     config: ConfigCreate | None = None
 
 
+class AgentCopy(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=500)
+
+
+SuggestedQuestion = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
+
+
 class AgentPatch(BaseModel):
-    """Only these two: the goal is versioned in AgentConfig."""
+    """Only these three: the goal is versioned in AgentConfig."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -126,6 +141,17 @@ class AgentPatch(BaseModel):
         if name is None:
             raise ValueError("name cannot be null")
         return name
+
+    suggested_questions: list[SuggestedQuestion] | None = Field(default=None, max_length=6)
+
+    @field_validator("suggested_questions")
+    @classmethod
+    def _questions_valid(cls, questions: list[str] | None) -> list[str]:
+        if questions is None:
+            raise ValueError("suggested_questions cannot be null")
+        if len(set(questions)) != len(questions):
+            raise ValueError("duplicate question")
+        return questions
 
 
 class AgentRetire(BaseModel):
@@ -173,6 +199,7 @@ class AgentSummary(_Row):
     paused_reason: str | None
     monthly_budget: decimal.Decimal | None
     spent_this_month: decimal.Decimal
+    suggested_questions: list[str] = Field(default_factory=list)
     # Status of the newest production run: a failed one is the team table's "Lỗi".
     last_run_status: str | None = None
     created_at: datetime.datetime
@@ -187,6 +214,9 @@ class AgentSummary(_Row):
     runs_7d: RunsWindow | None = None
     # The deployment still in progress, so "Đánh giá & triển khai" can open it without an id.
     active_deployment_id: uuid.UUID | None = None
+    # The viewer is the owner or the steward, as _require_owner decides: the screen hides what
+    # would answer 403.
+    can_manage: bool = False
 
 
 class AgentView(AgentSummary):
@@ -195,6 +225,13 @@ class AgentView(AgentSummary):
     # The agent's triggers as PUT /v1/agents/{id}/triggers last set them (A2 has no GET of the
     # set): PUT replaces the whole set, so an editor must read what it would otherwise drop.
     triggers: list[TriggerView] = Field(default_factory=list)
+
+
+class AgentCreated(AgentView):
+    """POST /v1/agents and :copy: the ids of the skills the template or source brought that the
+    agent's Data Space does not let it use; never their names, which the caller may not see."""
+
+    skipped_skills: list[str] = Field(default_factory=list)
 
 
 class TriggerIn(BaseModel):
@@ -237,6 +274,7 @@ class TriggerView(_Row):
 class TrialRunCreate(BaseModel):
     config_version: int | None = Field(default=None, ge=1)
     as_of: datetime.date | None = None
+    goal: str | None = Field(default=None, min_length=1, max_length=4_000)
 
 
 class EvalRunCreate(BaseModel):
@@ -293,6 +331,7 @@ class RunSummary(_Row):
     parent_run_id: uuid.UUID | None
     depth: int
     is_test: bool
+    goal: str | None = None
     as_of: datetime.date | None
     status: str
     current_step: int | None
@@ -378,3 +417,62 @@ class MemoryView(_Row):
     status: str
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+TemplateSource = Literal["builtin", "org"]
+
+
+class TemplateSummary(_Row):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    source: TemplateSource
+    kind: AgentKind
+    skill_count: int
+    use_count: int
+    created_by: uuid.UUID | None
+    created_at: datetime.datetime | None
+    # What PATCH compares If-Match with (still_current); a built-in has none.
+    updated_at: datetime.datetime | None = None
+    can_edit: bool = False
+    can_delete: bool = False
+
+
+class TemplateSkill(BaseModel):
+    id: uuid.UUID
+    # Only a skill the viewer sees in this Data Space is named.
+    name: str | None
+    visible: bool
+
+
+class TemplateView(TemplateSummary):
+    config: TemplateConfig
+    skills: list[TemplateSkill]
+    from_agent_id: uuid.UUID | None
+
+
+class TemplatePage(BaseModel):
+    items: list[TemplateSummary]
+    next_page_token: str | None = None
+    # By source, over the filters except `source`.
+    counts: dict[TemplateSource, int]
+
+
+class TemplateSave(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=4_000)
+    config_version: int | None = Field(default=None, ge=1)
+
+
+class TemplatePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=4_000)
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, name: str | None) -> str:
+        if name is None:
+            raise ValueError("name cannot be null")
+        return name

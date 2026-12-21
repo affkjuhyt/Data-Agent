@@ -1,15 +1,22 @@
+import { useEffect, useRef } from 'react';
 import { Button } from '../../../design-system/Button';
+import { cn } from '../../../lib/utils';
 import type { Citation } from '../types';
 import { CITATION_TAGS } from '../labels';
 
-/** "Nguồn": the documents and tools an answer cites, numbered like the [n] markers in the text. */
+/** "Nguồn": the documents and tools an answer cites, numbered like the [n] markers in the text.
+ *  `focus`, in the turn panel: the [n] someone clicked, marked, scrolled to and read in full. */
 export function CitationPanel({
   citations,
   onOpen,
+  focus,
 }: {
   citations: Citation[];
   onOpen?: (citation: Citation) => void;
+  focus?: number;
 }) {
+  const focused = useRef<HTMLLIElement>(null);
+  useEffect(() => focused.current?.scrollIntoView?.({ block: 'nearest' }), [focus]);
   if (!citations.length) return null;
   return (
     <section aria-label="Nguồn" className="flex flex-col gap-da-xs">
@@ -18,7 +25,15 @@ export function CitationPanel({
         {citations.map((c, i) => {
           const href = c.url;
           return (
-            <li key={i} className="flex items-start gap-da-md">
+            <li
+              key={i}
+              ref={c.index === focus ? focused : undefined}
+              aria-current={c.index === focus || undefined}
+              className={cn(
+                'flex items-start gap-da-md',
+                c.index === focus && 'rounded-md bg-accent p-da-sm',
+              )}
+            >
               <span className="mt-px inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm bg-accent px-da-xs text-primary da-label">
                 {c.index}
               </span>
@@ -28,6 +43,7 @@ export function CitationPanel({
                     <Button
                       kind="ghost"
                       size="sm"
+                      title="Mở đoạn gốc"
                       onClick={() => onOpen(c)}
                       className="h-auto cursor-pointer px-0 py-0 text-left text-primary da-body-strong underline-offset-2 hover:underline"
                     >
@@ -54,7 +70,14 @@ export function CitationPanel({
                     </span>
                   )}
                 </div>
-                <p className="m-0 line-clamp-2 text-muted-foreground da-caption">{c.snippet}</p>
+                <p
+                  className={cn(
+                    'm-0 text-muted-foreground da-caption',
+                    c.index !== focus && 'line-clamp-2',
+                  )}
+                >
+                  {c.snippet}
+                </p>
               </div>
             </li>
           );

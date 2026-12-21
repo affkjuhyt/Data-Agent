@@ -749,6 +749,8 @@ Thực thể trong mô hình ngữ nghĩa của Data Space (ví dụ khách hàn
 | primary\_dataset\_id | uuid, bắt buộc | logic → catalog.dataset |
 | key\_columns | text\[\], bắt buộc |  |
 | status | text, bắt buộc, mặc định 'active' | draft, active, retired |
+| check\_result | jsonb | kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked\_at; null khi chưa kiểm |
+| pending\_change | jsonb | thay đổi đang chờ duyệt: action, fields, requested\_by, requested\_at; null khi không có |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (status IN ('draft','active','retired')).
 
@@ -1229,11 +1231,14 @@ Một lượt hỏi, kèm thời điểm và chế độ dữ liệu. Use case: 
 | knowledge\_mode | text, bắt buộc, mặc định 'latest' | latest, period\_close, at |
 | knowledge\_at | timestamptz | Bắt buộc khi knowledge\_mode = at |
 | purpose | text | Mục đích khai báo, dùng cho BR-59 |
+| answer\_depth | text, bắt buộc, mặc định 'fast' | Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn |
 | status | text, bắt buộc, mặc định 'received' | received, clarifying, planning, running, answered, refused, failed |
 | received\_at | timestamptz, bắt buộc, mặc định now() |  |
 | answered\_at | timestamptz |  |
+| agent\_id | uuid | logic → agent.agent\_def: agent đã trả lời |
+| agent\_config\_version | integer | phiên bản cấu hình đã trả lời |
 
-Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id).
+Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (answer\_depth IN ('fast','careful')); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id); CHECK ((agent\_id IS NULL) = (agent\_config\_version IS NULL)).
 
 #### qa.plan
 
@@ -1293,14 +1298,14 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (kind IN ('data','doc
 | error\_kind | text | wrong\_metric, wrong\_scope, wrong\_period, wrong\_number, wrong\_document, other |
 | expected\_value | text |  |
 | comment | text |  |
-| status | text, bắt buộc, mặc định 'open' | open, in\_review, confirmed, rejected |
+| status | text, bắt buộc, mặc định 'open' | open, in\_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay) |
 | reviewer\_id | uuid |  |
 | decided\_at | timestamptz |  |
 | reason | text |  |
 | proposal\_id | uuid | logic → inbox.proposal |
 | eval\_item\_id | uuid | logic → eval.eval\_item |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review').
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected','superseded')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review'); UNIQUE (answer\_id, user\_id) WHERE rating IN ('up','down') AND status = 'open'.
 
 #### qa.memory\_fact
 
@@ -1521,8 +1526,25 @@ Agent: tên, loại, chủ sở hữu, tài khoản agent, trạng thái; cấu 
 | monthly\_budget | numeric(14,2) | Ngân sách tháng (BR-71) |
 | spent\_this\_month | numeric(14,2), bắt buộc, mặc định 0 |  |
 | deleted\_at | timestamptz | Xoá mềm |
+| suggested\_questions | jsonb, bắt buộc, mặc định '[]' | câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (status IN ('draft','testing','running','paused','retired','locked')); CHECK ((status = 'locked') = (status\_before\_lock IS NOT NULL)).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (status IN ('draft','testing','running','paused','retired','locked')); CHECK ((status = 'locked') = (status\_before\_lock IS NOT NULL)); CHECK (jsonb\_typeof(suggested\_questions) = 'array').
+
+#### agent.agent\_template
+
+Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| name | text, bắt buộc | Tên mẫu |
+| description | text |  |
+| kind | text, bắt buộc | analysis, monitor, report, reconcile, data\_prep, data\_quality, document, custom |
+| config | jsonb, bắt buộc | Bản chụp cấu hình: goal, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, tools; không có data\_scope |
+| from\_agent\_id | uuid | Agent mà mẫu được lưu từ đó; không có khoá ngoại |
+| use\_count | integer, bắt buộc, mặc định 0 | Số agent đã tạo từ mẫu |
+| deleted\_at | timestamptz | Xoá mềm |
+
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (NOT (config ? 'data\_scope')); CHECK (use\_count >= 0). Chỉ mục: (org\_id, created\_at) WHERE deleted\_at IS NULL.
 
 #### agent.agent\_config
 
@@ -1653,8 +1675,9 @@ Một lượt chạy của agent (màn Lượt chạy); lượt con của điề
 | stop\_detail | jsonb, bắt buộc, mặc định '{}' | Chi tiết dừng: công cụ và call\_fingerprint lặp, số lần, bước cuối có tiến triển, ngân sách đã dùng so với trần |
 | snapshot\_refs | jsonb, bắt buộc, mặc định '\[\]' | Phiên bản kỹ năng, mô hình, bản chụp đã đọc để chạy lại cho cùng kết quả (BR-75) |
 | retry\_of | uuid | Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026) |
+| goal | text | Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); CHECK (goal IS NULL OR is\_test); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
 
 Bổ sung 10/10/2026 (BR-170): CHECK (stop\_reason IS NULL OR stop\_reason IN ('completed','loop\_detected','no\_progress','budget\_steps','budget\_tokens','budget\_cost','budget\_duration','user\_cancelled','waiting\_timeout','error')); CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop\_reason IS NOT NULL); chỉ mục (agent\_id, stop\_reason) WHERE stop\_reason IN ('loop\_detected','no\_progress'). DDL ở dataagent.sql (sinh bằng csdl/gen\_ddl.py, 10/10/2026). Trigger agent\_run\_depth\_guard (BR-77): lượt gốc depth = 0, lượt con depth = depth lượt cha + 1, giá trị dịch vụ gửi lên bị ghi đè; lượt cha khác tổ chức hoặc tầng thứ tư thì chặn.
 
@@ -1870,7 +1893,7 @@ Trigger: trước INSERT: cấp entry\_no; assignee\_id null thì Eval service �
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | data\_space\_id | uuid, bắt buộc |  |
-| kind | text, bắt buộc | metric\_change, synonym, relationship, example, glossary, schema\_change, skill\_publish, source\_authority, writeback, document\_validity, feedback\_fix, data\_product (kích hoạt hoặc đổi phiên bản data product, UC-07-13), knowledge\_page, forecast\_model (công bố phiên bản mô hình dự báo, UC-15-04) |, pipeline\_steps (bước do agent đề xuất cho pipeline đang chạy, DF-17), measure\_additivity (khai báo lại tính cộng được của một measure, từ chart\_check, AL-03), data\_dictionary (mô tả bảng và cột do AI soạn sau khi quét schema, steward duyệt, AN-07)
+| kind | text, bắt buộc | metric\_change, synonym, relationship, example, glossary, schema\_change, skill\_publish, source\_authority, writeback, document\_validity, feedback\_fix, data\_product (kích hoạt hoặc đổi phiên bản data product, UC-07-13), knowledge\_page, forecast\_model (công bố phiên bản mô hình dự báo, UC-15-04) |, pipeline\_steps (bước do agent đề xuất cho pipeline đang chạy, DF-17), measure\_additivity (khai báo lại tính cộng được của một measure, từ chart\_check, AL-03), data\_dictionary (mô tả bảng và cột do AI soạn sau khi quét schema, steward duyệt, AN-07), entity (tạo, sửa hoặc ngừng một thực thể ngữ nghĩa, steward duyệt, UI-30)
 | target\_service | text, bắt buộc | Dịch vụ sở hữu đối tượng, sẽ phát hành khi chấp nhận |
 | target\_ref | uuid | Đối tượng bị thay đổi |
 | title | text, bắt buộc |  |
@@ -1887,7 +1910,7 @@ Trigger: trước INSERT: cấp entry\_no; assignee\_id null thì Eval service �
 | expires\_at | timestamptz, bắt buộc, mặc định now() + interval '30 days' | Quá hạn chuyển expired (BR-29) |
 | applied\_at | timestamptz |  |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('metric\_change','synonym','relationship','example','glossary','schema\_change','skill\_publish','source\_authority','writeback','document\_validity','feedback\_fix','knowledge\_page','data\_product','forecast\_model','pipeline\_steps','measure\_additivity','data\_dictionary')); CHECK (impact\_level IN ('low','medium','high')); CHECK (status IN ('open','evaluating','pending\_review','accepted','applied','apply\_failed','rejected','expired','withdrawn')). Chỉ mục: (data\_space\_id, status) WHERE status IN ('open','evaluating','pending\_review'); (assignee\_id) WHERE status = 'pending\_review'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('metric\_change','synonym','relationship','example','glossary','schema\_change','skill\_publish','source\_authority','writeback','document\_validity','feedback\_fix','knowledge\_page','data\_product','forecast\_model','pipeline\_steps','measure\_additivity','data\_dictionary','entity')); CHECK (impact\_level IN ('low','medium','high')); CHECK (status IN ('open','evaluating','pending\_review','accepted','applied','apply\_failed','rejected','expired','withdrawn')). Chỉ mục: (data\_space\_id, status) WHERE status IN ('open','evaluating','pending\_review'); (assignee\_id) WHERE status = 'pending\_review'.
 
 #### inbox.proposal\_review
 
@@ -1933,7 +1956,7 @@ Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo
 | resolved\_at | timestamptz |  |
 | channel\_card\_ids | uuid\[\], bắt buộc, mặc định '{}' | logic → notify.channel\_delivery |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('approve\_proposal','conflict','clarification','checkpoint','budget','access','export','writeback','period\_exception','retro\_change','deploy','memory\_share','schema\_drift','report\_publish','data\_review','entity\_match','forecast\_assumption','forecast\_model','legal\_review','knowledge\_finding','formula\_component')); CHECK (risk IN ('low','medium','high')); CHECK (status IN ('open','answered','approved','rejected','changes\_requested','reassigned','expired','cancelled')); CHECK (status IN ('open','reassigned') OR resolved\_at IS NOT NULL); CHECK (assignee\_id IS NOT NULL OR assignee\_group IS NOT NULL OR assignee\_capability IS NOT NULL); CHECK (subject\_kind IN ('agent\_run','metric','dataset','data\_product','document','knowledge\_page','skill','pipeline','forecast\_model','period\_close','source','report\_schedule','agent')); CHECK ((subject\_kind IS NULL) = (subject\_id IS NULL)). Chỉ mục: (assignee\_id, status, due\_at) WHERE status = 'open'; (source\_service, source\_ref); (subject\_kind, subject\_id, status) WHERE status = 'open'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('approve\_proposal','conflict','clarification','checkpoint','budget','access','export','writeback','period\_exception','retro\_change','deploy','memory\_share','schema\_drift','report\_publish','data\_review','entity\_match','forecast\_assumption','forecast\_model','legal\_review','knowledge\_finding','formula\_component')); CHECK (risk IN ('low','medium','high')); CHECK (status IN ('open','answered','approved','rejected','changes\_requested','reassigned','expired','cancelled')); CHECK (status IN ('open','reassigned') OR resolved\_at IS NOT NULL); CHECK (assignee\_id IS NOT NULL OR assignee\_group IS NOT NULL OR assignee\_capability IS NOT NULL); CHECK (subject\_kind IN ('agent\_run','metric','dataset','data\_product','document','knowledge\_page','skill','pipeline','forecast\_model','period\_close','source','report\_schedule','agent','feedback','entity')); CHECK ((subject\_kind IS NULL) = (subject\_id IS NULL)). Chỉ mục: (assignee\_id, status, due\_at) WHERE status = 'open'; (source\_service, source\_ref); (subject\_kind, subject\_id, status) WHERE status = 'open'.
 
 #### inbox.hitl\_approval\_step
 

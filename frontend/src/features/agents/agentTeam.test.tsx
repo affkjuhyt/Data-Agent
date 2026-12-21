@@ -124,6 +124,14 @@ describe('AgentTeamPage on ManagePage', () => {
     expect(screen.getByRole('menuitem', { name: 'Cấu hình' })).toBeInTheDocument();
   });
 
+  it('row menu offers Sao chép and Lưu thành mẫu', async () => {
+    wrap();
+    await rowOf('Agent Đối soát');
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Agent Đối soát' }));
+    expect(screen.getByRole('menuitem', { name: 'Sao chép' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Lưu thành mẫu' })).toBeInTheDocument();
+  });
+
   it('opens a detail panel beside the table', async () => {
     wrap();
     fireEvent.click(await rowOf('Agent Đối soát'));

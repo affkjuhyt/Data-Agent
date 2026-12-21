@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { documentStarterQuestions, sampleQuestion, starterQuestions } from './sampleQuestion';
+import {
+  agentSuggestions,
+  documentStarterQuestions,
+  sampleQuestion,
+  starterQuestions,
+} from './sampleQuestion';
+import type { AgentDetail } from './v1/agentBuilder';
 import type { ExploreModel } from './v1/explore';
 
 const model = {
@@ -86,5 +92,86 @@ describe('starter cuts', () => {
       ],
     } as unknown as ExploreModel;
     expect(starterQuestions(timed)).toEqual(['Doanh thu theo vùng bán hàng']);
+  });
+});
+
+const metric = (id: string, label: string) => ({
+  id,
+  code: id.toUpperCase(),
+  label,
+  certified: true,
+  version: 1,
+  unit: 'currency' as const,
+  increase_is_bad: false,
+  allowed_dimension_ids: [],
+});
+const suggestionModel = {
+  metrics: [metric('rev', 'Doanh thu'), metric('cost', 'Chi phí'), metric('qty', 'Số lượng')],
+  dimensions: [],
+} as unknown as ExploreModel;
+
+const agent = (suggested: string[], scopeMetrics?: string[], tools: string[] = []): AgentDetail =>
+  ({
+    suggested_questions: suggested,
+    config: {
+      data_scope: scopeMetrics ? { metrics: scopeMetrics } : {},
+      tools: tools.map((tool) => ({ tool })),
+    },
+  }) as unknown as AgentDetail;
+
+const titles = ['Chính sách đổi trả'];
+
+describe('agentSuggestions', () => {
+  it('owner questions win over the scope', () => {
+    const out = agentSuggestions({
+      agent: agent(['Nợ xấu theo vùng?'], ['REV']),
+      model: suggestionModel,
+      documentTitles: titles,
+    });
+    expect(out).toEqual({
+      source: 'owner',
+      label: 'Gợi ý cho agent này',
+      questions: ['Nợ xấu theo vùng?'],
+    });
+  });
+
+  it('scope metrics when the owner wrote none', () => {
+    const out = agentSuggestions({
+      agent: agent([], ['REV', 'cost']),
+      model: suggestionModel,
+      documentTitles: [],
+    });
+    expect(out.source).toBe('scope');
+    expect(out.label).toBe('Gợi ý tự động từ phạm vi của agent');
+    expect(out.questions.join(' ')).toContain('Doanh thu');
+    expect(out.questions.join(' ')).toContain('Chi phí');
+    expect(out.questions.join(' ')).not.toContain('Số lượng');
+  });
+
+  it('whole space metrics when the scope names none', () => {
+    const out = agentSuggestions({ agent: agent([]), model: suggestionModel, documentTitles: [] });
+    expect(out.questions.join(' ')).toContain('Số lượng');
+  });
+
+  it('documents only with doc.search', () => {
+    const without = agentSuggestions({
+      agent: agent([], undefined, ['sql.run']),
+      model: suggestionModel,
+      documentTitles: titles,
+    });
+    expect(without.questions.join(' ')).not.toContain('Chính sách đổi trả');
+    const withSearch = agentSuggestions({
+      agent: agent([], undefined, ['doc.search']),
+      model: suggestionModel,
+      documentTitles: titles,
+    });
+    expect(withSearch.questions.join(' ')).toContain('Chính sách đổi trả');
+  });
+
+  it('space starters without an agent', () => {
+    const out = agentSuggestions({ agent: null, model: suggestionModel, documentTitles: titles });
+    expect(out.source).toBe('space');
+    expect(out.label).toBeNull();
+    expect(out.questions).toHaveLength(4);
   });
 });

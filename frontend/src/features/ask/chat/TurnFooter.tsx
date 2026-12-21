@@ -1,12 +1,13 @@
 import { Button } from '../../../design-system/Button';
 import { type IconName } from '../../../design-system/Icon';
 import { Menu } from '../../../design-system/Menu';
+import type { MyFeedback } from '../../../lib/v1/feedback';
+import { TurnFeedback } from './TurnFeedback';
 
 /*
  * Under a finished answer: when it was answered, and what can be done with it (design C6) —
- * "Hỏi lại" asks the same question again, "Báo sai" reports it (the existing feedback route),
- * "Sao chép" copies its text, "Biên nhận" opens its receipt when it has one. There is no
- * thumbs-up: nothing on the server would keep it.
+ * "Hỏi lại" asks the same question again, 👍/👎 rate it (a 👎 can carry a report to the steward),
+ * "Sao chép" copies its text, "Biên nhận" opens its receipt when it has one.
  */
 
 const when = (iso: string) => {
@@ -39,24 +40,32 @@ export function TurnFooter({
   timestamp,
   text,
   receipt,
+  answerId,
+  myFeedback,
+  reportPending,
   onRetry,
-  onReport,
+  onReported,
   onReceipt,
   onSaveKnowledge,
   onSaveSession,
   onExport,
-  reported = false,
+  answeredBy,
+  onOpenAgent,
 }: {
   timestamp: string;
   text: string;
   receipt: boolean;
+  answerId: string;
+  myFeedback: MyFeedback | null;
+  reportPending: boolean;
   onRetry: () => void;
-  onReport: () => void;
+  onReported: () => void;
   onReceipt: () => void;
   onSaveKnowledge?: () => void;
   onSaveSession?: () => void;
   onExport?: () => void;
-  reported?: boolean;
+  answeredBy?: { id: string; name: string; configVersion: number };
+  onOpenAgent?: (id: string) => void;
 }) {
   const more = [
     ...(onExport ? [{ label: 'Xuất…', icon: 'download' as const, onSelect: onExport }] : []),
@@ -69,9 +78,27 @@ export function TurnFooter({
   ];
   return (
     <div className="flex items-center gap-da-xs">
-      <span className="mr-auto text-muted-foreground da-caption">{when(timestamp)}</span>
+      <span className="text-muted-foreground da-caption">{when(timestamp)}</span>
+      {answeredBy && onOpenAgent && (
+        <Button
+          kind="ghost"
+          size="sm"
+          onClick={() => onOpenAgent(answeredBy.id)}
+          className="h-6 px-da-xs text-muted-foreground da-caption"
+        >
+          Trả lời bởi {answeredBy.name || 'agent'} · v{answeredBy.configVersion}
+        </Button>
+      )}
+      <span className="mr-auto" />
       <Action icon="refresh" label="Hỏi lại" onClick={onRetry} />
-      {!reported && <Action icon="alert" label="Báo sai" onClick={onReport} />}
+      {/* A vote read from the server starts it again (a reload, another tab). */}
+      <TurnFeedback
+        key={`${answerId}:${myFeedback?.id ?? ''}`}
+        answerId={answerId}
+        initial={myFeedback}
+        reportPending={reportPending}
+        onReported={onReported}
+      />
       <Action
         icon="copy"
         label="Sao chép"

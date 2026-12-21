@@ -15,7 +15,6 @@ import {
   createAgent,
   EDITABLE_FIELDS,
   draftAgent,
-  listTemplates,
   saveConfig,
   type AgentDetail,
   type AgentDraft,
@@ -23,10 +22,14 @@ import {
   type DraftLine,
 } from '../../lib/v1/agentBuilder';
 import { patchAgent } from '../../lib/v1/agentControl';
+import { getAgentTemplate, listAgentTemplates } from '../../lib/v1/agentTemplates';
+import type { components } from '../../lib/v1/schema';
 import { V1Error } from '../../lib/v1/client';
 import { useV1 } from '../../lib/v1/useV1';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { LinkButton } from '../../components/shell/AppLink';
+
+type TemplateSummary = components['schemas']['TemplateSummary'];
 
 /*
  * "P13 · Tạo agent từ mô tả" (2309:19992, UC-13-01/02): describe the job in words, or start
@@ -37,6 +40,9 @@ import { LinkButton } from '../../components/shell/AppLink';
  *
  * "Chạy thử một lần" needs an agent to run, so it creates the agent as a draft first, then opens
  * the test-run drawer (2072:4944). A new agent stays at "đề xuất" until it passes its test suite.
+ *
+ * /agents/builder/<template id> ("Dùng mẫu này" of the Agent Hub) opens with that template picked:
+ * its uuid goes to the draft and to POST /v1/agents as template_ref, and its kind is the agent's.
  */
 /** The If-Match tag is read again after a 412 (client.ts), so one retry is enough. */
 async function renameAgent(id: string, name: string) {
@@ -71,11 +77,16 @@ function takeHandover(): string {
 }
 
 export default function CreateAgentPage() {
-  const { navigate, dataSpace } = useAppState();
+  const { navigate, dataSpace, routeId } = useAppState();
   const toast = useToast();
-  const templates = useV1(['listTemplates'], listTemplates);
+  const templates = useV1(['listAgentTemplates'], () => listAgentTemplates());
+  const linked = useV1(
+    ['getAgentTemplate', routeId],
+    routeId ? () => getAgentTemplate(routeId) : null,
+  );
   const [description, setDescription] = useState(takeHandover);
-  const [templateRef, setTemplateRef] = useState<string>();
+  const [template, setTemplate] = useState<{ id: string; kind: AgentDraft['kind'] }>();
+  const templateRef = template?.id;
   const [settled, setSettled] = useState(() => description.trim());
   const [corrections, setCorrections] = useState<Partial<Record<DraftField, string>>>({});
 
@@ -85,14 +96,21 @@ export default function CreateAgentPage() {
     return () => window.clearTimeout(timer);
   }, [description]);
 
-  const ready = settled.length >= MIN_DESCRIPTION;
+  // A template drafts the config itself; its name alone is enough text to ask with.
+  const ready = settled.length >= MIN_DESCRIPTION || (templateRef !== undefined && settled !== '');
   const drafted = useV1(
     ['draftAgent', settled, templateRef],
     ready ? () => draftAgent({ description: settled, template_ref: templateRef }) : null,
   );
   const corrected = useMemo(
-    () => (drafted.data ? applyCorrections(drafted.data, corrections) : undefined),
-    [drafted.data, corrections],
+    () =>
+      drafted.data
+        ? {
+            ...applyCorrections(drafted.data, corrections),
+            kind: template?.kind ?? drafted.data.kind,
+          }
+        : undefined,
+    [drafted.data, corrections, template],
   );
   const draft = { ...drafted, data: corrected };
 
@@ -106,13 +124,8 @@ export default function CreateAgentPage() {
     const known = created.current;
     if (known && known.from === proposal) return known.agent;
     if (known) {
-      const { goal, autonomy, checkpoints, denied_actions, tools } = proposal.config;
       const config = await saveConfig(known.agent.id, {
-        goal,
-        autonomy,
-        checkpoints,
-        denied_actions,
-        tools,
+        ...proposal.config,
         change_note: 'Sửa trước khi tạo',
       });
       const renamed = proposal.name !== known.agent.name;
@@ -162,12 +175,21 @@ export default function CreateAgentPage() {
     }
   };
 
-  const pickTemplate = (ref: string, text: string) => {
-    setTemplateRef(ref);
+  const pickTemplate = (picked: Pick<TemplateSummary, 'id' | 'kind' | 'name' | 'description'>) => {
+    const text = picked.description || picked.name;
+    setTemplate({ id: picked.id, kind: picked.kind });
     setDescription(text);
     setSettled(text);
     setCorrections({});
   };
+
+  const linkedTemplate = linked.data;
+  const takenLink = useRef<string>(undefined);
+  useEffect(() => {
+    if (!linkedTemplate || takenLink.current === linkedTemplate.id) return;
+    takenLink.current = linkedTemplate.id;
+    pickTemplate(linkedTemplate);
+  });
 
   const correct = (field: DraftField, text: string) =>
     setCorrections((current) => ({ ...current, [field]: text }));
@@ -247,23 +269,23 @@ export default function CreateAgentPage() {
           <AsyncRegion state={templates} what="mẫu agent" skeletonRows={3}>
             {(list) => (
               <ul className="flex flex-col gap-[14px]">
-                {list.items.map((template) => (
-                  <li key={template.ref}>
+                {list.items.map((item) => (
+                  <li key={item.id}>
                     <Button
                       kind="ghost"
                       size="sm"
                       type="button"
-                      onClick={() => pickTemplate(template.ref, template.description)}
-                      aria-pressed={templateRef === template.ref}
+                      onClick={() => pickTemplate(item)}
+                      aria-pressed={templateRef === item.id}
                       className={cn(
                         'flex w-full items-center gap-da-md rounded-sm border px-da-lg py-da-md text-left hover:bg-subtle',
-                        templateRef === template.ref
+                        templateRef === item.id
                           ? 'border-border-strong bg-subtle'
                           : 'border-border',
                       )}
                     >
                       <span className="min-w-0 flex-1 text-foreground da-body-small">
-                        {template.title}
+                        {item.name}
                       </span>
                     </Button>
                   </li>

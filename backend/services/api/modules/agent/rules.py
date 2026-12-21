@@ -13,6 +13,8 @@ from services.api.kernel.problems import FieldError, Problem
 ACTIVE_RUN = frozenset({"queued", "planning", "running", "waiting_human", "paused"})
 TERMINAL_RUN = frozenset({"succeeded", "failed", "cancelled"})
 PAUSABLE = frozenset({"queued", "planning", "running", "waiting_human"})
+# One test run of an agent at a time: a run waiting for a person or paused does not block the next.
+TRIAL_BLOCKING = frozenset({"queued", "planning", "running"})
 # UC-13-06 step 4: the plan is edited while the run holds still (paused, or stopped at a checkpoint).
 PLAN_EDITABLE = frozenset({"paused", "waiting_human"})
 

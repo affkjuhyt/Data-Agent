@@ -100,22 +100,6 @@ describe('HomePage', () => {
     expect(screen.getAllByText('Bản tin lúc 06:00')).toHaveLength(2);
   });
 
-  it('onboarding progress shown until done', async () => {
-    const { unmount } = render(<HomePage />);
-    expect(await screen.findByText('Làm quen: 2/4 bước')).toBeInTheDocument();
-    expect(screen.getByText(/Mời đồng nghiệp/)).toBeInTheDocument();
-    unmount();
-    queryClient.clear();
-    server.use(
-      http.get('*/v1/me/onboarding', () =>
-        HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] }),
-      ),
-    );
-    render(<HomePage />);
-    await screen.findAllByText('Tóm tắt sáng nay');
-    expect(screen.queryByText(/Làm quen:/)).not.toBeInTheDocument();
-  });
-
   it('the home card links to the object page with ?request=', async () => {
     server.use(
       http.get('*/v1/inbox', () =>

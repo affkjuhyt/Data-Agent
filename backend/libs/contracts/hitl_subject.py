@@ -18,6 +18,8 @@ SubjectKind = Literal[
     "source",
     "report_schedule",
     "agent",
+    "feedback",
+    "entity",
 ]
 
 SUBJECT_KINDS: tuple[str, ...] = get_args(SubjectKind)

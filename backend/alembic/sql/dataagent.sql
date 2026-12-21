@@ -1563,6 +1563,8 @@ CREATE TABLE context.semantic_entity (
   primary_dataset_id uuid NOT NULL,
   key_columns text[] NOT NULL,
   status text NOT NULL DEFAULT 'active',
+  check_result jsonb,
+  pending_change jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -1575,6 +1577,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,
@@ -2406,14 +2410,19 @@ CREATE TABLE qa.question (
   knowledge_mode text NOT NULL DEFAULT 'latest',
   knowledge_at timestamptz,
   purpose text,
+  answer_depth text NOT NULL DEFAULT 'fast',
   status text NOT NULL DEFAULT 'received',
   received_at timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz,
+  agent_id uuid,
+  agent_config_version integer,
   CONSTRAINT question_pkey PRIMARY KEY (id),
   CHECK (knowledge_mode IN ('latest','period_close','at')),
   CHECK (knowledge_mode <> 'at' OR knowledge_at IS NOT NULL),
+  CHECK (answer_depth IN ('fast','careful')),
   CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')),
-  UNIQUE (conversation_id, seq)
+  UNIQUE (conversation_id, seq),
+  CHECK ((agent_id IS NULL) = (agent_config_version IS NULL))
 );
 COMMENT ON TABLE qa.question IS 'Một lượt hỏi, kèm thời điểm và chế độ dữ liệu. Use case: UC-01-01, UC-01-03, UC-01-04, UC-10-01, UC-12-02.';
 COMMENT ON COLUMN qa.question.conversation_id IS 'FK conversation';
@@ -2424,7 +2433,10 @@ COMMENT ON COLUMN qa.question.as_of IS 'Ngày nghiệp vụ hỏi tới';
 COMMENT ON COLUMN qa.question.knowledge_mode IS 'latest, period_close, at';
 COMMENT ON COLUMN qa.question.knowledge_at IS 'Bắt buộc khi knowledge_mode = at';
 COMMENT ON COLUMN qa.question.purpose IS 'Mục đích khai báo, dùng cho BR-59';
+COMMENT ON COLUMN qa.question.answer_depth IS 'Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn';
 COMMENT ON COLUMN qa.question.status IS 'received, clarifying, planning, running, answered, refused, failed';
+COMMENT ON COLUMN qa.question.agent_id IS 'logic → agent.agent_def: agent đã trả lời';
+COMMENT ON COLUMN qa.question.agent_config_version IS 'phiên bản cấu hình đã trả lời';
 
 CREATE TABLE qa.plan (
   id uuid NOT NULL,
@@ -2523,14 +2535,14 @@ CREATE TABLE qa.feedback (
   CONSTRAINT feedback_pkey PRIMARY KEY (id),
   CHECK (rating IN ('up','down','wrong')),
   CHECK (rating <> 'wrong' OR error_kind IN ('wrong_metric','wrong_scope','wrong_period','wrong_number','wrong_document','other')),
-  CHECK (status IN ('open','in_review','confirmed','rejected')),
+  CHECK (status IN ('open','in_review','confirmed','rejected','superseded')),
   CHECK (status NOT IN ('confirmed','rejected') OR (reviewer_id IS NOT NULL AND decided_at IS NOT NULL))
 );
 COMMENT ON TABLE qa.feedback IS 'Đánh giá và báo sai của người dùng; báo sai đã xác nhận thành mục đánh giá (UC-01-05). Use case: UC-01-05, UC-07-06.';
 COMMENT ON COLUMN qa.feedback.answer_id IS 'FK answer';
 COMMENT ON COLUMN qa.feedback.rating IS 'up, down, wrong';
 COMMENT ON COLUMN qa.feedback.error_kind IS 'wrong_metric, wrong_scope, wrong_period, wrong_number, wrong_document, other';
-COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected';
+COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)';
 COMMENT ON COLUMN qa.feedback.proposal_id IS 'logic → inbox.proposal';
 COMMENT ON COLUMN qa.feedback.eval_item_id IS 'logic → eval.eval_item';
 
@@ -2825,6 +2837,7 @@ CREATE INDEX conversation_user_id_data_space_id_last_question_at_i_idx ON qa.con
 CREATE INDEX answer_question_id_idx ON qa.answer (question_id);
 CREATE INDEX answer_data_product_id_created_at_idx ON qa.answer (data_product_id, created_at) WHERE data_product_id IS NOT NULL;
 CREATE INDEX feedback_status_idx ON qa.feedback (status) WHERE status IN ('open','in_review');
+CREATE UNIQUE INDEX feedback_answer_id_user_id_key ON qa.feedback (answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open';
 CREATE UNIQUE INDEX memory_fact_data_space_id_user_id_content_hash_key ON qa.memory_fact (data_space_id, user_id, content_hash);
 CREATE INDEX memory_fact_user_id_data_space_id_last_seen_at_idx ON qa.memory_fact (user_id, data_space_id, last_seen_at DESC) WHERE status = 'active';
 CREATE INDEX answer_receipt_data_product_id_answered_at_idx ON qa.answer_receipt (data_product_id, answered_at DESC);
@@ -2940,6 +2953,7 @@ CREATE TABLE agent.agent_def (
   monthly_budget numeric(14,2),
   spent_this_month numeric(14,2) NOT NULL DEFAULT 0,
   deleted_at timestamptz,
+  suggested_questions jsonb NOT NULL DEFAULT '[]',
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -2948,7 +2962,8 @@ CREATE TABLE agent.agent_def (
   UNIQUE (data_space_id, code),
   CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom')),
   CHECK (status IN ('draft','testing','running','paused','retired','locked')),
-  CHECK ((status = 'locked') = (status_before_lock IS NOT NULL))
+  CHECK ((status = 'locked') = (status_before_lock IS NOT NULL)),
+  CHECK (jsonb_typeof(suggested_questions) = 'array')
 );
 COMMENT ON TABLE agent.agent_def IS 'Agent: tên, loại, chủ sở hữu, tài khoản agent, trạng thái; cấu hình chi tiết nằm ở agent_config. Use case: UC-08-01, UC-13-01.';
 COMMENT ON COLUMN agent.agent_def.data_space_id IS 'logic → org.data_space';
@@ -2962,6 +2977,34 @@ COMMENT ON COLUMN agent.agent_def.paused_reason IS 'Ví dụ chủ sở hữu r�
 COMMENT ON COLUMN agent.agent_def.status_before_lock IS 'Trạng thái trước khi khoá, mở khoá trả về trạng thái này; chỉ có giá trị khi locked (thêm 12/10/2026)';
 COMMENT ON COLUMN agent.agent_def.monthly_budget IS 'Ngân sách tháng (BR-71)';
 COMMENT ON COLUMN agent.agent_def.deleted_at IS 'Xoá mềm';
+COMMENT ON COLUMN agent.agent_def.suggested_questions IS 'câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình';
+
+CREATE TABLE agent.agent_template (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  name text NOT NULL,
+  description text,
+  kind text NOT NULL,
+  config jsonb NOT NULL,
+  from_agent_id uuid,
+  use_count integer NOT NULL DEFAULT 0,
+  deleted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT agent_template_pkey PRIMARY KEY (id),
+  CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom')),
+  CHECK (NOT (config ? 'data_scope')),
+  CHECK (use_count >= 0)
+);
+COMMENT ON TABLE agent.agent_template IS 'Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.';
+COMMENT ON COLUMN agent.agent_template.name IS 'Tên mẫu';
+COMMENT ON COLUMN agent.agent_template.kind IS 'analysis, monitor, report, reconcile, data_prep, data_quality, document, custom';
+COMMENT ON COLUMN agent.agent_template.config IS 'Bản chụp cấu hình: goal, skill_ids, autonomy, checkpoints, denied_actions, limits, model_by_task, tools; không có data_scope';
+COMMENT ON COLUMN agent.agent_template.from_agent_id IS 'Agent mà mẫu được lưu từ đó; không có khoá ngoại';
+COMMENT ON COLUMN agent.agent_template.use_count IS 'Số agent đã tạo từ mẫu';
+COMMENT ON COLUMN agent.agent_template.deleted_at IS 'Xoá mềm';
 
 CREATE TABLE agent.agent_config (
   id uuid NOT NULL,
@@ -3156,6 +3199,7 @@ CREATE TABLE agent.agent_run (
   stop_detail jsonb NOT NULL DEFAULT '{}',
   snapshot_refs jsonb NOT NULL DEFAULT '[]',
   retry_of uuid,
+  goal text,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT agent_run_pkey PRIMARY KEY (id),
   CHECK (trigger_kind IN ('schedule','event','threshold','agent_call','manual','test')),
@@ -3163,7 +3207,8 @@ CREATE TABLE agent.agent_run (
   CHECK (depth BETWEEN 0 AND 3),
   CHECK ((parent_run_id IS NULL) = (depth = 0)),
   CHECK (stop_reason IS NULL OR stop_reason IN ('completed','loop_detected','no_progress','budget_steps','budget_tokens','budget_cost','budget_duration','user_cancelled','waiting_timeout','error')),
-  CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL)
+  CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL),
+  CHECK (goal IS NULL OR is_test)
 );
 COMMENT ON TABLE agent.agent_run IS 'Một lượt chạy của agent (màn Lượt chạy); lượt con của điều phối nhiều agent trỏ về lượt cha. Use case: UC-02-05, UC-02-06, UC-07-07, UC-08-05, UC-11-03, UC-13-04, UC-13-05, UC-13-06, UC-13-07, UC-13-08.';
 COMMENT ON COLUMN agent.agent_run.agent_id IS 'FK agent_def';
@@ -3184,6 +3229,7 @@ COMMENT ON COLUMN agent.agent_run.stop_reason IS 'completed, loop_detected, no_p
 COMMENT ON COLUMN agent.agent_run.stop_detail IS 'Chi tiết dừng: công cụ và call_fingerprint lặp, số lần, bước cuối có tiến triển, ngân sách đã dùng so với trần';
 COMMENT ON COLUMN agent.agent_run.snapshot_refs IS 'Phiên bản kỹ năng, mô hình, bản chụp đã đọc để chạy lại cho cùng kết quả (BR-75)';
 COMMENT ON COLUMN agent.agent_run.retry_of IS 'Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026)';
+COMMENT ON COLUMN agent.agent_run.goal IS 'Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio)';
 
 CREATE TABLE agent.agent_step (
   id uuid NOT NULL,
@@ -3324,6 +3370,7 @@ GRANT SELECT, UPDATE (published_at, attempts, last_error, next_attempt_at, dead_
 CREATE POLICY outbox_relay_read ON agent.outbox FOR SELECT TO svc_outbox_relay USING (true);
 CREATE POLICY outbox_relay_publish ON agent.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON agent.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
+CREATE INDEX agent_template_org_id_created_at_idx ON agent.agent_template (org_id, created_at) WHERE deleted_at IS NULL;
 CREATE INDEX tool_def_toolsets_idx ON agent.tool_def USING gin (toolsets);
 CREATE INDEX tool_def_use_cases_idx ON agent.tool_def USING gin (use_cases);
 CREATE UNIQUE INDEX agent_deployment_agent_id_key ON agent.agent_deployment (agent_id) WHERE status IN ('pending_approval','rolling');
@@ -3603,7 +3650,7 @@ CREATE TABLE inbox.proposal (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT proposal_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary')),
+  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity')),
   CHECK (impact_level IN ('low','medium','high')),
   CHECK (status IN ('open','evaluating','pending_review','accepted','applied','apply_failed','rejected','expired','withdrawn'))
 );
@@ -3676,7 +3723,7 @@ CREATE TABLE inbox.hitl_request (
   CHECK (status IN ('open','answered','approved','rejected','changes_requested','reassigned','expired','cancelled')),
   CHECK (status IN ('open','reassigned') OR resolved_at IS NOT NULL),
   CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL),
-  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent')),
+  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback','entity')),
   CHECK ((subject_kind IS NULL) = (subject_id IS NULL))
 );
 COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
@@ -5899,7 +5946,7 @@ CREATE TABLE ingest.quality_rule (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT quality_rule_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex')),
+  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex','decimal_precision','time_order')),
   CHECK (severity IN ('high','medium','low')),
   CHECK (origin IN ('manual','agent_suggested')),
   CHECK (status IN ('draft','active','disabled'))
@@ -7239,6 +7286,8 @@ ALTER TABLE query.query_result ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON query.query_result USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_def ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON agent.agent_def USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE agent.agent_template ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON agent.agent_template USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_config ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON agent.agent_config USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_tool ENABLE ROW LEVEL SECURITY;
@@ -7610,6 +7659,8 @@ GRANT USAGE ON SCHEMA agent TO svc_agent, agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.outbox TO svc_agent;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_def TO svc_agent;
 GRANT SELECT ON agent.agent_def TO agent_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_template TO svc_agent;
+GRANT SELECT ON agent.agent_template TO agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_config TO svc_agent;
 GRANT SELECT ON agent.agent_config TO agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_tool TO svc_agent;

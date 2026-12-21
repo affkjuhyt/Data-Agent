@@ -102,6 +102,7 @@ class Bank:
         seq: int = 1,
         audience: str | None = None,
         payload: dict[str, Any] | None = None,
+        answer_depth: str = "fast",
     ) -> uuid.UUID:
         conv = conversation or self.seed.row(
             "qa.conversation", org_id=self.org, data_space_id=self.space, user_id=self.user
@@ -115,6 +116,7 @@ class Bank:
             knowledge_mode=knowledge_mode,
             as_of=as_of,
             knowledge_at=knowledge_at,
+            answer_depth=answer_depth,
         )
         self.seed.row(
             "qa.outbox",

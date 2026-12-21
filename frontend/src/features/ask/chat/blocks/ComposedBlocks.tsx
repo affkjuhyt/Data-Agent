@@ -114,10 +114,10 @@ function Kpis({ block }: { block: Block }) {
 }
 
 /** The reading Khám phá can open again (blocks._explore): only a certified metric's carries one. */
-function exploreOf(block: Block, ctx: Ctx): (() => void) | undefined {
+export function exploreHandoff(block: Block): ExploreHandoff | null {
   const e = block.explore as Block | undefined;
-  if (!ctx.onOpenExplore || !e || !str(e.metric_id)) return undefined;
-  const handoff: ExploreHandoff = {
+  if (!e || !str(e.metric_id)) return null;
+  return {
     metric_id: str(e.metric_id),
     group_by: arr<string>(e.group_by),
     filters: (e.filters && typeof e.filters === 'object' ? e.filters : {}) as Record<
@@ -128,7 +128,11 @@ function exploreOf(block: Block, ctx: Ctx): (() => void) | undefined {
     period: str(e.period) || null,
     grain: (str(e.grain) || null) as ExploreHandoff['grain'],
   };
-  return () => ctx.onOpenExplore!(handoff);
+}
+
+function exploreOf(block: Block, ctx: Ctx): (() => void) | undefined {
+  const handoff = exploreHandoff(block);
+  return handoff && ctx.onOpenExplore ? () => ctx.onOpenExplore!(handoff) : undefined;
 }
 
 const CHART_LABEL: Record<string, string> = {

@@ -6,10 +6,9 @@ import type { StepStatus, TurnStep } from '../steps';
 import { StepDetail } from './StepDetail';
 
 /*
- * How the agent reasoned on a turn (docs/design/ui.md §5.7).
- * One closed line under the answer: how many steps, how long. A click opens the account.
- * Each step's chevron opens what it did (StepDetail). `said` is written by the server from the
- * data, never by a model. The running turn does not use this list; AssistantTurn shows "Đang tính".
+ * How the agent worked on a turn (docs/design/ui.md §5.7), the "Các bước" tab of the turn panel:
+ * live while the turn runs, read back once it ends. Each step's chevron opens what it did
+ * (StepDetail). `said` is written by the server from the data, never by a model.
  */
 
 const MARK: Record<StepStatus, { icon: IconName; className: string; label: string }> = {
@@ -21,9 +20,33 @@ const MARK: Record<StepStatus, { icon: IconName; className: string; label: strin
 
 const REASONING = new Set(['plan', 'replan']);
 
-const seconds = (ms: number) =>
+export const seconds = (ms: number) =>
   (ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: ms < 10_000 ? 1 : 0 });
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** Seconds since the turn's first step, ticking while it runs. */
+export function useElapsedSeconds(running: boolean, since: string | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  const start = since ? Date.parse(since) : NaN;
+  return Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
+}
+
+/** "N bước · T giây · k bước lỗi" of an ended turn. */
+export function stepsSummary(steps: TurnStep[], durationMs?: number) {
+  const failed = steps.filter((s) => !REASONING.has(s.action) && s.status === 'failed').length;
+  return [
+    `${steps.length} bước`,
+    durationMs !== undefined ? `${seconds(durationMs)} giây` : null,
+    failed ? `${failed} bước lỗi` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 /** The planned steps not started yet: from the latest plan or replan, those no step ran for. */
 function upcoming(steps: TurnStep[]): string[] {
@@ -65,147 +88,124 @@ function Thought({ step }: { step: TurnStep }) {
 export function StepTimeline({
   steps,
   running,
-  durationMs,
   recorded,
   operatorWhy,
+  onShowData,
 }: {
   steps: TurnStep[];
   running: boolean;
-  durationMs?: number;
   recorded: boolean;
   /** OP-8: one-line steward view (fail / replan / handover) from plan.steps.operator. */
   operatorWhy?: string;
+  /** "Xem dữ liệu" of a step that ran a query: the Dữ liệu tab on its query run. */
+  onShowData?: (queryRunId: string) => void;
 }) {
-  // Closed until a click. Ending the turn folds it again.
-  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    if (!running) setOpen(false);
-  }, [running]);
-
   if (!recorded) {
     return (
       <p className="m-0 text-muted-foreground da-caption">Lượt này chưa ghi chi tiết các bước.</p>
     );
   }
-  if (!running && steps.length === 0 && !operatorWhy) return null;
-
-  const isOpen = open;
-  const work = steps.filter((s) => !REASONING.has(s.action));
-  const failed = work.filter((s) => s.status === 'failed').length;
-  const label = [
-    `Cách làm · ${steps.length} bước`,
-    !running && durationMs !== undefined ? `${seconds(durationMs)} giây` : null,
-    failed ? `${failed} bước lỗi` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const next = running ? upcoming(steps) : [];
-
   return (
     <div className="flex flex-col gap-da-sm">
-      <Button
-        kind="ghost"
-        size="sm"
-        aria-expanded={isOpen}
-        onClick={() => setOpen(!isOpen)}
-        className="max-w-full px-0 text-muted-foreground"
-      >
-        <Icon
-          name={running ? 'refresh' : 'sparkles'}
-          size={14}
-          className={running ? 'shrink-0 animate-spin text-primary' : 'shrink-0'}
-        />
-        <span className="truncate">{label}</span>
-        <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} className="shrink-0" />
-      </Button>
       {!running && operatorWhy && (
         <p className="m-0 text-muted-foreground da-caption" data-testid="operator-why">
           {operatorWhy}
         </p>
       )}
-      {isOpen && (
-        <ol
-          aria-label="Các bước suy luận"
-          className="m-0 flex list-none flex-col gap-da-xs border-l border-border pl-da-md"
-        >
-          {steps.map((step) => {
-            if (REASONING.has(step.action)) return <Thought key={step.stepId} step={step} />;
-            const mark = MARK[step.status];
-            const isExpanded = !!expanded[step.stepId];
-            const said = str(step.detail?.said);
-            const note = step.status === 'done' ? said : said || step.summary;
-            return (
-              <li key={step.stepId} className="da-reveal flex flex-col gap-[2px]">
-                <div className="flex items-start gap-da-sm">
-                  <span aria-label={mark.label} role="img" className="mt-[2px] inline-flex">
-                    <Icon name={mark.icon} size={14} className={mark.className} />
-                  </span>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-da-xs gap-y-[2px] da-body-small">
-                    <strong className="text-foreground">{step.title}</strong>
-                    {step.target && <span className="text-muted-foreground">{step.target}</span>}
-                    {step.chips
-                      .filter((chip) => !step.target.includes(chip.label))
-                      .map((chip) => (
-                        <span
-                          key={`${chip.kind}-${chip.label}`}
-                          className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[1px] text-primary da-caption"
-                        >
-                          <Icon name={chip.kind === 'source' ? 'database' : 'chart'} size={12} />
-                          {chip.label}
-                        </span>
-                      ))}
-                    {step.status !== 'running' && step.durationMs !== null && (
-                      <span className="text-muted-foreground da-caption">
-                        {seconds(step.durationMs)} s
+      <ol
+        aria-label="Các bước suy luận"
+        className="m-0 flex list-none flex-col gap-da-xs border-l border-border pl-da-md"
+      >
+        {steps.map((step) => {
+          if (REASONING.has(step.action)) return <Thought key={step.stepId} step={step} />;
+          const mark = MARK[step.status];
+          const isExpanded = !!expanded[step.stepId];
+          const said = str(step.detail?.said);
+          const note = step.status === 'done' ? said : said || step.summary;
+          const runId = str(step.detail?.query_run_id);
+          return (
+            <li key={step.stepId} className="da-reveal flex flex-col gap-[2px]">
+              <div className="flex items-start gap-da-sm">
+                <span aria-label={mark.label} role="img" className="mt-[2px] inline-flex">
+                  <Icon name={mark.icon} size={14} className={mark.className} />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-da-xs gap-y-[2px] da-body-small">
+                  <strong className="text-foreground">{step.title}</strong>
+                  {step.target && <span className="text-muted-foreground">{step.target}</span>}
+                  {step.chips
+                    .filter((chip) => !step.target.includes(chip.label))
+                    .map((chip) => (
+                      <span
+                        key={`${chip.kind}-${chip.label}`}
+                        className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[1px] text-primary da-caption"
+                      >
+                        <Icon name={chip.kind === 'source' ? 'database' : 'chart'} size={12} />
+                        {chip.label}
                       </span>
-                    )}
-                  </div>
-                  {step.status !== 'running' && (
+                    ))}
+                  {step.status !== 'running' && step.durationMs !== null && (
+                    <span className="text-muted-foreground da-caption">
+                      {seconds(step.durationMs)} s
+                    </span>
+                  )}
+                  {runId && onShowData && (
                     <Button
                       kind="ghost"
                       size="sm"
-                      icon={isExpanded ? 'chevron-down' : 'chevron-right'}
-                      aria-label={`Xem chi tiết: ${step.title}`}
-                      aria-expanded={isExpanded}
-                      onClick={() =>
-                        setExpanded((prev) => ({ ...prev, [step.stepId]: !prev[step.stepId] }))
-                      }
-                      className="size-6 min-w-6 px-0 text-muted-foreground"
-                    />
+                      aria-label={`Xem dữ liệu: ${step.title}`}
+                      onClick={() => onShowData(runId)}
+                      className="h-auto px-0 py-0 text-primary da-caption"
+                    >
+                      Xem dữ liệu
+                    </Button>
                   )}
                 </div>
-                {note && step.status !== 'running' && (
-                  <p
-                    className={cn(
-                      'da-reveal m-0 pl-[22px] da-caption',
-                      step.status === 'failed' ? 'text-error' : 'text-muted-foreground',
-                    )}
-                  >
-                    → {note}
-                  </p>
+                {step.status !== 'running' && (
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    icon={isExpanded ? 'chevron-down' : 'chevron-right'}
+                    aria-label={`Xem chi tiết: ${step.title}`}
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpanded((prev) => ({ ...prev, [step.stepId]: !prev[step.stepId] }))
+                    }
+                    className="size-6 min-w-6 px-0 text-muted-foreground"
+                  />
                 )}
-                {isExpanded && (
-                  <div className="ml-[22px] rounded-md border border-border bg-subtle px-da-md py-da-sm">
-                    <StepDetail step={step} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-          {next.map((title) => (
-            <li
-              key={title}
-              className="flex items-start gap-da-sm text-muted-foreground da-body-small"
-            >
-              <span aria-label="Sắp làm" role="img" className="mt-[2px] inline-flex">
-                <Icon name="clock" size={14} />
-              </span>
-              <span>{title}</span>
+              </div>
+              {note && step.status !== 'running' && (
+                <p
+                  className={cn(
+                    'da-reveal m-0 pl-[22px] da-caption',
+                    step.status === 'failed' ? 'text-error' : 'text-muted-foreground',
+                  )}
+                >
+                  → {note}
+                </p>
+              )}
+              {isExpanded && (
+                <div className="ml-[22px] rounded-md border border-border bg-subtle px-da-md py-da-sm">
+                  <StepDetail step={step} />
+                </div>
+              )}
             </li>
-          ))}
-        </ol>
-      )}
+          );
+        })}
+        {next.map((title) => (
+          <li
+            key={title}
+            className="flex items-start gap-da-sm text-muted-foreground da-body-small"
+          >
+            <span aria-label="Sắp làm" role="img" className="mt-[2px] inline-flex">
+              <Icon name="clock" size={14} />
+            </span>
+            <span>{title}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

@@ -100,4 +100,15 @@ describe('an answer under review (UC-01-05)', () => {
       fromAnswer({ ...base, under_review: false } as unknown as Answer).underReview,
     ).toBeUndefined();
   });
+
+  it('reads the reader’s own vote, so a reload keeps it pressed', () => {
+    const base = { kind: 'data', text: 'Dư nợ là 3.000.', citations: [], follow_ups: [] };
+    const mine = { id: 'f-1', rating: 'wrong', error_kind: 'wrong_number', status: 'in_review' };
+    expect(fromAnswer({ ...base, my_feedback: mine } as unknown as Answer).myFeedback).toEqual(
+      mine,
+    );
+    expect(
+      fromAnswer({ ...base, my_feedback: null } as unknown as Answer).myFeedback,
+    ).toBeUndefined();
+  });
 });

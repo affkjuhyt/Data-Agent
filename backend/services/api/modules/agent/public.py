@@ -3,7 +3,8 @@
 `run_usage` and `agents_of_runs` are the agent side of GET /v1/admin/agent-usage (governance, UC-11-04, UC-13-06): run
 counts live in agent.agent_run, which svc_governance does not read (definitions.json cross_reads),
 so governance asks here
-instead of reading the tables.
+instead of reading the tables. `asked_agent` and `agent_names` are the agent side of asking an
+agent a question (UI-29, qa module).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db.models import agent
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
+from services.api.modules.agent.common import askable_config, space_agent
 
 ROLE = "svc_agent"
 
@@ -279,3 +281,35 @@ async def agents_using_skill(
             )
         ).all()
     return [(r[0], r[1], r[2]) for r in rows]
+
+
+@dataclass(frozen=True)
+class AskedAgent:
+    id: uuid.UUID
+    name: str
+    config_version: int
+
+
+async def asked_agent(
+    principal: Principal, data_space: uuid.UUID, agent_id: uuid.UUID
+) -> AskedAgent:
+    """The agent a question is put to, with the configuration version that will serve it: 404 if it
+    is not one of the Data Space's, 409 if it cannot be asked now."""
+    async with transaction(ROLE, principal) as session:
+        row = await space_agent(session, agent_id, principal, data_space)
+        config = await askable_config(session, row)
+        return AskedAgent(row.id, row.name, config.version)
+
+
+async def agent_names(principal: Principal, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The names of the organisation's agents, soft-deleted ones included, for answers that
+    outlive their agent."""
+    if not ids:
+        return {}
+    async with transaction(ROLE, principal) as session:
+        rows = await session.execute(
+            select(agent.AgentDef.id, agent.AgentDef.name).where(
+                agent.AgentDef.org_id == principal.org_id, agent.AgentDef.id.in_(ids)
+            )
+        )
+        return dict(rows.tuples().all())

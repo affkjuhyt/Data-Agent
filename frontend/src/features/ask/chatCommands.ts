@@ -1,3 +1,5 @@
+import type { IconName } from '../../design-system/Icon';
+
 export type ChatCommandName =
   | 'chart'
   | 'sql'
@@ -13,36 +15,43 @@ interface ChatCommand {
   label: string;
   description: string;
   argumentHint?: string;
+  /** The answer form it asks for, as the "+" menu names it. */
+  form?: { label: string; icon: IconName };
 }
 
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
   {
     name: 'chart',
     label: '/chart',
+    form: { label: 'Biểu đồ', icon: 'chart' },
     description: 'Ưu tiên tạo biểu đồ cho câu hỏi',
     argumentHint: 'Mô tả biểu đồ hoặc phân tích cần xem…',
   },
   {
     name: 'sql',
     label: '/sql',
+    form: { label: 'SQL', icon: 'database' },
     description: 'Hiển thị SQL và kết quả đã chạy',
     argumentHint: 'Bạn muốn kiểm tra câu SQL nào…',
   },
   {
     name: 'data',
     label: '/data',
+    form: { label: 'Dữ liệu', icon: 'table' },
     description: 'Khám phá bảng và dữ liệu trong Data Space',
     argumentHint: 'Bạn muốn khám phá dữ liệu nào…',
   },
   {
     name: 'report',
     label: '/report',
+    form: { label: 'Báo cáo', icon: 'file' },
     description: 'Chuẩn bị nội dung báo cáo từ câu hỏi',
     argumentHint: 'Báo cáo cần phân tích nội dung gì…',
   },
   {
     name: 'forecast',
     label: '/forecast',
+    form: { label: 'Dự báo', icon: 'trending-up' },
     description: 'Dự báo chỉ số kèm khoảng tin cậy (studio what-if mở riêng)',
     argumentHint: 'chỉ số và số kỳ, ví dụ DOANH_THU_INTERNET 3 tháng',
   },

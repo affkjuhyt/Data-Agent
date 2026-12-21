@@ -16,20 +16,30 @@ export type Answer = components['schemas']['AnswerView'];
 export type ConversationDetail = components['schemas']['ConversationDetail'];
 export type Conversation = components['schemas']['ConversationView'];
 
+/** How a question is asked: its depth and how it reads the data (agent.md §8.3). */
+export type AskOptions = Required<Pick<QuestionCreate, 'answer_depth' | 'knowledge_mode'>> &
+  Pick<QuestionCreate, 'knowledge_at' | 'agent_id'>;
+
+const DEFAULT_ASK: AskOptions = { answer_depth: 'fast', knowledge_mode: 'latest' };
+
+/** `agent_id` goes only when an agent was chosen: without it the system picks. */
+const askedBody = ({ agent_id, ...rest }: AskOptions) => ({
+  ...rest,
+  ...(agent_id ? { agent_id } : {}),
+});
+
 export const askQuestion = (
   text: string,
   conversationId: string | null,
-  opts?: { purpose?: string | null; sessionId?: string | null; answerDepth?: 'fast' | 'careful' },
+  opts?: { sessionId?: string | null; asked?: AskOptions },
 ) =>
   ok<QuestionAccepted>(
     api.POST('/v1/questions', {
       body: {
         text,
         conversation_id: conversationId,
-        knowledge_mode: 'latest',
-        answer_depth: opts?.answerDepth ?? 'fast',
+        ...askedBody(opts?.asked ?? DEFAULT_ASK),
         stream: true,
-        ...(opts?.purpose ? { purpose: opts.purpose } : {}),
         // The session the new conversation belongs to: an investigation runs its prepared plan.
         ...(opts?.sessionId ? { workspace_id: opts.sessionId } : {}),
       } satisfies QuestionCreate,

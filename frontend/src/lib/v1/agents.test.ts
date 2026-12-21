@@ -242,6 +242,29 @@ describe('agents and runs from the api', () => {
     expect(draft.warning).toBe('Ngoài quyền của bạn: Core banking.');
   });
 
+  it('counts the skills a template brought that the caller cannot see, never naming them', async () => {
+    const hidden = '01a29385-c795-72d7-a0ee-2617d4caa517';
+    server.use(
+      http.post('*/v1/agents:draft-from-text', () =>
+        HttpResponse.json({
+          goal: 'g',
+          autonomy: 'propose_approve',
+          checkpoints: [],
+          data_scope: {},
+          denied_actions: [],
+          limits: {},
+          model_by_task: {},
+          skill_ids: [],
+          template_ref: null,
+          tools: [],
+          out_of_scope: [hidden],
+        }),
+      ),
+    );
+    const draft = await draftAgent({ description: 'Mẫu' });
+    expect(draft.warning).toBe('Ngoài quyền của bạn: 1 kỹ năng không dùng được ở Data Space này.');
+  });
+
   it('sends a memory expiry as the date the api stores', async () => {
     let body: Record<string, unknown> = {};
     server.use(

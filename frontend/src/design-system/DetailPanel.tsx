@@ -2,11 +2,15 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 
+const TEXT_ENTRY =
+  'textarea, [contenteditable="true"], input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="number"], [type="tel"], [type="url"], [type="password"])';
+
 /** The open row's panel beside a manage table (pattern A); under 1280px it floats over the table. */
 export function DetailPanel({
   label,
   title,
   actions,
+  toolbar,
   onClose,
   width = 'md',
   children,
@@ -14,16 +18,19 @@ export function DetailPanel({
   label: string;
   title: ReactNode;
   actions?: ReactNode;
+  /** Kept above the scrolling body: a status line, tabs. */
+  toolbar?: ReactNode;
   onClose: () => void;
   width?: 'md' | 'lg';
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   // Focus follows a row someone opened (focus was in the page), never a page that opens one on
-  // load; closing gives it back to where it came from.
+  // load nor a panel that opens while someone types; closing gives it back to where it came from.
   useEffect(() => {
     const from = document.activeElement;
     if (!(from instanceof HTMLElement) || from === document.body) return;
+    if (from.matches(TEXT_ENTRY)) return;
     ref.current?.focus();
     return () => {
       if (from.isConnected) from.focus();
@@ -54,6 +61,7 @@ export function DetailPanel({
           <X className="size-4" strokeWidth={1.5} aria-hidden />
         </button>
       </header>
+      {toolbar}
       <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
     </aside>
   );

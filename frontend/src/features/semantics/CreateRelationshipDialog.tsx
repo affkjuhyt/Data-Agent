@@ -45,10 +45,12 @@ export function CreateRelationshipDialog({
   const fromColumns = useV1(
     ['getDatasetColumns', fromDataset],
     fromDataset ? () => getDatasetColumns(fromDataset) : null,
+    { keepPrevious: false },
   );
   const toColumns = useV1(
     ['getDatasetColumns', toDataset],
     toDataset ? () => getDatasetColumns(toDataset) : null,
+    { keepPrevious: false },
   );
   const create = useV1Mutation(createRelationship, {
     invalidates: [['getEntityModel'], ['getEntity']],

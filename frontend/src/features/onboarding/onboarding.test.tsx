@@ -3,6 +3,7 @@
  * onboarding's first agent, and the "how it works" guide.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
@@ -51,18 +52,23 @@ describe('DataSpacePicker', () => {
 });
 
 describe('OnboardingPage', () => {
-  it('opens on the first agent with the recommended template and starts its test run', async () => {
+  it('tries the first built-in template by id', async () => {
+    let sent: { template_ref: string } | undefined;
+    server.use(
+      http.post('*/v1/me/onboarding\\:try-agent', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
     const onFinish = vi.fn();
     wrap(<OnboardingPage onFinish={onFinish} />);
     expect(await screen.findByRole('heading', { name: 'Chọn agent đầu tiên' })).toBeInTheDocument();
     expect(
       screen.getByText(/Gói Ngân hàng đã kết nối Core banking, DWH và Sổ cái\./),
     ).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Agent Giám sát chỉ số/ })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: /Phân tích biến động/ })).toBeChecked();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Agent Báo cáo định kỳ/ }));
-    const run = screen.getByRole('button', { name: 'Chạy thử Agent Báo cáo định kỳ' });
-    fireEvent.click(run);
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy thử Phân tích biến động' }));
     await waitFor(() =>
       expect(onFinish).toHaveBeenCalledWith({
         area: 'agents',
@@ -70,6 +76,7 @@ describe('OnboardingPage', () => {
         id: 'run-onboarding-1',
       }),
     );
+    expect(sent?.template_ref).toBe('642241c5-26a1-547f-a73b-20c91b53ff47');
   });
 
   it('goes back to a step drawn elsewhere and records a skip', async () => {

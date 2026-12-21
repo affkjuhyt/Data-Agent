@@ -15,7 +15,9 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| AE-26 | lỗi: nút Nhanh/Kỹ không có tác dụng, `answer_depth` không tới worker | agent | | todo | `QuestionCreate` nhận; api và worker không đọc |
+| AE-33 | Ép input công cụ/phân tích vào hợp đồng (JSON-Schema) trước khi chạy | agent | | todo | Tham chiếu qModel (`docs/research/qmodel/io-contract-and-tracing.md`: testModelConfig đọc inputSchema.properties); bên cạnh hợp đồng đầu ra F5 |
+| AE-34 | Đường tắt catalog tất định trong router: "có chỉ số/bảng nào" trả bằng truy vấn catalog, không tốn lượt LLM | agent | | todo | Tham chiếu qOntology (`docs/research/qontology/ontology-driven-qa-and-mcp.md`: OmQaIntentRouter.catalogRoute) |
+| AE-35 | Làm giàu glossary planner: alias, viết tắt, nguồn cho mỗi thuật ngữ | agent | | todo | Tham chiếu qOntology (`docs/research/qontology/object-model-and-rules.md`: OmTermDO enName/alias/abbr/source); `design/agent.md` §5 |
 | AE-09 | Phân biệt tổng bằng 0 thật (`GENUINE_ZERO`) với kỳ không có dòng | agent | | todo | `present_gate` coi toàn số 0 như NULL |
 | AGC-07 | Output contract từng bước (cột, kiểu, đơn vị, shape) trước khi chạy, so lại với câu trả lời | agent | | todo | Bất biến 16; `plan.validate` mới kiểm DAG và cổng |
 | AGC-08 | Rà soát câu trả lời bằng một model khác, sau các kiểm theo luật | agent | | todo | `turn/act.py` rà bằng cùng vai `planner` |
@@ -36,6 +38,8 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
 | AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
+| AE-31 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | agent | | todo | Trang, `has_children` và kiểm đích đã có (UI-13); thiếu runtime ghi và kích trigger |
+| AE-32 | Validate SQL người nhập (câu đã duyệt, writeback) bằng AST tĩnh trong `sql_guard` | agent | | todo | Tham chiếu qData (`docs/research/qdata/data-quality.md`, `data-assets-api.md`: jsqlparser/Druid AST); bổ sung bên cạnh parse theo dialect (AUD-12) |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
@@ -45,6 +49,11 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| DF-33 | Điểm tin cậy theo nguồn chảy vào receipt + tie-break đa nguồn | data | | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/ingest-and-distribution.md`: IngestSourceDO.trustScore, CREDIBILITY_PRIORITY) |
+| DF-34 | Màn duyệt writeback tách máy-gợi-ý khỏi người-chốt, ghi nguồn từng ô (recommended/final per field) | data | | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/merge-golden-record.md`: MergePendingMasterFieldDO); correction gate F11, `design/data.md` §12 |
+| DF-35 | Cột output flag theo field + log truy cập có trace cho Data API đã publish | data | DF-32 | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/ingest-and-distribution.md`: DistServiceFieldDO.queryable/outputFlag, DistServiceCallLogDO) |
+| DF-36 | Chuẩn kiểu dữ liệu nghiệp vụ dùng lại ("data element" cấp Data Space: miền giá trị/regex/đơn vị/số lẻ) mà dimension+measure+glossary cùng trỏ tới | data | | todo | Tham chiếu qOntology (`docs/research/qontology/object-model-and-rules.md`: OmDataType) — khoảng trống lớn nhất lộ ra |
+| DF-37 | Metadata binding ngữ nghĩa→vật lý giàu hơn: cột-nhãn, cột-thời-gian, khoá; khai báo, duyệt được, kiểm tĩnh | data | | todo | Tham chiếu qOntology (`docs/research/qontology/data-binding.md`: AppSchemaMapping/AppAttributeMapping/AppRelationMapping) — KHÔNG lấy materialize Neo4j |
 | DF-22 | Job xoá bảng phiên bản quá `retained_until`, sau khi kiểm snapshot Parquet | data | | todo | `versioning.py` chỉ đánh dấu |
 | DF-23 | Hợp đồng dataset thành `broken` khi luật mức cao lỗi lặp lại | data | | todo | Hiện chỉ lệch schema làm `broken` |
 | DF-24 | Hoàn tác writeback từ snapshot đã giữ (UC-06-04 bước 5a) | data | | todo | `writeback_exec.py` giữ snapshot, chưa có đường hoàn tác |
@@ -52,6 +61,11 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-26 | Job nạp ghi lý do sao chép dữ liệu | data | | todo | Bất biến 15 |
 | DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
+| DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
+| DF-28 | "Hạn định nghiệp vụ" first-class: bộ lọc có tên, phiên bản, tổ hợp AND/OR/NOT, dùng lại qua nhiều metric | data | | todo | Tham chiếu qData (`warehouse-modeling.md`); nay điều kiện lọc nằm rải trong từng định nghĩa metric |
+| DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
+| DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
+| DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |
 | AN-08 | Kiểm chất lượng giá trị chiều: sai chính tả, trùng gần đúng, đề xuất gộp vào Review Inbox | data | | todo | |
 | KB-03 | Crawler áp `value_rules` của schema; `outlier`, `new_category` vào phát hiện drift | data | | todo | `value_rules` có trong API, crawler chưa đọc |
 | RES-20 | Agent soạn nháp request và mapping nguồn REST từ tài liệu API, người duyệt | data | | todo | Nguồn REST và nút thử đã có |
@@ -66,6 +80,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| AL-24 | Ghi dùng tài nguyên mỗi lượt chạy (cpu/mem/thời lượng) vào receipt/compute_run | analytics | | todo | Tham chiếu qModel (`docs/research/qmodel/compute-tasks.md`: ProcessResourceMonitor→resourceStatsJson); đọc từ cgroup/pod |
 | AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | | todo | Phát ở `agentic/tools/forecast.py` |
 | AL-19 | Phép tính của agent ghi `qa.compute_run` để replay xác nhận được | analytics | | todo | Bất biến 8; `turn/persist.py` chỉ niêm phong truy vấn |
 | AL-20 | Dự báo kiểm `scope_policy_hash` với chính sách của người hỏi | analytics | | todo | Hash đã ghi, chưa ai so |
@@ -80,6 +95,9 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| DI-28 | Guard index-ready theo embedding model: từ chối rõ khi vector index chưa rebuild đúng model, thay vì trả âm thầm sai | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`: OmQaVectorReindexService) |
+| DI-29 | RAG over-fetch rồi rerank: topK lớn khi bật rerank, hợp nhất weighted_score vs reranking_model | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6.3 |
+| DI-30 | Quan sát truy hồi: recall log mỗi query + segment enable (tắt một chunk) + hitCount | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6 |
 | KB-05 | Xung đột giữa hai tài liệu tự giải theo `resolution_rule` và thẩm quyền nguồn | documents | | todo | Hiện steward chọn; xung đột lúc trả lời đã tự giải |
 | AUD-10 | Claim đọc từ element của tài liệu, không từ 64 chunk × 2 000 ký tự | documents | | todo | `documents/claims.py` |
 | RES-14 | Tool `read_document` (đoạn lân cận) và `grep_documents`, giữ top-3 cho model | documents | | todo | |
@@ -125,9 +143,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
-| UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
-| UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |
+| UI-15 | Gỡ `resultSets.ts` và trường `resultSets` của tin nhắn Hỏi đáp | ui | | todo | Worker không gửi `__result_set`, không gì gán trường này; `EvidencePanel` (Sổ tay), `EvidenceStrip` (`RefusalCard`) và `answerLayout` (lệnh `/`) còn dùng, giữ |
 | UI-19 | Trang danh sách dùng `ManagePage`: CRUD, phân trang, lọc, tìm | ui | | todo | |
 | UI-20 | Chọn một bộ icon: `Icon` (svg của repo) hay `lucide-react` | ui | | chờ quyết định | Hai bộ đang dùng song song |
 | UI-21 | Gợi ý chủ động ngay trên màn, xem trước, bỏ qua được | ui | | todo | F10; mới có gợi ý kỹ năng |
@@ -139,11 +155,17 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-26 | Khối "Cần để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
 | UI-27 | Màn Kỹ năng: định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | ui | | todo | Chưa có `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
 | UI-28 | Quản trị · AI: định tuyến model frontier | ui | | todo | Chưa có `PUT /v1/admin/ai-settings/frontier_routing` |
+| UI-30 | Tạo và sửa thực thể (`POST`, `PATCH /v1/entities`) | api | | todo | Màn Semantic models chỉ tạo quan hệ và quyết định entity link |
+| UI-31 | Trường `domain` của chỉ số | api | | todo | Mọi dòng đang rỗng nên bộ lọc domain đã bỏ |
+| UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
+| UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
+| UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
 
 ## 8. Đánh giá
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| EV-22 | Cổng readiness/chất lượng khai báo bằng luật + động cơ thuần, viết dạng property test | eval | | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/quality-and-rules.md`: RuleQualityDO + MergeQualityChecker) |
 | EV-03 | Chứng nhận 13 metric DS-TLC qua maker-checker | evaluation | | todo | Việc của người duyệt; `make approve-space` |
 | EV-09 | Lượt golden 60 case trên cụm; tín hiệu `flag_conflict` từ agent | evaluation | EV-03 | doing | Harness và scorer đã có |
 | EV-12 | `gate.py` đọc retrieval, agent-eval, golden, causal; metric vắng là trượt | evaluation | EV-09 | todo | `thresholds.json` chưa có các tier này |
@@ -165,6 +187,8 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| PL-38 | Nhãn "đổi gì" (change-digest) tất định trên lịch sử phiên bản semantic model/metric/skill/forecast | platform | | todo | Tham chiếu qModel (`docs/research/qmodel/io-contract-and-tracing.md`: ModelVersionDigestEnum/fillDigest) |
+| PL-39 | Công cụ/connector HTTP ngoài có làm mới token động (secret qua OpenBao) | platform | | todo | Tham chiếu qModel (`docs/research/qmodel/io-contract-and-tracing.md`: fetchDynamicToken/extractByPath) |
 | PL-04 | Backup OpenBao, cảnh báo khi job backup lỗi, drill khôi phục đè cụm thật | platform | | doing | Postgres, MinIO, Qdrant và `make restore-drill` đã có |
 | PL-06 | OTel → collector → Tempo, một câu hỏi là một trace xuyên khối | platform | | todo | |
 | PL-10 | gVisor `RuntimeClass` cho `python-sandbox`, kèm escape test | platform | | todo | Preflight chỉ báo có hay không |

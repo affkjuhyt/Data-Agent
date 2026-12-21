@@ -6539,6 +6539,28 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "check_result",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "pending_change",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -10835,6 +10857,17 @@
      "pii": false
     },
     {
+     "name": "answer_depth",
+     "type": "text",
+     "not_null": true,
+     "default": "'fast'",
+     "unique": false,
+     "comment": "Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "status",
      "type": "text",
      "not_null": true,
@@ -10866,6 +10899,28 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "agent_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → agent.agent_def: agent đã trả lời",
+     "fk": null,
+     "logic_ref": "agent.agent_def",
+     "pii": false
+    },
+    {
+     "name": "agent_config_version",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "phiên bản cấu hình đã trả lời",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -10883,6 +10938,10 @@
     },
     {
      "kind": "check",
+     "sql": "CHECK (answer_depth IN ('fast','careful'))"
+    },
+    {
+     "kind": "check",
      "sql": "CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed'))"
     },
     {
@@ -10896,6 +10955,10 @@
     {
      "kind": "fk",
      "sql": "FOREIGN KEY (parent_question_id) REFERENCES qa.question(id)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK ((agent_id IS NULL) = (agent_config_version IS NULL))"
     }
    ],
    "indexes": [],
@@ -11414,7 +11477,7 @@
      "not_null": true,
      "default": "'open'",
      "unique": false,
-     "comment": "open, in_review, confirmed, rejected",
+     "comment": "open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -11494,7 +11557,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (status IN ('open','in_review','confirmed','rejected'))"
+     "sql": "CHECK (status IN ('open','in_review','confirmed','rejected','superseded'))"
     },
     {
      "kind": "check",
@@ -11511,6 +11574,13 @@
      "method": "btree",
      "expr": "status",
      "where": "status IN ('open','in_review')",
+     "comment": null
+    },
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "answer_id, user_id",
+     "where": "rating IN ('up','down') AND status = 'open'",
      "comment": null
     }
    ],
@@ -13455,6 +13525,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "suggested_questions",
+     "type": "jsonb",
+     "not_null": true,
+     "default": "'[]'",
+     "unique": false,
+     "comment": "câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -13481,9 +13562,136 @@
     {
      "kind": "check",
      "sql": "CHECK ((status = 'locked') = (status_before_lock IS NOT NULL))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (jsonb_typeof(suggested_questions) = 'array')"
     }
    ],
    "indexes": [],
+   "partition": null,
+   "immutable": false,
+   "notes": []
+  },
+  {
+   "schema": "agent",
+   "name": "agent_template",
+   "qualified": "agent.agent_template",
+   "description": "Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.",
+   "use_cases": [
+    "UC-08-01",
+    "UC-13-01"
+   ],
+   "columns": [
+    {
+     "name": "name",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Tên mẫu",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "description",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "analysis, monitor, report, reconcile, data_prep, data_quality, document, custom",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "config",
+     "type": "jsonb",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Bản chụp cấu hình: goal, skill_ids, autonomy, checkpoints, denied_actions, limits, model_by_task, tools; không có data_scope",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "from_agent_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Agent mà mẫu được lưu từ đó; không có khoá ngoại",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "use_count",
+     "type": "integer",
+     "not_null": true,
+     "default": "0",
+     "unique": false,
+     "comment": "Số agent đã tạo từ mẫu",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "deleted_at",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Xoá mềm",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by"
+   ],
+   "constraints": [
+    {
+     "kind": "check",
+     "sql": "CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (NOT (config ? 'data_scope'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (use_count >= 0)"
+    }
+   ],
+   "indexes": [
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "org_id, created_at",
+     "where": "deleted_at IS NULL",
+     "comment": null
+    }
+   ],
    "partition": null,
    "immutable": false,
    "notes": []
@@ -14630,6 +14838,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "goal",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -14673,6 +14892,10 @@
     {
      "kind": "check",
      "sql": "CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (goal IS NULL OR is_test)"
     }
    ],
    "indexes": [
@@ -16687,7 +16910,7 @@
    "constraints": [
     {
      "kind": "check",
-     "sql": "CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary'))"
+     "sql": "CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity'))"
     },
     {
      "kind": "check",
@@ -17121,7 +17344,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent'))"
+     "sql": "CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback','entity'))"
     },
     {
      "kind": "check",
@@ -27572,7 +27795,7 @@
      "not_null": true,
      "default": null,
      "unique": false,
-     "comment": "not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex (DF-07: mỗi kind một expectation GX, libs/quality_vocab)",
+     "comment": "not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex, decimal_precision, time_order (mỗi kind một expectation GX, libs/quality_vocab; DF-29 thêm hai kind cuối)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -27633,7 +27856,7 @@
    "constraints": [
     {
      "kind": "check",
-     "sql": "CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex'))"
+     "sql": "CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql','compound_unique','match_regex','decimal_precision','time_order'))"
     },
     {
      "kind": "check",

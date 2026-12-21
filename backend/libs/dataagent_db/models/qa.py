@@ -116,6 +116,11 @@ class Question(Base):
     purpose: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Mục đích khai báo, dùng cho BR-59"
     )
+    answer_depth: Mapped[str] = mapped_column(
+        Text,
+        server_default=sql_text("'fast'"),
+        comment="Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn",
+    )
     status: Mapped[str] = mapped_column(
         Text,
         server_default=sql_text("'received'"),
@@ -126,6 +131,12 @@ class Question(Base):
     )
     answered_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, comment="logic → agent.agent_def: agent đã trả lời"
+    )
+    agent_config_version: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="phiên bản cấu hình đã trả lời"
     )
 
 
@@ -278,7 +289,9 @@ class Feedback(Base):
     expected_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        Text, server_default=sql_text("'open'"), comment="open, in_review, confirmed, rejected"
+        Text,
+        server_default=sql_text("'open'"),
+        comment="open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)",
     )
     reviewer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     decided_at: Mapped[datetime.datetime | None] = mapped_column(

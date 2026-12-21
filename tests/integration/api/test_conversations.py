@@ -141,6 +141,39 @@ async def test_conversation_detail_lists_turns_in_seq(world: World, seed: Seed) 
         assert other_space.status_code == 404
 
 
+async def test_each_turn_says_how_it_was_asked(world: World) -> None:
+    async with api_for(world) as api:
+        first = await ask(api, world, text="Doanh thu?")
+        conversation = first["conversation_id"]
+        await ask(
+            api,
+            world,
+            text="Số đã chốt?",
+            conversation_id=conversation,
+            answer_depth="careful",
+            knowledge_mode="period_close",
+        )
+        await ask(
+            api,
+            world,
+            text="Như tại 01/12?",
+            conversation_id=conversation,
+            knowledge_mode="at",
+            knowledge_at="2026-12-01T10:00:00Z",
+        )
+        detail = await api.get(f"/v1/conversations/{conversation}", headers=as_(world, "asker"))
+        assert detail.status_code == 200, detail.text
+        asked = [
+            (t["answer_depth"], t["knowledge_mode"], t["knowledge_at"])
+            for t in detail.json()["turns"]
+        ]
+        assert asked == [
+            ("fast", "latest", None),
+            ("careful", "period_close", None),
+            ("fast", "at", "2026-12-01T10:00:00Z"),
+        ]
+
+
 async def two_conversations(api: httpx.AsyncClient, world: World) -> tuple[str, str]:
     first = await ask(api, world, text="Câu A")
     second = await ask(api, world, text="Câu B")

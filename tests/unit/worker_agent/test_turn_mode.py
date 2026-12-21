@@ -36,9 +36,16 @@ def _world(
     text: str,
     allowed: bool = True,
     prepared: Any = None,
-    purpose: str | None = None,
+    answer_depth: str = "fast",
+    agent_id: uuid.UUID | None = None,
 ) -> None:
-    question = SimpleNamespace(conversation_id=uuid.uuid4(), text=text, purpose=purpose)
+    question = SimpleNamespace(
+        conversation_id=uuid.uuid4(),
+        text=text,
+        purpose=None,
+        answer_depth=answer_depth,
+        agent_id=agent_id,
+    )
     conversation = SimpleNamespace(data_space_id=uuid.uuid4(), user_id=uuid.uuid4())
     monkeypatch.setattr(turn_mode, "scoped_session", lambda *_a: _Session(question, conversation))
 
@@ -74,13 +81,10 @@ async def test_every_question_goes_to_the_agent(monkeypatch: pytest.MonkeyPatch,
 
 
 async def test_the_explicit_flags_are_engine_modes(monkeypatch: pytest.MonkeyPatch) -> None:
-    deep = Event(
-        uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {"depth": "deep"}
-    )
-    _world(monkeypatch, text="Doanh thu năm 2013")
-    assert (await turn_mode.decide(deep, uuid.uuid4())).reason == "DEEP"
-    _world(monkeypatch, text="Doanh thu năm 2013", prepared=object())
     event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    _world(monkeypatch, text="Doanh thu năm 2013", answer_depth="careful")
+    assert (await turn_mode.decide(event, uuid.uuid4())).reason == "DEEP"
+    _world(monkeypatch, text="Doanh thu năm 2013", prepared=object())
     assert await turn_mode.decide(event, uuid.uuid4()) == turn_mode.TurnMode(
         "agentic", "INVESTIGATION"
     )
@@ -104,3 +108,9 @@ async def test_an_edited_plan_and_a_scoped_eval_run_are_labelled(
         {"data_scope": {"metrics": ["DOANH_THU"]}},
     )
     assert await turn_mode.decide(scoped, uuid.uuid4()) == turn_mode.TurnMode("agentic", "SCOPED")
+
+
+async def test_a_question_asked_of_an_agent_is_scoped(monkeypatch: pytest.MonkeyPatch) -> None:
+    _world(monkeypatch, text="Doanh thu năm 2013", agent_id=uuid.uuid4())
+    plain = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    assert await turn_mode.decide(plain, uuid.uuid4()) == turn_mode.TurnMode("agentic", "SCOPED")

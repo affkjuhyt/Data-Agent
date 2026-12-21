@@ -9,7 +9,6 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { KpiCard } from '../../design-system/KpiCard';
 import { ManagePage } from '../../design-system/ManagePage';
 import { Notice } from '../../design-system/Notice';
-import { Select } from '../../design-system/Select';
 import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Tabs } from '../../design-system/Tabs';
@@ -17,6 +16,7 @@ import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatNumber } from '../../lib/formatVN';
+import { deploymentStatus } from '../../lib/v1/agentControl';
 import {
   gateRules,
   loadReview,
@@ -82,6 +82,14 @@ export default function EvaluatePage() {
     setCurrent(undefined);
     setTab('current');
   }, [routeId]);
+  // An agent with nothing rolling or waiting has only its eval runs to show.
+  useEffect(() => {
+    if (routeId && loaded.data === null) setTab('timeline');
+  }, [routeId, loaded.data]);
+  const deployedAgents = useMemo(() => {
+    const all = [...(review.data?.rolling ?? []), ...(review.data?.pending ?? [])];
+    return [...new Map(all.map((d) => [d.agent_id, d.agent_name])).entries()];
+  }, [review.data]);
 
   const state = { ...loaded, data: current !== undefined ? current : loaded.data };
   const rollout = state.data ?? undefined;
@@ -140,16 +148,13 @@ export default function EvaluatePage() {
       <div className="flex min-h-full flex-col">
         {header}
         {routeId ? (
-          <AsyncRegion
-            state={state}
-            what="phiên bản đang thử"
-            isEmpty={(r) => r === null}
-            empty={<NoActiveVersion />}
-          >
-            {(r) => r && <EvalTimeline agentId={r.agent_id} canEdit={canSteward} />}
+          <AsyncRegion state={state} what="phiên bản đang thử">
+            {(r) => <EvalTimeline agents={[[r?.agent_id ?? routeId, '']]} canEdit={canSteward} />}
           </AsyncRegion>
         ) : (
-          <AgentTimeline review={review} canEdit={canSteward} />
+          <AsyncRegion state={review} what="các đợt triển khai">
+            {() => <EvalTimeline agents={deployedAgents} canEdit={canSteward} />}
+          </AsyncRegion>
         )}
       </div>
     );
@@ -308,7 +313,7 @@ function Header({
           {back}
           {live && r.baseline_version !== null && (
             <Button kind="ghost" loading={sending} onClick={onRollback}>
-              Quay lại v{r.baseline_version}
+              Quay lui về v{r.baseline_version}
             </Button>
           )}
           {live &&
@@ -347,15 +352,7 @@ const NoActiveVersion = () =>
       'Agent này không có phiên bản nào đang triển khai. Khi có phiên bản mới, nó chạy bộ đánh giá rồi nhận một phần lượt chạy thật trước khi thay phiên bản cũ.',
   });
 
-const DEPLOYMENT_STATUS = {
-  rolling: { tone: 'info', label: 'Đang triển khai' },
-  pending_approval: { tone: 'warning', label: 'Chờ duyệt' },
-} as const;
-const statusOf = (d: Deployment) =>
-  DEPLOYMENT_STATUS[d.status as keyof typeof DEPLOYMENT_STATUS] ?? {
-    tone: 'neutral' as const,
-    label: d.status,
-  };
+const statusOf = (d: Deployment) => deploymentStatus(d.status);
 
 function DeploymentList({
   state,
@@ -380,7 +377,7 @@ function DeploymentList({
   const cards = [
     ['Đang triển khai', data?.rolling.length],
     ['Chờ duyệt', data?.pending.length],
-    ['Rollback 30 ngày', data?.rolledBackCount],
+    ['Quay lui 30 ngày', data?.rolledBackCount],
   ] as const;
   return (
     <>
@@ -439,46 +436,6 @@ function DeploymentList({
         ]}
       />
     </>
-  );
-}
-
-/** The timeline of the list view needs an agent: the one of a deployment in the table. */
-function AgentTimeline({
-  review,
-  canEdit,
-}: {
-  review: ReturnType<typeof useV1<Awaited<ReturnType<typeof loadReview>>>>;
-  canEdit: boolean;
-}) {
-  const [chosen, setChosen] = useState<string>();
-  const agents = useMemo(() => {
-    const all = [...(review.data?.rolling ?? []), ...(review.data?.pending ?? [])];
-    return [...new Map(all.map((d) => [d.agent_id, d.agent_name])).entries()];
-  }, [review.data]);
-  const agentId = chosen ?? agents[0]?.[0];
-  return (
-    <AsyncRegion
-      state={review}
-      what="các đợt triển khai"
-      isEmpty={() => agents.length === 0}
-      empty={<NoDeployments />}
-    >
-      {() => (
-        <>
-          {agents.length > 1 && (
-            <div className="px-da-3xl pt-da-xl">
-              <Select<string>
-                label="Agent"
-                options={agents.map(([value, label]) => ({ value, label }))}
-                value={agentId ?? ''}
-                onChange={setChosen}
-              />
-            </div>
-          )}
-          {agentId && <EvalTimeline key={agentId} agentId={agentId} canEdit={canEdit} />}
-        </>
-      )}
-    </AsyncRegion>
   );
 }
 

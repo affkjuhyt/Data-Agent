@@ -16,6 +16,7 @@
     "parent_question_id": false,
     "conversation_id": false,
     "workspace_id": false,
+    "agent_id": false,
     "stream": false
    },
    "query": [],
@@ -38,11 +39,19 @@
      "validation_failed"
     ],
     [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ],
+    [
      429,
      "rate_limited"
     ]
    ],
-   "request_text": "text*, as_of, knowledge_mode, answer_depth, knowledge_at, purpose, parent_question_id, conversation_id, workspace_id, stream"
+   "request_text": "text*, as_of, knowledge_mode, answer_depth, knowledge_at, purpose, parent_question_id, conversation_id, workspace_id, agent_id, stream"
   },
   "GET /v1/questions/{id}": {
    "group": "Hỏi đáp",
@@ -51,7 +60,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Question. Kèm plan hiện hành và answer_id khi đã trả lời",
+   "returns": "Question. Kèm plan hiện hành và answer_id khi đã trả lời. Kèm agent đã trả lời (id, tên, phiên bản) khi hỏi theo agent",
    "errors": [
     [
      404,
@@ -316,11 +325,33 @@
    "returns": "Feedback",
    "errors": [
     [
+     409,
+     "invalid_state"
+    ],
+    [
      422,
      "validation_failed"
     ]
    ],
    "request_text": "rating*, error_kind, expected_value, comment"
+  },
+  "GET /v1/feedback": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [
+    "id",
+    "rating",
+    "status",
+    "error_kind",
+    "from",
+    "to"
+   ],
+   "returns": "200, FeedbackPage: items (Feedback kèm question, answer_summary che số theo quyền người đọc, conversation_deleted, reporter_name, numbers_hidden, has_receipt), mới nhất trước; ?id chỉ dòng đó, cùng phạm vi; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded",
+   "errors": [],
+   "request_text": "?id, ?rating, ?status, ?error_kind, ?from, ?to"
   },
   "PATCH /v1/feedback/{id}": {
    "group": "Hỏi đáp",
@@ -334,6 +365,10 @@
    "query": [],
    "returns": "Feedback",
    "errors": [
+    [
+     403,
+     "forbidden"
+    ],
     [
      409,
      "invalid_state"
@@ -351,17 +386,27 @@
     "Hỏi đáp"
    ],
    "body": {
-    "eval_set_id": true
+    "eval_set_id": true,
+    "expected": false,
+    "expected_action": false
    },
    "query": [],
-   "returns": "EvalItem",
+   "returns": "EvalItem; expected mặc định là expected_value của người báo, expected_action mặc định answer",
    "errors": [
+    [
+     403,
+     "forbidden"
+    ],
     [
      409,
      "invalid_state"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "eval_set_id*"
+   "request_text": "eval_set_id*, expected, expected_action"
   },
   "POST /v1/answers/{id}/exports": {
    "group": "Hỏi đáp",
@@ -4057,6 +4102,115 @@
    ],
    "request_text": "—"
   },
+  "POST /v1/entities": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "code": true,
+    "name": true,
+    "description": false,
+    "primary_dataset_id": true,
+    "key_columns": true
+   },
+   "query": [],
+   "returns": "201, Entity ở draft kèm pending_change (create); phát entity.created",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "code*, name*, description, primary_dataset_id*, key_columns*"
+  },
+  "PATCH /v1/entities/{key}": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "name": false,
+    "description": false,
+    "primary_dataset_id": false,
+    "key_columns": false
+   },
+   "query": [],
+   "returns": "Bản draft: 200, sửa thẳng và gửi duyệt lại (entity.created). Bản active: 202, dòng giữ nguyên, pending_change (update), phát entity.change_requested kèm before, after, base_updated_at. Chỉ trường gửi lên được tính; description null là xoá. If-Match (ETag của GET) bắt buộc",
+   "errors": [
+    [
+     428,
+     "precondition_required"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     409,
+     "pending_change"
+    ],
+    [
+     409,
+     "in_use"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "name, description, primary_dataset_id, key_columns"
+  },
+  "POST /v1/entities/{key}:submit": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "202, Entity kèm pending_change (create); phát entity.created",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     409,
+     "pending_change"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/entities/{key}:retire": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {
+    "reason": true
+   },
+   "query": [],
+   "returns": "202, Entity (vẫn active cho tới khi đề xuất được chấp nhận) kèm pending_change (retire); phát entity.retire_requested",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     409,
+     "pending_change"
+    ],
+    [
+     409,
+     "in_use"
+    ]
+   ],
+   "request_text": "reason*"
+  },
   "GET /v1/examples": {
    "group": "Lớp ngữ cảnh",
    "groups": [
@@ -5548,7 +5702,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Trạng thái hướng dẫn bắt đầu, các bước và mẫu agent",
+   "returns": "Trạng thái hướng dẫn bắt đầu và các bước; mẫu agent lấy ở GET /v1/agent-templates",
    "errors": [
     [
      403,
@@ -5588,14 +5742,14 @@
     "template_ref": true
    },
    "query": [],
-   "returns": "Tạo agent mẫu và khởi chạy lượt thử",
+   "returns": "Tạo agent từ mẫu (cấu hình đầy đủ, tính một lượt dùng mẫu) và khởi chạy lượt thử",
    "errors": [
     [
      422,
      "invalid_request"
     ]
    ],
-   "request_text": "template_ref*"
+   "request_text": "template_ref* (id mẫu)"
   },
   "POST /v1/data-spaces": {
    "group": "Quản trị",
@@ -6452,11 +6606,12 @@
    "query": [
     "status",
     "kind",
-    "owner"
+    "owner",
+    "askable"
    ],
-   "returns": "Danh sách AgentDef. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng",
+   "returns": "Danh sách AgentDef; ?askable=true chỉ giữ agent đang chạy và có phiên bản cấu hình. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng",
    "errors": [],
-   "request_text": "?status, ?kind, ?owner"
+   "request_text": "?status, ?kind, ?owner, ?askable"
   },
   "POST /v1/agents:draft-from-text": {
    "group": "Agent",
@@ -6468,8 +6623,13 @@
     "template_ref": false
    },
    "query": [],
-   "returns": "AgentConfig. Trả cấu hình đề xuất (chưa lưu); phần vượt quyền chủ sở hữu được đánh dấu",
-   "errors": [],
+   "returns": "AgentConfig. Trả cấu hình đề xuất (chưa lưu); có template_ref thì là ảnh chụp của mẫu, kỹ năng không thấy được nằm ở out_of_scope, và không tính lượt dùng mẫu",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
    "request_text": "description*, template_ref"
   },
   "POST /v1/agents": {
@@ -6486,7 +6646,7 @@
     "config": false
    },
    "query": [],
-   "returns": "AgentDef. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147)",
+   "returns": "AgentDef kèm skipped_skills. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147). Có template_ref mà không có config thì cấu hình lấy từ mẫu, bỏ kỹ năng Data Space này không thấy (skipped_skills); tính một lượt dùng mẫu",
    "errors": [
     [
      409,
@@ -6495,6 +6655,10 @@
     [
      403,
      "policy_denied"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "code*, name*, kind*, template_ref, monthly_budget, config"
@@ -6517,17 +6681,26 @@
    ],
    "body": {
     "name": false,
-    "monthly_budget": false
+    "monthly_budget": false,
+    "suggested_questions": false
    },
    "query": [],
-   "returns": "AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè",
+   "returns": "AgentDef. suggested_questions: tối đa 6 câu, mỗi câu 1-300 ký tự sau khi cắt khoảng trắng, không trùng, không null; không theo phiên bản cấu hình. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     428,
+     "precondition_required"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "name, monthly_budget"
+   "request_text": "name, monthly_budget, suggested_questions"
   },
   "GET /v1/agents/{id}/configs": {
    "group": "Agent",
@@ -6587,12 +6760,13 @@
    ],
    "body": {
     "config_version": false,
-    "as_of": false
+    "as_of": false,
+    "goal": false
    },
    "query": [],
    "returns": "202, Location tới agent_run. is_test = true; công cụ ghi và gửi chạy giả lập",
    "errors": [],
-   "request_text": "config_version, as_of"
+   "request_text": "config_version, as_of, goal"
   },
   "POST /v1/agents/{id}/eval-runs": {
    "group": "Agent",
@@ -6696,11 +6870,12 @@
     "from",
     "to",
     "parent_run_id",
-    "has_children"
+    "has_children",
+    "is_test"
    ],
-   "returns": "Danh sách AgentRun. has_children = true chỉ lấy lượt có lượt con",
+   "returns": "Danh sách AgentRun. has_children = true chỉ lấy lượt có lượt con; is_test lọc lượt chạy thử",
    "errors": [],
-   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id, ?has_children"
+   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id, ?has_children, ?is_test"
   },
   "GET /v1/runs/{id}": {
    "group": "Agent",
@@ -6965,6 +7140,150 @@
     ]
    ],
    "request_text": "—"
+  },
+  "GET /v1/agent-templates": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [
+    "q",
+    "source"
+   ],
+   "returns": "Danh sách mẫu: ba mẫu dựng sẵn ở trang đầu, rồi mẫu của tổ chức theo created_at giảm dần; counts theo nguồn, không tính ?source",
+   "errors": [],
+   "request_text": "?q, ?source"
+  },
+  "GET /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Mẫu, kèm cấu hình và từng kỹ năng có thấy được trong Data Space này hay không",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/agents/{id}:save-as-template": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "name": false,
+    "description": false,
+    "config_version": false
+   },
+   "query": [],
+   "returns": "201, mẫu của tổ chức: ảnh chụp cấu hình đang chạy (hoặc config_version), không có data_scope; ghi audit agent_template.saved",
+   "errors": [
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "name, description, config_version"
+  },
+  "PATCH /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "name": false,
+    "description": false
+   },
+   "query": [],
+   "returns": "Mẫu. If-Match (ETag của GET) bắt buộc; chỉ người tạo sửa",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ],
+    [
+     412,
+     "precondition_failed"
+    ],
+    [
+     428,
+     "precondition_required"
+    ]
+   ],
+   "request_text": "name, description"
+  },
+  "DELETE /v1/agent-templates/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Xoá mềm; người tạo hoặc admin",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     403,
+     "forbidden"
+    ],
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/agents/{id}:copy": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "code": true,
+    "name": true
+   },
+   "query": [],
+   "returns": "201, AgentDef kèm skipped_skills: bản nháp của người gọi trong cùng Data Space, cấu hình = phiên bản đang chạy kể cả data_scope, bỏ kỹ năng cá nhân của người khác; không chép trigger, bộ nhớ, ngân sách, lượt chạy; ghi audit agent.copied",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "conflict"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "code*, name*"
   },
   "GET /v1/crawl-sources": {
    "group": "Thu thập",

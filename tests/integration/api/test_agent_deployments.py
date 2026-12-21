@@ -1,5 +1,5 @@
-"""Deployments listed and read, an agent edited and retired, runs that have children (UI-13 §5)
-against PostgreSQL."""
+"""Deployments listed, read and rolled back, an agent edited and retired, and runs that have
+children, against PostgreSQL."""
 
 from __future__ import annotations
 
@@ -153,6 +153,31 @@ async def test_get_deployment(world: World, seed: Seed) -> None:
         assert got.headers["etag"]
         unknown = await api.get(f"/v1/deployments/{uuid.uuid4()}", headers=headers(world))
         assert unknown.status_code == 404, unknown.text
+
+
+async def test_rollback_refused_for_a_deployment_not_serving_now(world: World, seed: Seed) -> None:
+    async with client(world) as api:
+        agent = await new_agent(api, world)
+        older = deployment(seed, world, agent["id"], "completed")
+        newer = deployment(seed, world, agent["id"], "rolling", 2)
+        execute(
+            seed,
+            "UPDATE agent.agent_deployment SET created_at = now() - interval '1 day' WHERE id = %s",
+            older,
+        )
+        refused = await api.post(
+            f"/v1/deployments/{older}:rollback", headers=headers(world), json={"reason": "x"}
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "invalid_state"
+        assert (await api.get(f"/v1/deployments/{older}", headers=headers(world))).json()[
+            "status"
+        ] == "completed"
+        # The one serving now is not refused for this reason (it has no earlier version here).
+        serving = await api.post(
+            f"/v1/deployments/{newer}:rollback", headers=headers(world), json={"reason": "x"}
+        )
+        assert serving.status_code == 409 and "earlier version" in serving.text
 
 
 # ---------------------------------------------------------------- PATCH /v1/agents/{id}
@@ -328,7 +353,8 @@ async def test_runs_has_children(world: World, seed: Seed) -> None:
     async with client(world) as api:
         agent = await new_agent(api, world)
         lead = await new_run(api, world, agent["id"])
-        alone = await new_run(api, world, agent["id"])
+        other_agent = await new_agent(api, world)
+        alone = await new_run(api, world, other_agent["id"])
         child = str(
             seed.row(
                 "agent.agent_run",

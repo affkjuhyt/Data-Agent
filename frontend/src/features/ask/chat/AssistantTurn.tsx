@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
@@ -14,20 +14,22 @@ import { ExportDialog } from '../components/ExportDialog';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
+import { useOpenTurnPanel } from '../hooks/useTurnPanel';
 import { answerTrust } from '../trust';
 import type { ReadingChip } from '../interpretation';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
 import { isComposed } from './blocks/ComposedBlocks';
 import { AnswerBlocks } from './blocks/AnswerBlocks';
 import { HowCalculated } from './HowCalculated';
-import { StepTimeline } from './StepTimeline';
+import { stepsSummary, useElapsedSeconds } from './StepTimeline';
 import { TurnFooter } from './TurnFooter';
 
 /*
  * One turn, top to bottom (docs/design/ui.md §5.4): the number and chart as soon as a
  * block arrives, a single "Đang tính" line while nothing has arrived, why and citations inside
- * the blocks, "Cách tính" closed, "Cách làm" closed, the next questions, the footer.
+ * the blocks, "Cách tính" closed, one "Cách làm" line, the next questions, the footer.
  * The trust label sits on the first metric figure. A turn with no metric card keeps it here.
+ * The steps, SQL and document passages open in the turn panel (Thread binds it to this turn).
  */
 
 /** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
@@ -45,24 +47,11 @@ const TRUST_DOT = {
   neutral: 'neutral',
 } as const;
 
-/** Seconds since the turn's first step, ticking while it runs. */
-function useElapsedSeconds(running: boolean, since: string | undefined) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  const start = since ? Date.parse(since) : NaN;
-  return Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
-}
-
 export function AssistantTurn({
   message,
   busy,
   onRetry,
   onEditReading,
-  onReport,
   onReceipt,
   onSaveKnowledge,
   onSaveSession,
@@ -70,21 +59,17 @@ export function AssistantTurn({
   onAnswerClarification,
   onRetryRefusal,
   onRephrase,
-  onOpenCitation,
   onExportCsv,
   onOpenExplore,
+  onOpenAgent,
   answeredWith,
-  reported = false,
 }: {
   /** The question that answered this turn's question back: the card is then read only. */
   answeredWith?: string;
   message: AskMessage;
   busy: boolean;
-  /** The reader reported this answer: it shows "Đang kiểm tra" until it is reviewed. */
-  reported?: boolean;
   onRetry: (id: string) => void;
   onEditReading?: (id: string, chip: ReadingChip, value: string) => Promise<void>;
-  onReport: (message: AskMessage) => void;
   onReceipt: (answerId: string) => void;
   onSaveKnowledge?: (answerId: string) => void;
   onSaveSession?: (message: AskMessage) => void;
@@ -92,10 +77,11 @@ export function AssistantTurn({
   onAnswerClarification: (id: string, reply: ClarificationReply) => void;
   onRetryRefusal?: () => void;
   onRephrase?: () => void;
-  onOpenCitation?: (citation: Citation) => void;
   onExportCsv?: (message: AskMessage) => void;
   /** "Mở trong Khám phá" on a chart or table of the answer (E3). */
   onOpenExplore?: (handoff: ExploreHandoff) => void;
+  /** The badge "Trả lời bởi …" opens the agent's page. */
+  onOpenAgent?: (id: string) => void;
 }) {
   const running = message.status === 'streaming';
   const failed = message.status === 'error';
@@ -103,6 +89,9 @@ export function AssistantTurn({
   const hasBlocks = (message.blocks?.length ?? 0) > 0;
   const [picked, setPicked] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [reportedNow, setReportedNow] = useState(false);
+  // Under review by the server's word (it ends with the decision), or just reported here.
+  const reported = reportedNow || Boolean(message.underReview);
   const run = message.evidence?.runs[0] ?? null;
   // Every finished answer carries a trust label (invariant 14): the one the server gave, else the
   // one its runs and citations imply, down to "no evidence".
@@ -121,26 +110,36 @@ export function AssistantTurn({
   const waiting =
     running && !hasBlocks && !message.content && !message.refusal && !message.clarification;
 
-  const timeline = (
-    <StepTimeline
-      steps={message.steps ?? []}
-      running={running}
-      durationMs={message.durationMs}
-      recorded={message.stepsRecorded !== false}
-      // "Đang chờ làm rõ từ người hỏi" is no longer so once the question back is answered.
-      operatorWhy={
-        message.clarification && answeredWith !== undefined ? undefined : message.operatorWhy
-      }
-    />
+  const openPanel = useOpenTurnPanel();
+  // A document's passage is read in the panel's Nguồn tab.
+  const openCitation = openPanel
+    ? (c: Citation) => c.type === 'document' && openPanel('sources', String(c.index))
+    : undefined;
+  const steps = message.steps ?? [];
+  // While the turn runs its live steps stay one click away, before and after the first block.
+  const runningLine = (label: string) => (
+    <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
+      {label}
+      {elapsed !== null ? ` · ${elapsed} giây` : ''}
+      {openPanel && (
+        <>
+          {' · '}
+          <Button
+            kind="ghost"
+            size="sm"
+            onClick={() => openPanel('steps')}
+            className="h-auto px-0 py-0 align-baseline text-primary da-body"
+          >
+            Xem các bước
+          </Button>
+        </>
+      )}
+    </p>
   );
 
   return (
     <article className="flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
-      {waiting && (
-        <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
-          Đang tính{elapsed !== null ? ` · ${elapsed} giây` : ''}
-        </p>
-      )}
+      {waiting && runningLine('Đang tính')}
 
       {message.refusal ? (
         <RefusalCard
@@ -169,7 +168,7 @@ export function AssistantTurn({
           )}
           <AnswerBlocks
             message={message}
-            onOpenCitation={onOpenCitation}
+            onOpenCitation={openCitation}
             onExportCsv={onExportCsv ? () => onExportCsv(message) : undefined}
             onSaveToSession={onSaveSession ? () => onSaveSession(message) : undefined}
             onPick={message.drill && finished && !busy ? setPicked : undefined}
@@ -189,6 +188,12 @@ export function AssistantTurn({
           </p>
         )
       )}
+
+      {running &&
+        !waiting &&
+        !message.refusal &&
+        !message.clarification &&
+        runningLine('Vẫn đang làm')}
 
       {message.drill && finished && (
         <DrillPicker
@@ -212,7 +217,19 @@ export function AssistantTurn({
         />
       )}
 
-      {!running && timeline}
+      {!running && openPanel && (steps.length > 0 || message.stepsRecorded === false) && (
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="sparkles"
+          onClick={() => openPanel('steps')}
+          className="w-fit max-w-full px-0 text-muted-foreground"
+        >
+          <span className="truncate">
+            {steps.length ? `Cách làm · ${stepsSummary(steps, message.durationMs)}` : 'Cách làm'}
+          </span>
+        </Button>
+      )}
 
       {finished &&
         !message.refusal &&
@@ -258,15 +275,19 @@ export function AssistantTurn({
           timestamp={message.timestamp}
           text={message.content}
           receipt={hasReceipt(message)}
+          answerId={message.answerId}
+          myFeedback={message.myFeedback ?? null}
+          reportPending={reportedNow || Boolean(message.myReportPending)}
           onRetry={() => onRetry(message.id)}
-          onReport={() => onReport(message)}
+          onReported={() => setReportedNow(true)}
           onReceipt={() => onReceipt(message.answerId!)}
           onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
           onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
+          answeredBy={message.answeredBy}
+          onOpenAgent={onOpenAgent}
           onExport={
             run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
           }
-          reported={reported}
         />
       )}
 

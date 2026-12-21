@@ -110,6 +110,7 @@ def agent_run(
     is_test: bool = True,
     kind: str = "analysis",
     data_scope: dict[str, Any] | None = None,
+    run_goal: str | None = None,
 ) -> uuid.UUID:
     seed = bank.seed
     agent_id = seed.row(
@@ -152,6 +153,7 @@ def agent_run(
         trigger_kind="test" if is_test else "manual",
         initiated_by=bank.user,
         is_test=is_test,
+        goal=run_goal,
         status=status,
         **(
             {"stop_reason": "user_cancelled", "finished_at": "2026-10-17T00:00:00Z"}
@@ -251,6 +253,21 @@ async def test_a_test_run_plans_its_goal_queries_in_place_and_tells_the_story(
         )
         == "succeeded"
     )
+
+
+async def test_trial_run_uses_run_goal(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, credit, monkeypatch)
+    run = agent_run(
+        bank, goal="Tỷ lệ nợ xấu theo vùng tháng 9/2026", run_goal="Doanh thu theo vùng"
+    )
+    await drain()
+    recorded = steps(seed, run)
+    assert recorded[1][5]["question"] == "Doanh thu theo vùng"
+    assert recorded[0][5]["goal"] == "Doanh thu theo vùng"
 
 
 async def test_the_same_event_twice_runs_once(

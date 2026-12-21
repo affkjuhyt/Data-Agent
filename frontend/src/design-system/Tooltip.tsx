@@ -8,8 +8,9 @@ import { useTooltipTriggerState, type TooltipTriggerState } from 'react-stately'
  *
  * React Aria's hooks, not its TooltipTrigger component: that one wants the trigger to be the
  * focusable element itself, while this Tooltip wraps whatever it is given (a Button, a card, a
- * badge) in a span. The bubble is portalled and positioned, so an overflow:hidden parent never
- * clips it and it flips below the trigger at the top of the viewport.
+ * badge) in a span; without `content` it only wraps. The bubble is portalled and positioned, so
+ * an overflow:hidden parent never clips it and it flips below the trigger at the top of the
+ * viewport.
  */
 const OPEN_DELAY_MS = 300;
 
@@ -35,7 +36,7 @@ export function Tooltip({
       className={className ? `relative ${className}` : 'relative inline-flex'}
     >
       {children}
-      {state.isOpen && (
+      {state.isOpen && content && (
         <Bubble state={state} triggerRef={triggerRef} {...tooltipProps}>
           {content}
         </Bubble>

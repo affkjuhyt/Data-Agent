@@ -1264,6 +1264,28 @@
     "title": "AffectedDocument",
     "type": "object"
    },
+   "AgentCopy": {
+    "properties": {
+     "code": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name"
+    ],
+    "title": "AgentCopy",
+    "type": "object"
+   },
    "AgentCreate": {
     "properties": {
      "code": {
@@ -1339,6 +1361,259 @@
     "title": "AgentCreate",
     "type": "object"
    },
+   "AgentCreated": {
+    "description": "POST /v1/agents and :copy: the ids of the skills the template or source brought that the\nagent's Data Space does not let it use; never their names, which the caller may not see.",
+    "properties": {
+     "account_user_id": {
+      "format": "uuid",
+      "title": "Account User Id",
+      "type": "string"
+     },
+     "active_deployment": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DeploymentView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "active_deployment_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Deployment Id"
+     },
+     "active_runs": {
+      "default": 0,
+      "title": "Active Runs",
+      "type": "integer"
+     },
+     "can_manage": {
+      "default": false,
+      "title": "Can Manage",
+      "type": "boolean"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "current_config": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConfigView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "current_config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Config Version"
+     },
+     "data_space_id": {
+      "format": "uuid",
+      "title": "Data Space Id",
+      "type": "string"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_run_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Run Status"
+     },
+     "monthly_budget": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Budget"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner_user_id": {
+      "format": "uuid",
+      "title": "Owner User Id",
+      "type": "string"
+     },
+     "paused_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paused Reason"
+     },
+     "permission_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Permission Text"
+     },
+     "runs_7d": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunsWindow"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "skipped_skills": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Skipped Skills",
+      "type": "array"
+     },
+     "spent_this_month": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       }
+      ],
+      "title": "Spent This Month"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
+     },
+     "template_ref": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Template Ref"
+     },
+     "trigger_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trigger Text"
+     },
+     "triggers": {
+      "items": {
+       "$ref": "#/components/schemas/TriggerView"
+      },
+      "title": "Triggers",
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "waiting_runs": {
+      "default": 0,
+      "title": "Waiting Runs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "data_space_id",
+     "code",
+     "name",
+     "kind",
+     "owner_user_id",
+     "account_user_id",
+     "template_ref",
+     "current_config_version",
+     "status",
+     "paused_reason",
+     "monthly_budget",
+     "spent_this_month",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "AgentCreated",
+    "type": "object"
+   },
    "AgentLock": {
     "properties": {
      "reason": {
@@ -1356,7 +1631,7 @@
    },
    "AgentPatch": {
     "additionalProperties": false,
-    "description": "Only these two: the goal is versioned in AgentConfig.",
+    "description": "Only these three: the goal is versioned in AgentConfig.",
     "properties": {
      "monthly_budget": {
       "anyOf": [
@@ -1386,6 +1661,23 @@
        }
       ],
       "title": "Name"
+     },
+     "suggested_questions": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 300,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 6,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Suggested Questions"
      }
     },
     "title": "AgentPatch",
@@ -1432,6 +1724,11 @@
       "default": 0,
       "title": "Active Runs",
       "type": "integer"
+     },
+     "can_manage": {
+      "default": false,
+      "title": "Can Manage",
+      "type": "boolean"
      },
      "code": {
       "title": "Code",
@@ -1561,6 +1858,13 @@
       "title": "Status",
       "type": "string"
      },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
+     },
      "template_ref": {
       "anyOf": [
        {
@@ -1613,44 +1917,6 @@
      "updated_at"
     ],
     "title": "AgentSummary",
-    "type": "object"
-   },
-   "AgentTemplateChoice": {
-    "properties": {
-     "badge": {
-      "additionalProperties": {
-       "anyOf": [
-        {
-         "type": "boolean"
-        },
-        {
-         "type": "string"
-        }
-       ]
-      },
-      "title": "Badge",
-      "type": "object"
-     },
-     "description": {
-      "title": "Description",
-      "type": "string"
-     },
-     "ref": {
-      "title": "Ref",
-      "type": "string"
-     },
-     "title": {
-      "title": "Title",
-      "type": "string"
-     }
-    },
-    "required": [
-     "ref",
-     "title",
-     "description",
-     "badge"
-    ],
-    "title": "AgentTemplateChoice",
     "type": "object"
    },
    "AgentUsage": {
@@ -1921,6 +2187,11 @@
       "title": "Active Runs",
       "type": "integer"
      },
+     "can_manage": {
+      "default": false,
+      "title": "Can Manage",
+      "type": "boolean"
+     },
      "code": {
       "title": "Code",
       "type": "string"
@@ -2058,6 +2329,13 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
      },
      "template_ref": {
       "anyOf": [
@@ -2608,6 +2886,21 @@
        }
       ],
       "title": "Lineage Hash"
+     },
+     "my_feedback": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MyFeedback"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "my_report_pending": {
+      "default": false,
+      "title": "My Report Pending",
+      "type": "boolean"
      },
      "number_check": {
       "title": "Number Check"
@@ -9725,6 +10018,26 @@
    "ConversationTurnView": {
     "description": "One question in a conversation, ordered by seq (R1-13 reopen).",
     "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
+     "answer_depth": {
+      "enum": [
+       "fast",
+       "careful"
+      ],
+      "title": "Answer Depth",
+      "type": "string"
+     },
      "answer_id": {
       "anyOf": [
        {
@@ -9748,6 +10061,27 @@
        }
       ],
       "title": "Answered At"
+     },
+     "knowledge_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Knowledge At"
+     },
+     "knowledge_mode": {
+      "enum": [
+       "latest",
+       "period_close",
+       "at"
+      ],
+      "title": "Knowledge Mode",
+      "type": "string"
      },
      "question_id": {
       "format": "uuid",
@@ -9777,7 +10111,9 @@
      "seq",
      "text",
      "status",
-     "received_at"
+     "received_at",
+     "answer_depth",
+     "knowledge_mode"
     ],
     "title": "ConversationTurnView",
     "type": "object"
@@ -16796,8 +17132,69 @@
     "title": "EmergencyAccessIn",
     "type": "object"
    },
+   "EntityCreate": {
+    "properties": {
+     "code": {
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{1,63}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "key_columns": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Key Columns",
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "primary_dataset_id": {
+      "format": "uuid",
+      "title": "Primary Dataset Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "name",
+     "primary_dataset_id",
+     "key_columns"
+    ],
+    "title": "EntityCreate",
+    "type": "object"
+   },
    "EntityDetail": {
     "properties": {
+     "check_result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Check Result"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -16859,6 +17256,16 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "pending_change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EntityPendingChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "primary_dataset": {
       "anyOf": [
@@ -17165,6 +17572,96 @@
     "title": "EntityMetric",
     "type": "object"
    },
+   "EntityPatch": {
+    "description": "Only the fields sent count; description may be sent as null to clear it.",
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "key_columns": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Columns"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "primary_dataset_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Primary Dataset Id"
+     }
+    },
+    "title": "EntityPatch",
+    "type": "object"
+   },
+   "EntityPendingChange": {
+    "properties": {
+     "action": {
+      "enum": [
+       "create",
+       "update",
+       "retire"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "fields": {
+      "additionalProperties": true,
+      "title": "Fields",
+      "type": "object"
+     },
+     "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action",
+     "fields",
+     "requested_at"
+    ],
+    "title": "EntityPendingChange",
+    "type": "object"
+   },
    "EntityRelationship": {
     "description": "A relationship of the entity's primary table; the entity at the other end, if one is\ndeclared on that table, by its key.",
     "properties": {
@@ -17247,8 +17744,35 @@
     "title": "EntityRelationship",
     "type": "object"
    },
+   "EntityRetire": {
+    "properties": {
+     "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "EntityRetire",
+    "type": "object"
+   },
    "EntityView": {
     "properties": {
+     "check_result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Check Result"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -17289,6 +17813,16 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "pending_change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EntityPendingChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "primary_dataset": {
       "anyOf": [
@@ -20879,6 +21413,27 @@
     "title": "ExtractionTest",
     "type": "object"
    },
+   "FeedbackCounts": {
+    "properties": {
+     "down": {
+      "default": 0,
+      "title": "Down",
+      "type": "integer"
+     },
+     "up": {
+      "default": 0,
+      "title": "Up",
+      "type": "integer"
+     },
+     "wrong": {
+      "default": 0,
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "title": "FeedbackCounts",
+    "type": "object"
+   },
    "FeedbackCreate": {
     "additionalProperties": false,
     "properties": {
@@ -20941,6 +21496,31 @@
     "title": "FeedbackCreate",
     "type": "object"
    },
+   "FeedbackPage": {
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/FeedbackCounts"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/FeedbackRow"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "default": "",
+      "title": "Next Page Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "counts"
+    ],
+    "title": "FeedbackPage",
+    "type": "object"
+   },
    "FeedbackPatch": {
     "additionalProperties": false,
     "properties": {
@@ -20973,12 +21553,227 @@
     "title": "FeedbackPatch",
     "type": "object"
    },
+   "FeedbackRow": {
+    "description": "A row of the steward's list: the question, and the answer as the steward may read it.",
+    "properties": {
+     "answer_id": {
+      "format": "uuid",
+      "title": "Answer Id",
+      "type": "string"
+     },
+     "answer_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer Summary"
+     },
+     "comment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     },
+     "conversation_deleted": {
+      "title": "Conversation Deleted",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "decided_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided At"
+     },
+     "error_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Kind"
+     },
+     "eval_item_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eval Item Id"
+     },
+     "expected_value": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Value"
+     },
+     "has_receipt": {
+      "title": "Has Receipt",
+      "type": "boolean"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "numbers_hidden": {
+      "title": "Numbers Hidden",
+      "type": "boolean"
+     },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "reporter_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reporter Name"
+     },
+     "reviewer_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewer Id"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "user_id": {
+      "format": "uuid",
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "answer_id",
+     "user_id",
+     "rating",
+     "error_kind",
+     "expected_value",
+     "comment",
+     "status",
+     "reviewer_id",
+     "decided_at",
+     "reason",
+     "proposal_id",
+     "eval_item_id",
+     "created_at",
+     "updated_at",
+     "question",
+     "answer_summary",
+     "conversation_deleted",
+     "reporter_name",
+     "numbers_hidden",
+     "has_receipt"
+    ],
+    "title": "FeedbackRow",
+    "type": "object"
+   },
    "FeedbackToEval": {
     "additionalProperties": false,
     "properties": {
      "eval_set_id": {
       "format": "uuid",
       "title": "Eval Set Id",
+      "type": "string"
+     },
+     "expected": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
+     },
+     "expected_action": {
+      "default": "answer",
+      "enum": [
+       "answer",
+       "clarify",
+       "refuse_missing_source",
+       "refuse_permission",
+       "handover",
+       "flag_conflict"
+      ],
+      "title": "Expected Action",
       "type": "string"
      }
     },
@@ -30629,6 +31424,42 @@
     "title": "MonitorView",
     "type": "object"
    },
+   "MyFeedback": {
+    "properties": {
+     "error_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Kind"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "rating",
+     "error_kind",
+     "status"
+    ],
+    "title": "MyFeedback",
+    "type": "object"
+   },
    "NextEvent": {
     "properties": {
      "expected_at": {
@@ -30806,6 +31637,7 @@
    "OnboardingAgentRequest": {
     "properties": {
      "template_ref": {
+      "format": "uuid",
       "title": "Template Ref",
       "type": "string"
      }
@@ -30855,20 +31687,12 @@
       },
       "title": "Steps",
       "type": "array"
-     },
-     "templates": {
-      "items": {
-       "$ref": "#/components/schemas/AgentTemplateChoice"
-      },
-      "title": "Templates",
-      "type": "array"
      }
     },
     "required": [
      "state",
      "steps",
-     "context_text",
-     "templates"
+     "context_text"
     ],
     "title": "OnboardingView",
     "type": "object"
@@ -35961,7 +36785,9 @@
        "freshness",
        "custom_sql",
        "compound_unique",
-       "match_regex"
+       "match_regex",
+       "decimal_precision",
+       "time_order"
       ],
       "title": "Kind",
       "type": "string"
@@ -36719,9 +37545,52 @@
     "title": "QuestionAccepted",
     "type": "object"
    },
+   "QuestionAgent": {
+    "properties": {
+     "config_version": {
+      "title": "Config Version",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "config_version"
+    ],
+    "title": "QuestionAgent",
+    "type": "object"
+   },
    "QuestionCreate": {
     "additionalProperties": false,
     "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
      "answer_depth": {
       "default": "fast",
       "enum": [
@@ -36893,6 +37762,24 @@
    },
    "QuestionView": {
     "properties": {
+     "agent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QuestionAgent"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "answer_depth": {
+      "enum": [
+       "fast",
+       "careful"
+      ],
+      "title": "Answer Depth",
+      "type": "string"
+     },
      "answer_id": {
       "anyOf": [
        {
@@ -37016,6 +37903,7 @@
      "knowledge_mode",
      "knowledge_at",
      "purpose",
+     "answer_depth",
      "status",
      "received_at",
      "answered_at"
@@ -40044,6 +40932,17 @@
       ],
       "title": "Finished At"
      },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
+     },
      "hitl_count": {
       "default": 0,
       "title": "Hitl Count",
@@ -40289,6 +41188,17 @@
        }
       ],
       "title": "Finished At"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
      },
      "hitl_count": {
       "default": 0,
@@ -44308,6 +45218,467 @@
     "title": "TaskView",
     "type": "object"
    },
+   "TemplateConfig": {
+    "description": "What a template carries of an agent's config: everything but the data scope.",
+    "properties": {
+     "autonomy": {
+      "default": "propose_approve",
+      "enum": [
+       "suggest_only",
+       "propose_approve",
+       "act_then_report"
+      ],
+      "title": "Autonomy",
+      "type": "string"
+     },
+     "checkpoints": {
+      "items": {},
+      "title": "Checkpoints",
+      "type": "array"
+     },
+     "denied_actions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Denied Actions",
+      "type": "array"
+     },
+     "goal": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+     },
+     "limits": {
+      "additionalProperties": true,
+      "title": "Limits",
+      "type": "object"
+     },
+     "model_by_task": {
+      "additionalProperties": true,
+      "title": "Model By Task",
+      "type": "object"
+     },
+     "skill_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Skill Ids",
+      "type": "array"
+     },
+     "tools": {
+      "items": {
+       "$ref": "#/components/schemas/ToolIn"
+      },
+      "title": "Tools",
+      "type": "array"
+     }
+    },
+    "required": [
+     "goal"
+    ],
+    "title": "TemplateConfig",
+    "type": "object"
+   },
+   "TemplatePage": {
+    "properties": {
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "enum": [
+        "builtin",
+        "org"
+       ]
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/TemplateSummary"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page Token"
+     }
+    },
+    "required": [
+     "items",
+     "counts"
+    ],
+    "title": "TemplatePage",
+    "type": "object"
+   },
+   "TemplatePatch": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "TemplatePatch",
+    "type": "object"
+   },
+   "TemplateSave": {
+    "properties": {
+     "config_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Config Version"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "TemplateSave",
+    "type": "object"
+   },
+   "TemplateSkill": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "visible": {
+      "title": "Visible",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "visible"
+    ],
+    "title": "TemplateSkill",
+    "type": "object"
+   },
+   "TemplateSummary": {
+    "properties": {
+     "can_delete": {
+      "default": false,
+      "title": "Can Delete",
+      "type": "boolean"
+     },
+     "can_edit": {
+      "default": false,
+      "title": "Can Edit",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "created_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "analysis",
+       "monitor",
+       "report",
+       "reconcile",
+       "data_prep",
+       "data_quality",
+       "document",
+       "custom"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "skill_count": {
+      "title": "Skill Count",
+      "type": "integer"
+     },
+     "source": {
+      "enum": [
+       "builtin",
+       "org"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "use_count": {
+      "title": "Use Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "source",
+     "kind",
+     "skill_count",
+     "use_count",
+     "created_by",
+     "created_at"
+    ],
+    "title": "TemplateSummary",
+    "type": "object"
+   },
+   "TemplateView": {
+    "properties": {
+     "can_delete": {
+      "default": false,
+      "title": "Can Delete",
+      "type": "boolean"
+     },
+     "can_edit": {
+      "default": false,
+      "title": "Can Edit",
+      "type": "boolean"
+     },
+     "config": {
+      "$ref": "#/components/schemas/TemplateConfig"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "created_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "from_agent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Agent Id"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "analysis",
+       "monitor",
+       "report",
+       "reconcile",
+       "data_prep",
+       "data_quality",
+       "document",
+       "custom"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "skill_count": {
+      "title": "Skill Count",
+      "type": "integer"
+     },
+     "skills": {
+      "items": {
+       "$ref": "#/components/schemas/TemplateSkill"
+      },
+      "title": "Skills",
+      "type": "array"
+     },
+     "source": {
+      "enum": [
+       "builtin",
+       "org"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "use_count": {
+      "title": "Use Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "source",
+     "kind",
+     "skill_count",
+     "use_count",
+     "created_by",
+     "created_at",
+     "config",
+     "skills",
+     "from_agent_id"
+    ],
+    "title": "TemplateView",
+    "type": "object"
+   },
    "TermCreate": {
     "properties": {
      "default_meaning": {
@@ -44979,6 +46350,19 @@
        }
       ],
       "title": "Config Version"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
      }
     },
     "title": "TrialRunCreate",
@@ -55522,6 +56906,659 @@
     ]
    }
   },
+  "/v1/agent-templates": {
+   "get": {
+    "description": "The built-in templates lead the first page and do not count in page_size.",
+    "operationId": "listAgentTemplates",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "builtin",
+          "org"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Source"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TemplatePage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mẫu agent: ba mẫu dựng sẵn và mẫu của tổ chức (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
+   }
+  },
+  "/v1/agent-templates/{id}": {
+   "delete": {
+    "operationId": "deleteAgentTemplate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Xoá mẫu của tổ chức (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent",
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
+   },
+   "get": {
+    "operationId": "getAgentTemplate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TemplateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Một mẫu: cấu hình và các kỹ năng Data Space này thấy được (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
+   },
+   "patch": {
+    "operationId": "patchAgentTemplate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TemplatePatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TemplateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "428": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "precondition_required"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Đổi tên, mô tả mẫu của tổ chức (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
+   }
+  },
   "/v1/agents": {
    "get": {
     "operationId": "listAgents",
@@ -55584,6 +57621,22 @@
         }
        ],
        "title": "Owner"
+      }
+     },
+     {
+      "in": "query",
+      "name": "askable",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Askable"
       }
      },
      {
@@ -55791,7 +57844,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/AgentView"
+         "$ref": "#/components/schemas/AgentCreated"
         }
        }
       },
@@ -56178,6 +58231,17 @@
        "application/problem+json": {}
       },
       "description": "Validation failed"
+     },
+     "428": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "precondition_required"
      },
      "429": {
       "content": {
@@ -57593,6 +59657,160 @@
     ]
    }
   },
+  "/v1/agents/{id}:copy": {
+   "post": {
+    "description": "A draft of the serving version for the person copying; triggers, memory, budget and runs\nstay with the source.",
+    "operationId": "copyAgent",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentCopy"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentCreated"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
+   }
+  },
   "/v1/agents/{id}:lock": {
    "post": {
     "operationId": "lockAgent",
@@ -57899,6 +60117,159 @@
     "x-use-cases": [
      "UC-13-06",
      "UC-13-02"
+    ]
+   }
+  },
+  "/v1/agents/{id}:save-as-template": {
+   "post": {
+    "operationId": "saveAgentAsTemplate",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TemplateSave",
+        "default": {}
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TemplateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Lưu cấu hình đang chạy của agent thành mẫu của tổ chức, không kèm phạm vi dữ liệu (thêm 20/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
     ]
    }
   },
@@ -78110,6 +80481,146 @@
     "x-use-cases": [
      "UC-07-02"
     ]
+   },
+   "post": {
+    "description": "A draft, live only once review accepts it (the check of its key comes first).",
+    "operationId": "createEntity",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026)",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "steward"
+    ],
+    "x-use-cases": [
+     "UC-07-02"
+    ]
    }
   },
   "/v1/entities/{key}": {
@@ -78249,6 +80760,467 @@
     ],
     "x-capability": [
      "ask"
+    ],
+    "x-use-cases": [
+     "UC-07-02"
+    ]
+   },
+   "patch": {
+    "description": "A draft is edited and sent to review again (200). An active entity keeps its row: the\nchange waits for review (202).",
+    "operationId": "updateEntity",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "428": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "precondition_required"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026)",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "steward"
+    ],
+    "x-use-cases": [
+     "UC-07-02"
+    ]
+   }
+  },
+  "/v1/entities/{key}:retire": {
+   "post": {
+    "description": "Asked for, decided by someone else; the entity stays active until then.",
+    "operationId": "retireEntity",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityRetire"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "steward"
+    ],
+    "x-use-cases": [
+     "UC-07-02"
+    ]
+   }
+  },
+  "/v1/entities/{key}:submit": {
+   "post": {
+    "description": "Send a draft to review again as it is (after a refusal, or a key check its data failed).",
+    "operationId": "submitEntity",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026)",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "steward"
     ],
     "x-use-cases": [
      "UC-07-02"
@@ -84073,6 +87045,302 @@
     ]
    }
   },
+  "/v1/feedback": {
+   "get": {
+    "operationId": "listFeedback",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "rating",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "up",
+          "down",
+          "wrong"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Rating"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "open",
+           "in_review",
+           "confirmed",
+           "rejected"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "error_kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "wrong_metric",
+          "wrong_scope",
+          "wrong_period",
+          "wrong_number",
+          "wrong_document",
+          "other"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedbackPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai",
+    "tags": [
+     "Hỏi đáp"
+    ],
+    "x-capability": [
+     "approve"
+    ],
+    "x-use-cases": [
+     "UC-01-05"
+    ]
+   }
+  },
   "/v1/feedback/{id}": {
    "patch": {
     "operationId": "reviewFeedback",
@@ -89774,7 +93042,9 @@
           "period_close",
           "source",
           "report_schedule",
-          "agent"
+          "agent",
+          "feedback",
+          "entity"
          ],
          "type": "string"
         },
@@ -111213,6 +114483,22 @@
         }
        ],
        "title": "Has Children"
+      }
+     },
+     {
+      "in": "query",
+      "name": "is_test",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Is Test"
       }
      },
      {

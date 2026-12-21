@@ -240,7 +240,8 @@ async def test_lock_stops_runs_and_triggers_and_hands_requests_to_the_owner(
         )
         assert triggers.status_code == 200, triggers.text
         trigger_id = triggers.json()["items"][0]["id"]
-        queued = await new_run(api, world, agent["id"])
+        failed = await new_run(api, world, agent["id"])
+        fail(seed, failed)
         waiting = await new_run(api, world, agent["id"])
         execute(
             seed,
@@ -256,8 +257,7 @@ async def test_lock_stops_runs_and_triggers_and_hands_requests_to_the_owner(
             checkpoint="amount > 1bn",
             hitl_request_id=request,
         )
-        failed = await new_run(api, world, agent["id"])
-        fail(seed, failed)
+        queued = await new_run(api, world, agent["id"])
 
         locked = await api.post(
             f"/v1/agents/{agent['id']}:lock",

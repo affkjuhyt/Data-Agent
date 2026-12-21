@@ -82,22 +82,14 @@ class OnboardingStep(BaseModel):
     state: str
 
 
-class AgentTemplateChoice(BaseModel):
-    ref: str
-    title: str
-    description: str
-    badge: dict[str, bool | str]
-
-
 class OnboardingView(BaseModel):
     state: str
     steps: list[OnboardingStep]
     context_text: str
-    templates: list[AgentTemplateChoice]
 
 
 class OnboardingAgentRequest(BaseModel):
-    template_ref: str
+    template_ref: uuid.UUID
 
 
 class OnboardingAgentAccepted(BaseModel):

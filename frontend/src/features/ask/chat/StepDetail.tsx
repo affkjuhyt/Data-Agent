@@ -1,10 +1,9 @@
 import { Icon } from '../../../design-system/Icon';
 import type { TurnStep } from '../steps';
-import { RunSql } from './RunSql';
 
 /*
- * What one step did, by its action (the step contract's detail). The SQL a query ran is not in
- * the step: it is read through its query run, which checks view_detail and records the read.
+ * What one step did, by its action (the step contract's detail). The SQL and rows a query ran
+ * are not in the step: the turn panel's Dữ liệu tab reads them through its query run.
  */
 
 const str = (v: unknown) =>
@@ -160,35 +159,30 @@ function Body({ step }: { step: TurnStep }) {
     case 'explore_sql':
     case 'query':
     case 'use_verified':
-    case 'write_sql': {
-      const runId = str(d.query_run_id);
+    case 'write_sql':
       return (
-        <div className="flex flex-col gap-da-sm">
-          <Pairs
-            rows={[
-              [
-                'Kết quả',
-                d.row_count !== undefined
-                  ? `${str(d.row_count)} dòng${d.truncated ? ' (đã cắt bớt)' : ''}`
-                  : '',
-              ],
-              ['Cột', list(d.columns).map(str).join(', ')],
-              [
-                'Cách viết',
-                d.candidates !== undefined
-                  ? `${str(d.agreeing)}/${str(d.candidates)} cách viết trùng kết quả`
-                  : '',
-              ],
-              ['Bị loại', d.rejected ? `${str(d.rejected)} cách viết` : ''],
-              ['Truy vấn đã duyệt', str(d.name)],
-              ['Chỉ số', str(d.metric)],
-              ['Nguồn', str(d.source)],
-            ]}
-          />
-          {runId && <RunSql queryRunId={runId} />}
-        </div>
+        <Pairs
+          rows={[
+            [
+              'Kết quả',
+              d.row_count !== undefined
+                ? `${str(d.row_count)} dòng${d.truncated ? ' (đã cắt bớt)' : ''}`
+                : '',
+            ],
+            ['Cột', list(d.columns).map(str).join(', ')],
+            [
+              'Cách viết',
+              d.candidates !== undefined
+                ? `${str(d.agreeing)}/${str(d.candidates)} cách viết trùng kết quả`
+                : '',
+            ],
+            ['Bị loại', d.rejected ? `${str(d.rejected)} cách viết` : ''],
+            ['Truy vấn đã duyệt', str(d.name)],
+            ['Chỉ số', str(d.metric)],
+            ['Nguồn', str(d.source)],
+          ]}
+        />
       );
-    }
     case 'validate':
       return (
         <ul className="m-0 flex list-none flex-col gap-[2px] p-0 da-caption">
@@ -217,21 +211,16 @@ function Body({ step }: { step: TurnStep }) {
           ]}
         />
       );
-    case 'widen_filter': {
-      const runId = str(d.query_run_id);
+    case 'widen_filter':
       return (
-        <div className="flex flex-col gap-da-sm">
-          <Pairs
-            rows={[
-              ['Chiều', str(d.dimension)],
-              ['Đã hỏi', list(d.asked).map(str).join(' · ')],
-              ['Có số', list(d.available).map(str).join(' · ') || 'không có'],
-            ]}
-          />
-          {runId && <RunSql queryRunId={runId} />}
-        </div>
+        <Pairs
+          rows={[
+            ['Chiều', str(d.dimension)],
+            ['Đã hỏi', list(d.asked).map(str).join(' · ')],
+            ['Có số', list(d.available).map(str).join(' · ') || 'không có'],
+          ]}
+        />
       );
-    }
     case 'explore':
       return (
         <Pairs

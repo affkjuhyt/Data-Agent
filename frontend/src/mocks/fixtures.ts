@@ -197,6 +197,7 @@ export function agentsFixture(): AgentWire[] {
     created_at: minutesFromNow(-30 * 24 * 60),
     updated_at: minutesFromNow(-60),
     paused_reason: null,
+    can_manage: true,
     monthly_budget: '2000000',
     active_runs: 0,
     waiting_runs: 0,

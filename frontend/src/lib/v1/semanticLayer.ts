@@ -469,7 +469,11 @@ export const listEvalSets = async () => {
   );
   return {
     ...page,
-    items: page.items.map((item) => ({ id: item.id, data_space_name: item.name })),
+    items: page.items.map((item) => ({
+      id: item.id,
+      data_space_name: item.name,
+      status: item.status,
+    })),
   };
 };
 

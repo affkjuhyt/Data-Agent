@@ -93,7 +93,7 @@ function TileDrawing({ result, title }: { result: TileData; title: string }) {
           <tr key={i} className="border-b border-border">
             {r.map((v, j) => (
               <td key={j} className="px-da-sm py-da-xs text-foreground tabular-nums">
-                {formatCell(v)}
+                {formatCell(v, result.columns[j])}
               </td>
             ))}
           </tr>

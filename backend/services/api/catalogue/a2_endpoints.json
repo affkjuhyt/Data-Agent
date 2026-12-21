@@ -305,6 +305,18 @@
   },
   {
    "group": "Hỏi đáp",
+   "method": "GET",
+   "path": "/v1/feedback",
+   "summary": "Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai",
+   "use_cases": [
+    "01-05"
+   ],
+   "capability": [
+    "approve"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
    "method": "PATCH",
    "path": "/v1/feedback/{id}",
    "summary": "Xử lý báo sai (xác nhận, bác)",
@@ -2803,6 +2815,54 @@
   },
   {
    "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities",
+   "summary": "Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/entities/{key}",
+   "summary": "Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities/{key}:submit",
+   "summary": "Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
+   "method": "POST",
+   "path": "/v1/entities/{key}:retire",
+   "summary": "Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)",
+   "use_cases": [
+    "07-02"
+   ],
+   "capability": [
+    "steward"
+   ]
+  },
+  {
+   "group": "Lớp ngữ cảnh",
    "method": "GET",
    "path": "/v1/examples",
    "summary": "Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026)",
@@ -5012,6 +5072,79 @@
    ],
    "capability": [
     "run_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/agent-templates",
+   "summary": "Mẫu agent: ba mẫu dựng sẵn và mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Một mẫu: cấu hình và các kỹ năng Data Space này thấy được (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/agents/{id}:save-as-template",
+   "summary": "Lưu cấu hình đang chạy của agent thành mẫu của tổ chức, không kèm phạm vi dữ liệu (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "PATCH",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Đổi tên, mô tả mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "DELETE",
+   "path": "/v1/agent-templates/{id}",
+   "summary": "Xoá mẫu của tổ chức (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent",
+    "admin"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/agents/{id}:copy",
+   "summary": "Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
    ]
   },
   {

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
+from psycopg2.extras import Json
 
 from libs.dataagent_db import engine_for, scoped_session
 from services.api.kernel.auth import Principal
@@ -202,6 +203,32 @@ async def test_importing_again_changes_nothing_and_a_new_formula_is_a_draft_vers
             " AND m.code = 'NPL_RATIO'"
         )
     ) == [(1, "draft", "no_xau / du_no * 100"), (2, "draft", "no_xau / du_no * 1000")]
+
+
+async def test_import_skips_an_entity_with_a_pending_change(seed: Seed) -> None:
+    """A change of the entity waits for review: the import does not overwrite what the reviewer
+    is looking at, nor the entity's dimensions."""
+    space = Space(seed)
+    await space.load(MODEL)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.semantic_entity SET pending_change = %s"
+            " WHERE data_space_id = %s AND code = 'khoan_vay'",
+            (Json({"action": "update"}), str(space.id)),
+        )
+    changed = MODEL.replace("label: Khoản vay", "label: Khoản vay mới").replace(
+        "label: Sản phẩm,", "label: Dòng sản phẩm,"
+    )
+    report = await space.load(changed)
+    assert report.skipped_pending == {"semantic_model": 1}
+    assert report.pending_entities == ["khoan_vay"] and "dimension" not in report.updated
+    assert space.all(
+        "SELECT name FROM context.semantic_entity WHERE data_space_id = %s AND code = 'khoan_vay'"
+    ) == [("Khoản vay",)]
+    assert space.all(
+        "SELECT name FROM context.semantic_dimension WHERE data_space_id = %s"
+        " AND code = 'san_pham'"
+    ) == [("Sản phẩm",)]
 
 
 async def test_a_draft_above_the_certified_version_the_file_holds_is_no_change(

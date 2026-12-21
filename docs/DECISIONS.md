@@ -72,7 +72,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D62 | 12/10/2026 | Mỗi schema có outbox riêng, kể cả `audit` | Sự kiện đi cùng giao dịch của chính schema đó | hiệu lực |
 | D63 | 01/11/2026 | Seed tài liệu DS-AW sinh bằng bộ đọc cũ; xử lý lại một tài liệu thì đọc lại bằng bộ đọc đang chạy | — | hiệu lực |
 | D64 | 02/11/2026 | Không hiện SQL trong bước hay khối trả lời; SQL lấy qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có ghi kiểm toán) | Xem SQL là một quyền riêng | hiệu lực |
-| D65 | 02/11/2026 | Không có nút thích/không thích; chip bộ lọc chỉ để đọc | — | hiệu lực |
+| D65 | 02/11/2026 | Không có nút thích/không thích; chip bộ lọc chỉ để đọc | — | thay bởi D105 |
 | D66 | 03/11/2026 | Dự báo huấn luyện dưới danh nghĩa chủ metric; model chỉ được dùng khi MASE < 1 trên ≥ 6 điểm cắt; LLM không chọn thuật toán | Dự báo phải hơn ngây thơ và có người chịu trách nhiệm | hiệu lực |
 | D67 | 12/11/2026 | Không xuất PDF; báo cáo mặc định là HTML | — | hiệu lực |
 | D68 | 12/11/2026 | Luật chất lượng dùng tên và dạng kết quả của Great Expectations, không cài GX; Soda bị loại vì giấy phép ELv2 | Từ vựng chuẩn, không thêm engine | hiệu lực |
@@ -108,6 +108,14 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D98 | 19/12/2026 | Backlog chỉ giữ việc mở; dòng xoá khi xong | Việc xong tra `git log` | hiệu lực |
 | D99 | 18/12/2026 | Không có trang việc chờ riêng: yêu cầu HITL ghi đối tượng của nó (`subject_kind`, `subject_id`, do bên mở yêu cầu tính) và hiện trên trang đối tượng cho mọi người đọc được Data Space, nút quyết định theo `can_decide`; danh sách đầy đủ ở chuông và Trang chủ | Việc cần quyết nằm cạnh thứ nó đổi; bên tạo yêu cầu biết rõ đối tượng, lọc và kiểm quyền ở server | hiệu lực |
 | D100 | 19/12/2026 | Lịch sử hội thoại (UI-16): không có thư mục (Phiên làm việc đã gom theo chủ đề); xoá là ẩn (`deleted_at`) và khôi phục được, biên nhận giữ nguyên; kênh `api` ẩn mặc định, trang tất cả hội thoại lọc để xem; `PATCH /v1/conversations/{id}` không bắt `If-Match` vì ETag của chi tiết băm cả trạng thái lượt hỏi, nên ghim hay đổi tên lúc đang chạy sẽ luôn lệch | Eval và client API ghi hàng trăm hội thoại không tiêu đề; biên nhận là bằng chứng nên không mất theo hội thoại; ETag lệch làm ghim hỏng khi lượt đang chạy | hiệu lực |
+| D101 | 20/12/2026 | Thao tác hàng loạt trên agent không có route riêng: client gọi `:lock`, `:unlock`, `:retire` từng agent, lần lượt, và ghép tên agent với lý do bị từ chối | Mỗi agent có chủ, quyền và lý do từ chối riêng; một route gộp phải trả kết quả từng dòng, đúng thứ client đã có | hiệu lực |
+| D102 | 20/12/2026 | Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy | Khoá đã dừng mọi lượt và trigger; hai trạng thái dừng cho agent làm người dùng lẫn lộn | hiệu lực |
+| D103 | 20/12/2026 | Đích của trigger `agent_call` là `condition.agent_id`, không thêm cột | Điều kiện đã là chỗ trigger khai tham số; `PUT triggers` và `:retire` kiểm đích ở đó | hiệu lực |
+| D104 | 20/12/2026 | `PATCH /v1/agents/{id}` bắt buộc `If-Match` (thiếu thì 428, lệch thì 412) | ETag băm cả agent kèm lượt chạy, nên ghi mù có thể đè thay đổi của người khác | hiệu lực |
+| D105 | 20/12/2026 | 👍/👎 trên mọi câu trả lời; mỗi người một đánh giá hiện hành; báo sai không bị thay; phản hồi đã xác nhận vào bộ eval được chấm ngay. Lệch bản yêu cầu: báo sai, và lượt 👎 chạm ngưỡng, bắt đầu ở `in_review` chứ không `open` (AC-01-05-01), vì đó là dòng người duyệt quyết | Phản hồi người dùng là nguồn ca eval thật | hiệu lực |
+| D106 | 20/12/2026 | Mẫu agent là bản chụp, không chứa `data_scope`; mẫu builtin nằm trong code, không ghi vào bảng | Mẫu không được mang dữ liệu ra khỏi Data Space hay đổi theo agent gốc; tổ chức mới tạo dưới `svc_org` không ghi được schema `agent` (ADR-28) | hiệu lực: [agent](design/agent.md) §18 |
+| D107 | 20/12/2026 | Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người | Câu gợi ý không đổi cách agent làm việc nên không cần phiên bản, đánh giá hay triển khai; phạm vi của agent chỉ giao với quyền người hỏi (bất biến 13) | hiệu lực: [agent](design/agent.md) §19 |
+| D108 | 21/12/2026 | DF-29 thêm hai loại luật chất lượng. `time_order` mượn tên expectation so-cặp-cột của GX; `decimal_precision` **không có** trong GX Core 1.x nên giữ hình dạng kết quả GX như một mở rộng (bất biến §8.1 nới từ "GX Core" sang "GX Core cộng hai kind trong hình dạng GX") | qData có 8 loại, ta thiếu hai; so cột↔cột và số chữ số thập phân là kiểm thật, GX Core không phủ hết | hiệu lực: [data](design/data.md) §8.1 |
 
 ## 2. Họ ID cũ
 

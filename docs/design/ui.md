@@ -130,6 +130,10 @@ Một thao tác ghi bị từ chối được báo một lần trên toàn app (
 | Quản trị | `admin` | `admin.<domain>` | `/admin` |
 | (gốc) Trang chủ, Cài đặt | `home`, `account` | `<domain>` | `/`, `/account` |
 
+Hai trang của app Agents có địa chỉ riêng ngoài sidebar chung: `/agents/hub` (Agent Hub, một mục trong nhóm
+"Xây dựng") và `/agents/studio/<id agent>` (Prompt Studio, mở từ nút "Thử mục tiêu" của trang agent; sidebar
+vẫn sáng mục Agents qua `RAIL_PARENT`).
+
 App và nhóm trang của chúng ở `components/shell/areas.ts` và `constants.ts` (`AREAS`, `AREA_RAILS`). Một
 bản build, một image chạy được cả hai cách; chọn cách nào là cấu hình runtime `VITE_APP_HOSTS`
 (`lib/runtimeConfig.ts`): JSON `{"root": …, "agents": …, "data": …, "analyst": …, "admin": …}`, trống thì
@@ -210,8 +214,9 @@ Việc chờ người quyết không có trang hay app riêng ([D99](../DECISION
 trang của đối tượng nó nói tới ([database](database.md) §4.5), trong khối "Việc chờ bạn ở đây"
 (`features/inbox/SubjectRequests`) ở đầu nội dung trang: mọi yêu cầu mở của đối tượng đó, ai phải quyết cũng vậy,
 mỗi dòng có tiêu đề, mức rủi ro, hạn và nút "Xem và quyết định"; dòng người khác phải quyết ghi "Giao cho <tên>".
-Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối tượng ở `SUBJECT_PAGE`
-(`features/inbox/subjectRoute.ts`); yêu cầu không gắn đối tượng mở trên Trang chủ.
+Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối tượng ([database](database.md) §4.5) ở `SUBJECT_PAGE`
+(`features/inbox/subjectRoute.ts`), ví dụ `feedback` mở `data/FEEDBACK/<id>` (§4.5); yêu cầu không gắn đối tượng mở trên
+Trang chủ.
 
 - **Ngăn kéo yêu cầu** (`RequestDrawer`, gắn một lần trong `AppShell`) mở theo `?request=<id>` trên trang bất kỳ,
   nên link chia sẻ được: đề xuất, tác động, các lựa chọn và quyết định; nút quyết định chỉ hiện khi `can_decide`
@@ -219,8 +224,7 @@ Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối
   xử lý hoặc không còn" và bỏ tham số.
 - **Chuông** (`NotificationDrawer`) có ba thẻ: Thông báo, Chờ bạn (mọi yêu cầu đang chờ người xem; bấm một dòng mở
   trang đối tượng với `?request=`), Đã xử lý (tuần này). `?inbox=open` mở thẳng thẻ Chờ bạn.
-- Trang chủ giữ thẻ `NeedsYouCard`, bản tin tóm tắt (`BriefingCard`, cả desktop lẫn di động) và tiến độ làm quen
-  (`OnboardingProgress`, từ `GET /v1/me/onboarding`, chỉ hiện khi trạng thái còn `pending`). "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
+- Trang chủ giữ thẻ `NeedsYouCard` và bản tin tóm tắt (`BriefingCard`, cả desktop lẫn di động); thẻ tiến độ làm quen chờ UI-33 (các bước thật). "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
 
 ## 4. Mẫu màn
 
@@ -251,6 +255,8 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
 - `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: panel lọc, "Tìm thấy
   X / Y", ô tìm, ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6), panel chi
   tiết (`detail`, `openKey`). Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage` chỉ đặt chỗ.
+- Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở
+  hay đổi tiêu đề lúc người dùng đang gõ trong một ô chữ (textarea, input chữ) thì focus ở lại ô đó.
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
   khôi phục) gọi API từng hàng một, toast nói hàng nào đã xong; có `confirm` thì hỏi trước, và hàng bị từ
   chối ở lại trong dialog kèm lý do. Một thao tác trên một hàng đi qua đúng hàm đó với một hàng.
@@ -278,6 +284,83 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   ETag cũ và đọc lại trước lần ghi sau (`lib/v1/client.ts`).
 - `make approve-space` duyệt cả một Data Space theo đúng các route đó; người vẫn quyết.
 
+### 4.5 Màn của Agents, Phân tích và Dữ liệu
+
+- **Agents** (`AgentTeamPage`, mẫu A): lọc theo trạng thái có số đếm, cột người sở hữu, ngân sách tháng và đã chi,
+  phiên bản đang chạy; hàng loạt khoá, mở khoá, cho nghỉ hưu (`:retire`, 409 kèm lý do từng agent; `useBulkAction`
+  ghép tên agent với lý do). Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy, ở trang lượt.
+  `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
+  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
+  triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
+  Mục "Câu hỏi gợi ý" của tab Cấu hình (`SuggestedQuestions`): tối đa 6 câu, thêm, xoá, Lên/Xuống, lưu bằng `PATCH` kèm
+  `If-Match` (412 thì đọc lại, 422 hiện lời của api); người không có `create_agent` hay không `can_manage` chỉ đọc. Nút
+  "Hỏi agent này" (agent `running` có phiên bản đang chạy) mở `/analyst/ask?agent=<id>`.
+- **Agent Hub** (`AgentHubPage`, mẫu A, `/agents/hub`): hai tab.
+  - Tab Mẫu: `GET /v1/agent-templates`, bảng tên, nguồn (`builtin` "Có sẵn" hoặc `org` "Của tổ chức"), loại, số kỹ năng,
+    số lần dùng, người tạo; bộ lọc nguồn có số đếm, ô tìm kiếm. Bấm một hàng mở panel (`GET /v1/agent-templates/{id}`):
+    mục tiêu, kỹ năng (tên kỹ năng thấy được; số kỹ năng không thấy), công cụ, giới hạn, checkpoint. "Dùng mẫu này"
+    (cần `create_agent`) mở Prompt → Agent (`/agents/builder/<id mẫu>`), điền sẵn từ mẫu và soạn ngay, dù tên mẫu ngắn.
+    "Đổi tên" (`PATCH`, `If-Match`) và "Xoá" có ở panel và menu dòng, chỉ cho mẫu `org` mà người xem được phép sửa; mẫu
+    có sẵn không sửa, không xoá.
+  - Tab Agent trong Data Space: agent chưa nghỉ hưu của Data Space đang đứng. "Sao chép" (hỏi mã và tên mới,
+    `POST /v1/agents/{id}:copy`) cần `create_agent`; "Lưu thành mẫu" (`:save-as-template`, hỏi tên và mô tả) cần thêm `can_manage` của
+    agent. Cả hai cũng có ở menu dòng của `AgentTeamPage` và đầu `AgentConfigPage`. Thiếu quyền thì nút ẩn, 403 hiện
+    "Thiếu quyền". Kỹ năng bị bỏ khi sao chép hoặc dùng mẫu chỉ được đếm ("N kỹ năng không dùng được ở Data Space
+    này", `unusableSkillsText`), không nêu tên; panel mẫu cũng vậy với kỹ năng người xem không thấy.
+- **Prompt Studio** (`PromptStudioPage`, mẫu B, `/agents/studio/<id agent>`): bàn làm việc thử mục tiêu của một agent.
+  - Cột trái liệt kê lượt chạy thử của agent (`GET /v1/runs?agent_id&is_test=true`), mới nhất trước: giờ, nhãn mục
+    tiêu, trạng thái, chi phí. Nhãn là "v<N>" khi mục tiêu của lượt (`run.goal`, không có thì tiêu đề) bằng mục tiêu
+    của phiên bản N trong `GET /v1/agents/{id}/configs` (lấy N lớn nhất), còn lại là "bản đang sửa".
+  - Ô mục tiêu điền sẵn mục tiêu của phiên bản đang chạy. "Thử" gửi `POST /v1/agents/{id}/test-runs` với `goal`. Khi
+    danh sách có lượt `queued`, `planning`, `running`, nút khoá và khung hiện "Xem lượt này"; một 409 có
+    `errors[0].field = "run_id"` đọc lại danh sách để thấy lượt đó, 409 khác hiện lý do.
+    Danh sách đọc lại mỗi 3 giây trong lúc đó.
+  - So sánh hai lượt: mặc định lượt mới nhất với lượt mới nhất chạy mục tiêu của phiên bản đang chạy; ô "So với" chọn
+    lượt khác, bấm một hàng ở cột trái đổi lượt chính. Chưa có lượt nào của mục tiêu đang chạy thì khung đề nghị
+    "Chạy mục tiêu của v<N>". Mỗi bên đọc `GET /v1/runs/{id}?view=technical`: tab Kết quả hiện từng câu agent tự đặt
+    (bước `query`, `resultParts`), câu trả lời kèm nhãn tin cậy (`GET /v1/answers/{answer_id}` rồi `trustOfCode`), số
+    bước, thời gian và chi phí; tab Vết dùng `TraceWaterfall`, `SpanDetail` và `useSpanPick` của trang lượt chạy.
+  - "Lưu thành phiên bản" (hộp thoại, `change_note` bắt buộc) gọi `POST /v1/agents/{id}/configs` với các trường của
+    phiên bản đang chạy, gửi lại đúng như đã đọc (`model_by_task`, `allowed_targets`, checkpoint dạng chuỗi mà worker
+    so theo tên; `configBody` trong `lib/v1/agentBuilder.ts`), và `goal` thay bằng bản đang sửa, rồi mở `/agents/agent/<id>?tab=versions` (trang agent đọc
+    `tab` ở lần mở đầu). Nút "Thử" và "Lưu" cần `create_agent` và `can_manage` của agent; người thiếu quyền vẫn xem
+    được lượt chạy và so sánh, ô mục tiêu chỉ đọc.
+- **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments`; tab Hiện tại liệt kê các đợt `rolling` và `pending_approval`; ba thẻ Đang triển
+  khai, Chờ duyệt, Quay lui 30 ngày (đếm theo `finished_at`, tối đa 500 dòng mỗi trạng thái). Chọn một dòng
+  (`/agents/evaluate/<deployment_id>`) mở tiêu chí, lưu lượng, quay lui và thêm case; tab Dòng thời gian (`EvalTimeline`)
+  chạy lại bộ, sửa case (`PATCH /v1/eval-items/{id}`, đổi đáp án phải có lý do). `EvalReport` là bảng lượt và câu
+  sai chung của timeline và `ContextEvalPage`. Mở bằng id agent không có đợt nào đang chạy hay chờ duyệt (nút "Đánh giá" của
+  `AgentConfigPage`) thì rơi vào tab Dòng thời gian của agent đó; ở danh sách, timeline có chọn agent.
+- **Tools và Skills** (`ManagePage`): panel công cụ hiện checkpoint mặc định và agent đang dùng, đọc chi tiết từng
+  agent khi panel mở (chưa có route tổng hợp). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang
+  thử, bản thay thế; trang phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
+- **Agent → Agent** (`OrchestrationPage`): danh sách lượt có con (`GET /v1/runs?has_children`), cây nhiệm vụ,
+  huỷ, chạy lại (ẩn khi đã có nhánh chạy lại sau), sửa kế hoạch lượt dẫn. Sự kiện của lượt dẫn đọc bằng polling
+  5 giây cho `steward`, dừng khi `done`. Quy ước `agent_call` và nghỉ hưu: [agent](agent.md) §17.
+- **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
+- **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
+  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Mẫu đọc từ `GET /v1/agent-templates` (cùng nguồn
+  với onboarding), gửi `template_ref` là id mẫu.
+- **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
+  /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
+- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ, tạo quan hệ cho `steward`
+  (cột chọn từ `GET /v1/datasets/{id}`, quan hệ vào `pending_review`) và quyết định entity link cho `admin_data`
+  hoặc `steward` (xác nhận cần `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
+  không có bộ lọc domain; chỉ số đã lưu trữ vẫn liệt kê.
+- **Phản hồi câu trả lời** (`data/FEEDBACK`, `features/feedback/FeedbackPage`, mẫu A; cửa vào dưới Chỉ số, cạnh Error Book,
+  chỉ cho người giữ `approve`, người khác nhận `AccessDenied`): `GET /v1/feedback` ([api](api.md) §7.9). Thanh số đếm
+  Tốt / Chưa tốt / Báo sai trong kỳ; lọc theo đánh giá, lý do, trạng thái và kỳ (mặc định 30 ngày) ở server; bảng
+  thời điểm, câu hỏi ("(hội thoại đã xoá)" khi hội thoại đã xoá, D100), đánh giá, lý do, người gửi, trạng thái; "Tải
+  thêm" theo cursor. `/data/feedback/<id>` mở `FeedbackPanel` cho dòng đọc bằng `GET /v1/feedback?id=` (mọi tuổi, bỏ
+  qua bộ lọc của bảng; không có thì báo không thấy): `SubjectRequests` kind `feedback`, câu hỏi, tóm tắt câu trả lời,
+  "Mở biên nhận" khi `has_receipt`, điều người báo viết, rồi quyết. Dòng `in_review` đã mở yêu cầu duyệt: panel không có
+  nút quyết, chỉ dòng nói quyết ở yêu cầu đó (khối "Việc chờ bạn ở đây" mở drawer), và đọc lại dòng mỗi 5 giây tới khi
+  nó được quyết. Dòng `open` (`down`, `wrong`) có Từ chối (bắt buộc lý do), Xác nhận, Xác nhận và thêm vào bộ eval
+  (tắt khi một quyết đang gửi). Dòng `confirmed` chưa có mục eval có "Thêm vào bộ eval". Form: bộ eval đang mở, đáp án
+  mặc định là con số người báo (để trống khi `numbers_hidden`: server lấy con số gốc), hành động đúng mặc định
+  `answer`; gọi PATCH rồi `:to-eval`, lỗi ở bước sau thì thử lại chỉ `:to-eval`. Phản hồi của chính mình không có nút
+  quyết.
+
 ## 5. Hỏi đáp
 
 Mẫu H, ở `analyst/ASK` (`features/ask/`). Một cuộc trò chuyện có URL `/analyst/ask/<conversation_id>`
@@ -300,22 +383,52 @@ và mở lại được.
     `:restore` xong rồi mở lại), không phải trang lỗi chung.
 - Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
-- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
+- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
-- Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), đoạn trích dẫn (`CitationPassagePanel`), "Bối
-  cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu, mùa vụ, quy tắc nội bộ agent đọc kèm số), Báo sai
-  (`ReportDialog`), Lưu vào tri thức (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
+- Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn. Từ 1280px trở lên
+  khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
+  trang mở khung trên lượt cuối, tab gần nhất, hoặc đóng nó.
+- Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), "Bối cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu,
+  mùa vụ, quy tắc nội bộ agent đọc kèm số), Lưu vào tri thức (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
 
 ### 5.2 Ô hỏi
 
-`ChatComposer`:
+`ChatComposer`. Mọi lựa chọn của ô hỏi là một reducer (`chat/composerState.ts`, mẫu Command), giữ ở
+`AskDataPage` để còn nguyên khi ô hỏi chuyển từ `EmptyChat` xuống dưới luồng. Menu "+", `@` và nút x của chip
+gửi cùng các action; chip vẽ từ state. Mọi lối hỏi (gõ, câu gợi ý đầu, "Hỏi tiếp", "Hỏi lại" của biên nhận, trả lời
+câu hỏi lại) đi qua `ask` của `AskDataPage`: ghép lệnh của dạng câu trả lời và tên các chip vào chữ (`composeText`),
+đọc request từ state (`askOptions`), rồi dùng hết chip dạng câu trả lời; nên chip và request không lệch. Ô hỏi chỉ
+trao chữ đã gõ. Placeholder "Hỏi về dữ liệu".
+
+- Nút "+" bên trái ô (`chat/ComposerMenu.tsx`, `Menu` của design-system có mục con), mở lên trên, đi được bằng
+  bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn và mục con mở ngay dưới dòng của nó. Bốn mục:
+  - **Trả lời kỹ** (bật/tắt): chip "Kỹ", gửi `answer_depth = careful`, chạy chế độ `DEEP` của agent
+    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` (gõ hay chip "Báo cáo") luôn gửi Kỹ, không cần chip "Kỹ".
+  - **Dạng câu trả lời**: Biểu đồ, SQL, Dữ liệu, Báo cáo, Dự báo (các lệnh có `form` trong `chatCommands.ts`).
+    Chọn một, chip mang tên nó; khi gửi câu hỏi thành `"/<lệnh> <câu hỏi>"` như gõ tay.
+  - **Thêm chỉ số hoặc chiều**: ô tìm và cùng danh sách, cùng cách lọc của `@` (`pinOptions`).
+  - **Cách đọc dữ liệu**: Dữ liệu hiện tại (mặc định), Số đã chốt của kỳ (chip "Số đã chốt"), Như đã biết tại…
+    (`DateField` ngày và giờ, không nhận mốc sau bây giờ; chip "Như tại 01/12/2026 17:00"). Gửi `knowledge_mode`
+    và, khi là `at`, `knowledge_at` ([agent](agent.md) §8.3). Tooltip của chip nói chế độ nghĩa là gì.
+- Chip ở lại cho các câu sau tới khi người hỏi bỏ; riêng "Dạng câu trả lời" chỉ cho một câu. Chip một mình không
+  phải câu hỏi: ô trống không gửi được. `/new`, `/help`, `/status` gõ khi có chip vẫn chạy ở client, không bị bọc
+  trong lệnh của chip, và chip còn nguyên.
+- Bộ chọn agent (`AgentPicker`) cạnh ô hỏi: "Hệ thống chọn" (không gửi `agent_id`) hoặc một agent của Data Space từ
+  `GET /v1/agents?askable=true`. Agent đang chọn nằm trong URL `?agent=<id>` (`/analyst/ask?agent=<id>` là đích của
+  "Hỏi agent này"); mỗi câu gửi `agent_id` đang chọn. Gợi ý theo ba nguồn, theo thứ tự: câu của chủ agent (nhãn "Gợi ý
+  cho agent này"); không có thì câu tự sinh từ chỉ số trong phạm vi của agent, kèm tài liệu khi agent có `doc.search`
+  (nhãn "Gợi ý tự động từ phạm vi của agent"); không chọn agent thì gợi ý của Data Space, không nhãn. Câu trả lời theo
+  agent có nhãn "Trả lời bởi <tên> · v<phiên bản>" mở trang agent (agent đã xoá: "Trả lời bởi agent"). `?agent=` chỉ có
+  hiệu lực khi agent nằm trong danh sách hỏi được của Data Space đang mở: link từ Data Space khác, đổi Data Space hay
+  agent đã dừng đều về "Hệ thống chọn", và gợi ý chỉ hiện khi đã đọc xong agent. Api trả 404 (không thuộc Data Space)
+  hay 409 (không còn hỏi được) cho agent đang chọn thì màn hình báo và đặt lại bộ chọn về "Hệ thống chọn"; "Hỏi lại"
+  hỏi lại theo agent của lượt đó ([agent](agent.md) §19).
 
 - `@` mở danh sách chỉ số và chiều của mô hình khám phá; mục chọn thành chip, khi gửi tên chip được ghi
-  vào đầu câu hỏi. Không có trường request riêng.
+  vào đầu câu hỏi (sau lệnh). Không có trường request riêng.
 - `/` mở các lệnh (`features/ask/chatCommands.ts`). `/new`, `/help`, `/status` chạy ở client. `/chart`,
   `/sql`, `/data`, `/report`, `/forecast` đổi câu hỏi thành một prompt có mục tiêu rõ rồi đi qua đúng
   đường hỏi đáp, Data Space và quyền hiện có; không phải một đường chạy SQL mới.
-- Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions`.
 - Gửi được câu tiếp khi lượt trước còn chạy: `useQuestionStream` giữ hàng đợi theo thứ tự, hiện các câu
   đang chờ, chạy lần lượt trong cùng cuộc trò chuyện. "Dừng" gọi `POST /v1/questions/{id}:cancel` và xoá
   hàng đợi. Huỷ dừng nút đang chạy ([agent](agent.md) §3.3), phát `cancelled`, lưu lượt thành từ chối.
@@ -324,32 +437,50 @@ và mở lại được.
 
 `useQuestionStream` (`features/ask/hooks/useQuestionStream.ts`): `POST /v1/questions` (202, cần
 `X-Data-Space`), đọc `GET /v1/questions/{id}/stream` với `Last-Event-ID` tới sự kiện `done`, rồi
-`GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên Báo sai, Lưu tri thức, Biên
+`GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên 👍/👎, Lưu tri thức, Biên
 nhận và Xuất thao tác trên câu trả lời thật. Mở lại một cuộc trò chuyện: lượt đã xong đọc các bước qua
 `GET /v1/questions/{id}/steps`; lượt còn chạy theo luồng từ sự kiện đầu. Các sự kiện và hình của một bước
-ở [agent](agent.md).
+ở [agent](agent.md). Mỗi câu hỏi giữ cách nó được hỏi (`asked`: `answer_depth`, `knowledge_mode`, `knowledge_at`),
+lượt mới lấy từ state lúc gửi, mở lại lấy từ các lượt của `GET /v1/conversations/{id}`; "Hỏi lại" hỏi đúng
+như thế.
 
 ### 5.4 Một lượt trả lời
 
+Câu hỏi của lượt (`UserMessage`) có nhãn nhỏ bên dưới khi không ở mặc định: "Kỹ", "Số đã chốt", "Như tại …".
+Nhanh và Dữ liệu hiện tại không có nhãn.
+
 Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), trên xuống:
 
-1. Chưa có khối nào: chỉ một dòng "Đang tính · N giây", không mở danh sách bước.
+1. Chưa có khối nào: chỉ một dòng "Đang tính · N giây · **Xem các bước**"; "Xem các bước" mở khung "Cách làm"
+   trên các bước đang chạy.
 2. Câu trả lời, ngay khi khối đầu tiên tới, kể cả lúc còn chạy: `AnswerBlocks` (§5.5). Thay vào chỗ đó là
    `RefusalCard` khi lượt bị từ chối (hành động tiếp theo theo `next_action`: thử lại, diễn đạt lại, hỏi
    người phụ trách) hoặc `ClarificationCard` khi agent hỏi lại; câu hỏi lại luôn đứng trước mọi số. Lượt
-   lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên.
+   lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên. Khối đã tới mà lượt còn chạy: dưới câu trả lời có
+   dòng "Vẫn đang làm · N giây · **Xem các bước**", hết khi lượt dừng.
 3. "Đi sâu" (`DrillPicker`): chọn một cột của biểu đồ và một chiều thì gửi câu tiếp "Đi sâu … theo …".
 4. Thẻ "Vì sao" (`DecompositionCard`): plan đề xuất kỹ năng phân rã; chỉ chạy khi người hỏi bấm, rồi vẽ
    waterfall, đóng góp, phương pháp, mức tin cậy.
-5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc, rồi SQL đã chạy.
-6. **"Cách làm · N bước · T giây"** (`StepTimeline`, §5.7), đóng sẵn, chỉ khi lượt đã dừng.
+5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc và việc sửa chip, rồi link "Xem SQL" mở
+   tab Dữ liệu của khung trên truy vấn của câu trả lời.
+6. **"Cách làm · N bước · T giây"**, thêm "k bước lỗi" khi có: một dòng bấm được, chỉ khi lượt đã dừng, mở khung
+   "Cách làm" (§5.7). Không có danh sách mở tại chỗ.
 7. Hàng tin cậy khi nhãn chưa nằm trên số (§5.6): nhãn, phần chia nhãn, `ConfidenceMeter`, `VerifierBadge`,
-   "Đang kiểm tra" khi người hỏi đã báo sai.
+   "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9; hết khi được quyết) hoặc
+   người đọc vừa báo sai.
 8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
-9. `TurnFooter`: giờ, Hỏi lại, Báo sai, Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức, Lưu vào
-   phiên). Không có nút thích ([D65](../DECISIONS.md)).
+9. `TurnFooter`: giờ, Hỏi lại, 👍/👎 (`TurnFeedback`), Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức,
+   Lưu vào phiên) ([D105](../DECISIONS.md)). Nút đã bấm đậm theo `my_feedback` của câu trả lời, nên tải lại vẫn thấy.
+   👍 gửi `up` và toast "Cảm ơn phản hồi". 👎 gửi ngay `down` không lý do rồi mở popover "Vì sao chưa tốt?" gắn vào
+   nút: chip "Sai ở đâu?" (sáu `error_kind`: Hiểu sai câu hỏi, Sai chỉ số, Sai kỳ, Sai con số, Sai tài liệu, Khác),
+   "Ghi chú", "Con số hoặc cách hiểu đúng" và ô "Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi
+   chuẩn", dưới ô dòng chú thích "Người phụ trách dữ liệu thấy mọi phản hồi và ghi chú; đánh dấu để họ xem và sửa
+   ngay.". Người đọc còn một báo sai chưa quyết (`my_report_pending`, hoặc vừa gửi) thì thay ô bằng "Bạn đã báo sai câu
+   trả lời này; đang chờ người phụ trách xem.". Gửi ghi `down` kèm lý do, hoặc `wrong` khi ô được đánh dấu (khi đó
+   chip bắt buộc); Gửi tắt tới khi `down` không lý do đã về. Đóng mà không gửi thì giữ `down`. Không có bỏ đánh giá:
+   bấm lại chỉ đổi. Phiếu bị server từ chối thì nút trở lại và toast lỗi.
 
-Một timeline không bao giờ là khối duy nhất của lượt.
+Câu trả lời tự đủ mà không cần mở khung: số, biểu đồ, nhãn tin cậy, lưu ý đều ở luồng; khung chỉ thêm chi tiết.
 
 ### 5.5 Khối câu trả lời
 
@@ -364,7 +495,7 @@ sau khi tải lại. Mỗi loại một renderer trong `RENDERERS`:
 | --- | --- |
 | `markdown` | văn bản, trích dẫn bấm được |
 | `kpi` | hàng thẻ số |
-| `chart`, `table` | thẻ kết quả `ResultCard`: công tắc Biểu đồ/Bảng; "Mở trong Khám phá" (đặt cách đọc lên kệ của Khám phá), "SQL" (SQL đã chạy), "Xem" (cỡ lớn), "Bộ lọc n" (chỉ xem; đổi bộ lọc là hỏi tiếp), "…" (Tải CSV của khối đó, Lưu vào phiên); điểm của biểu đồ mở menu hỏi tiếp (`PointMenu`) |
+| `chart`, `table` | thẻ kết quả `ResultCard`: công tắc Biểu đồ/Bảng; "Mở trong Khám phá" (đặt cách đọc lên kệ của Khám phá), "SQL" (tab Dữ liệu của khung "Cách làm", cuộn tới truy vấn của khối), "Xem" (cỡ lớn), "Bộ lọc n" (chỉ xem; đổi bộ lọc là hỏi tiếp), "…" (Tải CSV của khối đó, Lưu vào phiên); điểm của biểu đồ mở menu hỏi tiếp (`PointMenu`) |
 | `insights`, `inference`, `hypothesis`, `recommendation` | nhận định, suy luận, giả thuyết, đề xuất |
 | `reconciliation` | so số giữa hai nguồn: Khớp, Lệch theo chỉ số chuẩn, Lệch chưa rõ, Chưa so được |
 | `callout`, `caveats` | lưu ý; phép kiểm không đạt, số không theo chỉ số chuẩn, giới hạn của dữ liệu |
@@ -375,12 +506,13 @@ Một loại màn chưa biết được vẽ thành dữ liệu của nó, khôn
 từ các tập dữ liệu của lượt; màn chỉ vẽ.
 
 **Câu trả lời cũ** (không có `composed`) vẽ theo thứ tự server trả: `markdown`, `metric` (tối đa bốn thẻ,
-nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` gập, `citations`, `caveats`. Lệnh `/chart`,
+nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` (nút "SQL đã chạy", mở tab Dữ liệu),
+`citations`, `caveats`. Lệnh `/chart`,
 `/sql`, `/data`, `/report` chọn một `AnswerLayout` (`answerLayout.ts`: `chart_first`, `sql_first`,
 `data_first`, `report`) chỉ đổi thứ tự các khối đó.
 
-SQL không nằm trong bước hay khối ([D64](../DECISIONS.md)): `chat/RunSql.tsx` đọc nó qua
-`GET /v1/query-runs/{id}/sql` và nói "không có quyền xem SQL" khi bị từ chối.
+SQL không nằm trong bước hay khối ([D64](../DECISIONS.md)) và chỉ được vẽ ở một chỗ: tab Dữ liệu của khung
+"Cách làm", qua `chat/RunSql.tsx` (`GET /v1/query-runs/{id}/sql`, nói "không có quyền xem SQL" khi bị từ chối).
 
 ### 5.6 Nhãn tin cậy
 
@@ -397,18 +529,68 @@ query và trích dẫn (`answerTrust`, `features/ask/trust.ts`). Thang, mã và 
   (vote của sqlgen), tô theo đúng các mức của vote: xanh chỉ ở 6/6, vàng từ 3/6 đến 5/6 (trả lời kèm lời nhắc
   kiểm lại), đỏ dưới đó. Câu trả lời từ chỉ số đã duyệt hay truy vấn đã kiểm không có vote nên không có thước.
 
-### 5.7 Các bước: "Cách làm"
+### 5.7 Khung "Cách làm"
 
-`StepTimeline` (`chat/StepTimeline.tsx`): một dòng đóng "Cách làm · N bước · T giây", thêm "k bước lỗi" khi có.
-Mở ra là danh sách theo thứ tự việc đã xảy ra: dấu trạng thái (xong, lỗi, bỏ qua), động từ đậm, đối tượng,
-chip, nút mở chi tiết (`StepDetail`: SQL qua `RunSql`, cách đọc thành chip, phép kiểm thành danh sách).
-Lượt gọi model nằm dưới bước nó phục vụ và chỉ ghi model, token, độ trễ. Bước lập và chỉnh kế hoạch vẽ
-thành dòng suy nghĩ. Lượt không ghi bước hiện "Lượt này chưa ghi chi tiết các bước."
+`TurnPanel` (`chat/TurnPanel.tsx`): chi tiết của một lượt bên cạnh luồng chat (mẫu master–detail). Trạng thái có
+một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượt đang xem, tab, mục cần cuộn tới (một
+`query_run_id` hoặc một số trích dẫn), mở hay đóng. Mọi lối vào chỉ gọi `show(lượt, tab, mục?)` (mẫu Mediator):
+`Thread` gắn hàm đó vào từng lượt qua context `TurnPanelOpener`, nên các khối không biết khung.
+
+- Khung **không tự mở**: lần đầu đóng; mở hay đóng được nhớ theo trình duyệt (`localStorage`, khoá `ask.turnPanel`).
+  Ai để mở thì các lượt sau mở sẵn và chạy trực tiếp, nhưng chỉ từ 1280px trở lên: hẹp hơn, khung nổi che câu trả
+  lời, nên chỉ mở khi người dùng mở.
+- Đang mở mà gửi câu mới thì khung chuyển sang lượt mới, tab Các bước. Bấm lối vào của một lượt cũ thì khung chuyển
+  sang lượt đó.
+- Đầu khung: tiêu đề "Cách làm" và nút Đóng, câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc
+  "N bước · T giây · k bước lỗi"), ba tab có số mục. Tab không có mục nào thì tắt. Mở bằng một nút thì focus vào khung;
+  Esc đóng khung và trả focus về nút đã mở. Khung mở hay đổi lượt lúc người dùng đang gõ thì focus ở lại ô hỏi (§4.2).
+
+| Lối vào | Mở |
+| --- | --- |
+| "Xem các bước" của dòng "Đang tính" hoặc "Vẫn đang làm" | Các bước, chạy trực tiếp |
+| Dòng "Cách làm · N bước · T giây" dưới lượt đã xong | Các bước |
+| "SQL" của `ResultCard`, "SQL đã chạy" của câu trả lời cũ | Dữ liệu, mở và cuộn tới truy vấn của khối |
+| "Xem SQL" trong "Cách tính" | Dữ liệu, truy vấn của câu trả lời |
+| Trích dẫn `[n]` loại tài liệu | Nguồn, đánh dấu và cuộn tới `[n]` |
+| "Cách làm" trên đầu trang | Lượt cuối, tab gần nhất |
+
+**Các bước** (`StepTimeline`, `chat/StepTimeline.tsx`): danh sách luôn mở, theo thứ tự việc đã xảy ra. Lúc lượt chạy
+các bước tới từ luồng sự kiện (`applyStepEvent`); bước đang chạy có dấu "Đang chạy", các bước của kế hoạch chưa chạy
+có dấu "Sắp làm", và khung cuộn theo bước cuối trừ khi người đọc đã cuộn lên. Mỗi bước: dấu trạng thái (xong, lỗi, bỏ
+qua), động từ đậm, đối tượng, chip, nút mở chi tiết (`StepDetail`: cách đọc thành chip, phép kiểm thành danh sách,
+số dòng và cột của truy vấn). Bước có `detail.query_run_id` có nút "Xem dữ liệu", mở tab Dữ liệu ở truy vấn đó;
+chi tiết bước không vẽ SQL. Lượt gọi model nằm dưới bước nó phục vụ và chỉ ghi model, token, độ trễ. Bước lập và
+chỉnh kế hoạch vẽ thành dòng suy nghĩ. Dòng `operator.why` (OP-8) đứng đầu danh sách khi lượt đã dừng. Lượt không ghi
+bước hiện "Lượt này chưa ghi chi tiết các bước."
+
+**Dữ liệu** (`TurnQueries`, `chat/TurnQueries.tsx`): các truy vấn của lượt, không trùng: của các bước có
+`detail.query_run_id` theo thứ tự bước, rồi của các khối mà không bước nào ghi (lần chạy thứ hai của một phép so kỳ,
+hoặc các bước người đọc không được xem), rồi `evidence.runs[]` của câu trả lời cũ. Mỗi truy vấn là một thẻ gập, trừ
+thẻ được cuộn tới; thẻ đó mở ra và nhận focus khi focus không nằm ở chỗ khác (sau "Xem dữ liệu", Esc vẫn đóng khung):
+
+- Tiêu đề: tên bước và đối tượng; nhãn tin cậy của khối dùng truy vấn đó (`query_run_ids` của khối); "Không dùng trong
+  câu trả lời" khi không khối nào mang id đó.
+- Khi thẻ mở: dòng số dòng, thời lượng, giờ chạy (`GET /v1/query-runs/{id}`); "SQL" gập (`RunSql`); các dòng từ
+  `GET /v1/query-runs/{id}/rows` trong `DataGrid` (tìm, sắp xếp, trang 10 dòng, "CSV xem trước" các dòng đã tải,
+  "Kết quả bị cắt ở 10.000 dòng" khi `truncated`), 50 dòng mỗi lần đọc, "Tải thêm" theo `next_page_token`. Các trang
+  đã đọc nằm trong cache (TanStack `useInfiniteQuery`, không cũ đi), nên đổi tab không đọc lại. Route từ chối thì nói
+  lý do: 409 "Truy vấn đang chạy", 410 "Kết quả chỉ giữ 30 ngày; hỏi lại để chạy lại", 404 "Chỉ người hỏi xem được
+  dòng của truy vấn này".
+- Lần chạy lỗi, hết giờ hoặc bị huỷ chỉ có dòng "Lỗi: …": nó không lưu dòng nào, nên không đọc `/rows` (route trả
+  410, đọc thành "hết hạn").
+- "Mở trong Khám phá" khi khối của nó có cách đọc. Xuất cả câu trả lời là "Xuất…" ở chân lượt (§5.4), không ở khung.
+
+Dòng chỉ qua `/rows` và SQL chỉ qua `/sql`, nên quyền và việc che số do server quyết; khung không lấy dòng của khối
+câu trả lời để lấp một lần bị từ chối. Chỉ câu trả lời cũ (không `composed`) mới hiện các dòng nó đã kèm, cho
+`evidence.runs[]` mà không bước nào ghi.
+
+**Nguồn** (`CitationPanel`, như khối trích dẫn của câu trả lời): `message.citations` theo số `[n]`: loại, tên nguồn,
+đoạn trích; `[n]` được chọn đánh dấu và hiện cả đoạn (§5.8). Nguồn web là link của nó.
 
 ### 5.8 Tài liệu trong câu trả lời
 
-Bấm trích dẫn mở đoạn trích bên cạnh (`CitationPassagePanel`); mở cả tài liệu thì vào
-`DocumentViewerPage`, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
+Bấm trích dẫn `[n]` loại tài liệu mở tab Nguồn của khung "Cách làm" (§5.7), đánh dấu `[n]`; bấm tên tài liệu ở đó
+("Mở đoạn gốc") vào `DocumentViewerPage` đúng trang, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
 [documents](documents.md).
 
 ## 6. Dữ liệu: client và mock
@@ -434,7 +616,9 @@ không); `v1Get` / `v1Send` không kiểu chỉ cho endpoint api chưa phục v�
 
 Trường hay endpoint mà màn cần nhưng api chưa có được khai ngay trong module của miền, đánh dấu
 `PROPOSAL` (`lib/v1/types.ts`, `ProposalDisplay`, và các module như `adminAccess.ts`, `crawl.ts`,
-`agentBuilder.ts`, `sources.ts`; `rg PROPOSAL frontend/src/lib/v1` là danh sách đầy đủ). Mock gửi chúng,
+`agentBuilder.ts`, `sources.ts`; `rg PROPOSAL frontend/src/lib/v1` là danh sách đầy đủ). Mẫu agent không còn
+trong số đó: `lib/v1/agentTemplates.ts` gọi `/v1/agent-templates` có kiểu, `listTemplates` dựa trên onboarding và
+dấu PROPOSAL của `template_ref` đã bỏ. Mock gửi chúng,
 thường dưới `display`; trên api thật màn suy chúng từ các trường đã có hoặc để trống, không bịa. Các khối
 còn thiếu hẳn API ở §7.
 
@@ -451,4 +635,4 @@ MSW chỉ cho dev và test (`frontend/src/mocks/`, `handlers.ts` gộp các mock
 ## 7. Khoảng trống API
 
 Khối và màn chưa có route `/v1` (không có trong `backend/services/api/catalogue/a2_endpoints.json`) là việc mở ở
-[BACKLOG](../BACKLOG.md): UI-11 (Trang chủ, thay đổi gần đây, con số tổng của danh sách), UI-24 … UI-28.
+[BACKLOG](../BACKLOG.md): UI-11 (Trang chủ, thay đổi gần đây, con số tổng của danh sách), UI-24 … UI-35.

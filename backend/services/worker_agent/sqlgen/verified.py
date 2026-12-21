@@ -38,9 +38,10 @@ def period_refusal(sql: str, own: FoundPeriod | None, asked: FoundPeriod | None)
         return None
     if own is not None and (own.start, own.end) == (asked.start, asked.end):
         return None
-    fixed = f"cố định kỳ {own.label}" if own is not None else "không có tham số kỳ"
+    # Neutral on purpose: naming its fixed period ("FY2013") led the replanner to title its next
+    # step by that fiscal year, and the args checker to read it as one (DS-AW, 20/12/2026).
     return (
-        f"truy vấn đã duyệt này {fixed}, không chạy được cho kỳ {asked.label};"
+        f"truy vấn đã duyệt này không đổi được kỳ, không chạy được cho kỳ {asked.label};"
         " dùng query_metric cho kỳ được hỏi"
     )
 

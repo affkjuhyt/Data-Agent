@@ -17,13 +17,14 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from sqlalchemy import func, select, text
+from sqlalchemy import Select, func, or_, select, text, update
 
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, governance, qa
+from libs.dataagent_db.models import context, qa
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as query_models
 from services.api.catalogue import endpoint
+from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.pagination import (
@@ -40,6 +41,8 @@ from services.api.kernel.ratelimit import questions_per_minute, within_quota
 from services.api.kernel.sse import Event, event_stream
 from services.api.kernel.sse import last_event_id as get_last_event_id
 from services.api.modules.agent import turn_steps
+from services.api.modules.agent.public import agent_names, asked_agent
+from services.api.modules.audit import record_self_approval
 from services.api.modules.eval.public import eval_set_accepts_items
 from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
 from services.api.modules.inbox.public import hitl_requested
@@ -61,11 +64,13 @@ from services.api.modules.qa.schemas import (
     LineageView,
     MemoryFactView,
     MetricVersionRef,
+    MyFeedback,
     PlanAccepted,
     PlanPatch,
     PlanView,
     QueryRunRef,
     QuestionAccepted,
+    QuestionAgent,
     QuestionCreate,
     QuestionStepsView,
     QuestionView,
@@ -85,13 +90,10 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 
 # UC-01-03: a plan is edited once the question was understood and nothing runs on it.
 PLAN_EDITABLE = frozenset({"clarifying", "answered", "refused", "failed"})
-# UC-01-05: open → in_review → confirmed | rejected; a decision is final.
-FEEDBACK_NEXT: dict[str, frozenset[str]] = {
-    "open": frozenset({"in_review", "confirmed", "rejected"}),
-    "in_review": frozenset({"confirmed", "rejected"}),
-}
+# UC-01-05: an open down or report is decided here; one in review opened an inbox request, which
+# decides it (worker_agent/feedback_reviews.py); a decision is final.
+FEEDBACK_DECISIONS = frozenset({"confirmed", "rejected"})
 FEEDBACK_EVENTS = {
-    "in_review": "feedback.review_started",
     "confirmed": "feedback.confirmed",
     "rejected": "feedback.rejected",
 }
@@ -184,6 +186,7 @@ async def create_question(
             raise _invalid("workspace_id", "A session takes a new conversation only.")
         if not await session_readable(principal, data_space, body.workspace_id):
             raise _invalid("workspace_id", "No such session in this Data Space.")
+    asked = await asked_agent(principal, data_space, body.agent_id) if body.agent_id else None
     async with transaction(ROLE, principal) as session:
         conversation_id = body.conversation_id
         if body.parent_question_id is not None:
@@ -230,7 +233,9 @@ async def create_question(
             knowledge_mode=body.knowledge_mode,
             knowledge_at=body.knowledge_at,
             purpose=body.purpose,
+            answer_depth=body.answer_depth,
             workspace_id=body.workspace_id,
+            agent=asked,
         )
     response.headers["Location"] = f"/v1/questions/{question.id}"
     return QuestionAccepted(
@@ -253,7 +258,15 @@ async def get_question(
 ) -> QuestionView:
     async with transaction(ROLE, principal) as session:
         question = await _question(session, question_id, principal, data_space)
-        return await _question_view(session, question)
+        view = await _question_view(session, question)
+    if question.agent_id is not None and question.agent_config_version is not None:
+        names = await agent_names(principal, {question.agent_id})
+        view.agent = QuestionAgent(
+            id=question.agent_id,
+            name=names.get(question.agent_id),
+            config_version=question.agent_config_version,
+        )
+    return view
 
 
 @router.post(
@@ -615,6 +628,16 @@ async def edit_question_plan(
 # ─── answers and lineage ───
 
 
+def _reports_pending(answer_id: uuid.UUID, user_id: uuid.UUID) -> Select[tuple[int]]:
+    """How many of this person's reports on the answer no one has decided yet."""
+    return select(func.count()).where(
+        qa.Feedback.answer_id == answer_id,
+        qa.Feedback.user_id == user_id,
+        qa.Feedback.rating == "wrong",
+        qa.Feedback.status.in_(("open", "in_review")),
+    )
+
+
 async def _answer(
     session: Any,
     answer_id: uuid.UUID,
@@ -643,7 +666,25 @@ async def get_answer(
     async with transaction(ROLE, principal) as session:
         answer = await _answer(session, answer_id, principal, data_space)
         reviewed = answer.id in await review.under_review(session, [answer.id])
-    return answer_view(answer, with_blocks=True).model_copy(update={"under_review": reviewed})
+        mine = await session.scalar(
+            select(qa.Feedback)
+            .where(
+                qa.Feedback.answer_id == answer.id,
+                qa.Feedback.user_id == principal.user_id,
+                qa.Feedback.status != "superseded",
+            )
+            .order_by(qa.Feedback.created_at.desc(), qa.Feedback.id.desc())
+            .limit(1)
+        )
+        my_feedback = MyFeedback.model_validate(mine) if mine is not None else None
+        report_pending = await session.scalar(_reports_pending(answer.id, principal.user_id))
+    return answer_view(answer, with_blocks=True).model_copy(
+        update={
+            "under_review": reviewed,
+            "my_feedback": my_feedback,
+            "my_report_pending": bool(report_pending),
+        }
+    )
 
 
 def _figure_key(figure: dict[str, Any]) -> str | None:
@@ -810,6 +851,53 @@ async def create_feedback(
     async with transaction(ROLE, principal) as session:
         # Locked so concurrent thumbs-down are counted one after the other (UC-01-05 1a).
         answer = await _answer(session, answer_id, principal, data_space, lock=True)
+        last_decision = (
+            select(func.max(qa.Feedback.decided_at))
+            .where(qa.Feedback.answer_id == answer.id, qa.Feedback.rating == "down")
+            .scalar_subquery()
+        )
+        # A round counts the undecided downs since the last one was decided: those before it were
+        # the round its reviewer settled.
+        downs = select(func.count()).where(
+            qa.Feedback.answer_id == answer.id,
+            qa.Feedback.rating == "down",
+            qa.Feedback.status.in_(("open", "in_review")),
+            qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
+            or_(last_decision.is_(None), qa.Feedback.created_at > last_decision),
+        )
+        already: int | None = 0
+        reviewing: int | None = 0
+        if body.rating == "wrong" and await session.scalar(
+            _reports_pending(answer.id, principal.user_id)
+        ):
+            raise Problem(
+                409,
+                "invalid_state",
+                "You already reported this answer; the report waits for its reviewer.",
+            )
+        if body.rating == "down":
+            # Read before this vote replaces the voter's own: a repeat down is no new voter, and
+            # while the vote that reached the threshold is in review no second review opens.
+            already = await session.scalar(downs.where(qa.Feedback.user_id == principal.user_id))
+            reviewing = await session.scalar(
+                select(func.count()).where(
+                    qa.Feedback.answer_id == answer.id,
+                    qa.Feedback.rating == "down",
+                    qa.Feedback.status == "in_review",
+                )
+            )
+        # One open vote per person (feedback_answer_id_user_id_key), and a report replaces it too:
+        # a person counts once. A vote in review or decided stays for its reviewer, as does a report.
+        await session.execute(
+            update(qa.Feedback)
+            .where(
+                qa.Feedback.answer_id == answer.id,
+                qa.Feedback.user_id == principal.user_id,
+                qa.Feedback.rating.in_(("up", "down")),
+                qa.Feedback.status == "open",
+            )
+            .values(status="superseded", updated_by=principal.user_id, updated_at=func.now())
+        )
         feedback = qa.Feedback(
             id=uuid7(),
             org_id=principal.org_id,
@@ -827,23 +915,10 @@ async def create_feedback(
             trigger = "reported_wrong"
         elif body.rating == "down":
             voters = await session.scalar(
-                select(func.count(func.distinct(qa.Feedback.user_id))).where(
-                    qa.Feedback.answer_id == answer.id,
-                    qa.Feedback.rating == "down",
-                    qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
-                )
-            )
-            already = await session.scalar(
-                select(func.count()).where(
-                    qa.Feedback.answer_id == answer.id,
-                    qa.Feedback.rating == "down",
-                    qa.Feedback.user_id == principal.user_id,
-                    qa.Feedback.id != feedback.id,
-                    qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
-                )
+                downs.with_only_columns(func.count(func.distinct(qa.Feedback.user_id)))
             )
             # Exactly at the threshold, and only from a new voter: one review, not one per vote.
-            if voters == DOWN_VOTES_FOR_REVIEW and not already:
+            if voters == DOWN_VOTES_FOR_REVIEW and not already and not reviewing:
                 trigger = "down_votes"
         if body.rating == "up" and answer.kind == "data" and answer.plan_id is not None:
             plan = await session.get(qa.Plan, answer.plan_id)
@@ -867,6 +942,9 @@ async def create_feedback(
                     },
                 )
         if trigger is not None:
+            # The row the review decides: in review, so a change of mind never supersedes it.
+            feedback.status = "in_review"
+            await session.flush()
             # §9.3: Inbox opens the review request for the Data Space's steward.
             scope.emit(
                 session,
@@ -884,7 +962,7 @@ async def create_feedback(
                     "rating": body.rating,
                     "error_kind": body.error_kind,
                     "trigger": trigger,
-                    "status": "open",
+                    "status": feedback.status,
                 },
             )
             await _review_request(session, principal, data_space, feedback, trigger)
@@ -895,64 +973,6 @@ async def create_feedback(
 # AC-01-05-05: who reviews a reported answer when the Data Space's steward may not read all of
 # its data; a holder of this capability in the Data Space, the steward excluded.
 ESCALATE_TO = "admin_data"
-
-
-async def _restricted(session: Any, data_space: uuid.UUID, user_id: uuid.UUID) -> bool:
-    """Whether an active access policy of the Data Space is aimed at this person (by name, role or
-    group, for what a person reads): they may not see every figure an answer there can hold. A
-    policy aimed at everyone does not count, since no one in the space sees more than they do."""
-    policies = (
-        await session.scalars(
-            select(governance.AccessPolicy.applies_to).where(
-                governance.AccessPolicy.data_space_id == data_space,
-                governance.AccessPolicy.status == "active",
-            )
-        )
-    ).all()
-    if not policies:
-        return False
-    roles = {
-        str(r)
-        for r in (
-            await session.scalars(
-                select(org_models.UserRole.role_id).where(org_models.UserRole.user_id == user_id)
-            )
-        ).all()
-    }
-    roles |= {
-        str(r)
-        for r in (
-            await session.scalars(
-                select(org_models.DataSpaceMember.role_id).where(
-                    org_models.DataSpaceMember.data_space_id == data_space,
-                    org_models.DataSpaceMember.principal_type == "user",
-                    org_models.DataSpaceMember.principal_id == user_id,
-                )
-            )
-        ).all()
-    }
-    groups = {
-        str(g)
-        for g in (
-            await session.scalars(
-                select(org_models.UserGroupMember.group_id).where(
-                    org_models.UserGroupMember.user_id == user_id
-                )
-            )
-        ).all()
-    }
-    for raw in policies:
-        applies = raw if isinstance(raw, dict) else {}
-        actors = {str(a) for a in applies.get("actors", [])}
-        if actors and "person" not in actors:
-            continue
-        if (
-            str(user_id) in {str(u) for u in applies.get("user_ids", [])}
-            or roles & {str(r) for r in applies.get("role_ids", [])}
-            or groups & {str(g) for g in applies.get("group_ids", [])}
-        ):
-            return True
-    return False
 
 
 async def _review_request(
@@ -970,7 +990,7 @@ async def _review_request(
     excluded = [principal.user_id]
     assignee: dict[str, Any] = {"assignee_capability": ESCALATE_TO}
     if steward is not None and steward != principal.user_id:
-        if await _restricted(session, data_space, steward):
+        if await review.restricted(session, data_space, steward):
             excluded.append(steward)
         else:
             assignee = {"assignee_id": steward}
@@ -991,6 +1011,7 @@ async def _review_request(
             else "Câu trả lời nhận nhiều đánh giá không tốt",
             source_service="qa",
             source_ref=feedback.id,
+            subject=("feedback", feedback.id),
             created_by=principal.user_id,
             # The value the reporter thinks is right stays on the feedback, read with its rights.
             context={
@@ -1018,6 +1039,16 @@ async def _feedback(
     return feedback
 
 
+def _decided_by_reporter(principal: Principal, feedback: qa.Feedback) -> bool:
+    """BR-62: the reporter does not decide their own feedback unless the org allows it."""
+    return two_people(
+        principal,
+        feedback.user_id,
+        message="The reporter of a feedback does not decide it"
+        " unless the organisation allows self-approval.",
+    )
+
+
 @router.patch(
     "/v1/feedback/{id}",
     response_model=FeedbackView,
@@ -1031,18 +1062,26 @@ async def review_feedback(
 ) -> FeedbackView:
     async with transaction(ROLE, principal) as session:
         feedback = await _feedback(session, feedback_id, principal, data_space)
-        if body.status not in FEEDBACK_NEXT.get(feedback.status, frozenset()):
+        if feedback.status == "in_review":
+            raise Problem(
+                409,
+                "invalid_state",
+                "This feedback opened a review request: decide it there, in the inbox.",
+            )
+        if feedback.rating == "up":
+            raise Problem(409, "invalid_state", "A thumbs-up is not reviewed.")
+        if feedback.status != "open" or body.status not in FEEDBACK_DECISIONS:
             raise Problem(
                 409,
                 "invalid_state",
                 f"Feedback in status {feedback.status} cannot become {body.status}.",
             )
+        by_reporter = _decided_by_reporter(principal, feedback)
         feedback.status = body.status
         if body.reason is not None:
             feedback.reason = body.reason
-        if body.status in ("confirmed", "rejected"):
-            feedback.reviewer_id = principal.user_id
-            feedback.decided_at = func.now()
+        feedback.reviewer_id = principal.user_id
+        feedback.decided_at = func.now()
         feedback.updated_by = principal.user_id
         feedback.updated_at = func.now()
         await session.flush()
@@ -1062,6 +1101,10 @@ async def review_feedback(
                 "status": body.status,
             },
         )
+        if by_reporter:
+            await record_self_approval(
+                principal, step="feedback.review", object_kind="feedback", object_id=feedback.id
+            )
         await session.refresh(feedback)
     return FeedbackView.model_validate(feedback)
 
@@ -1088,13 +1131,23 @@ async def send_feedback_to_eval(
             raise Problem(409, "invalid_state", "Only confirmed feedback goes into an eval set.")
         if feedback.eval_item_id is not None:
             raise Problem(409, "invalid_state", "This feedback is already in an eval set.")
+        by_reporter = _decided_by_reporter(principal, feedback)
+        expected = body.expected if body.expected is not None else feedback.expected_value
+        if expected in (None, "") and body.expected_action == "answer":
+            raise _invalid("expected", "An answer needs its expected value.")
         # The eval item lives in schema eval (D1.2): the Eval service creates it from the event,
         # with the id reserved here so the feedback points at it from now on (BR-83).
         item_id = uuid7()
         feedback.eval_item_id = item_id
         feedback.updated_by = principal.user_id
         feedback.updated_at = func.now()
-        answer = await session.scalar(select(qa.Answer).where(qa.Answer.id == feedback.answer_id))
+        asked = (
+            await session.execute(
+                select(qa.Answer.question_id, qa.Answer.plan_id, qa.Question.conversation_id)
+                .join(qa.Question, qa.Question.id == qa.Answer.question_id)
+                .where(qa.Answer.id == feedback.answer_id)
+            )
+        ).one()
         scope.emit(
             session,
             qa.Outbox,
@@ -1107,12 +1160,19 @@ async def send_feedback_to_eval(
                 "eval_item_id": item_id,
                 "eval_set_id": body.eval_set_id,
                 "answer_id": feedback.answer_id,
-                "question_id": answer.question_id if answer else None,
-                "plan_id": answer.plan_id if answer else None,
+                "question_id": asked.question_id,
+                "conversation_id": asked.conversation_id,
+                "plan_id": asked.plan_id,
+                "expected": expected,
+                "expected_action": body.expected_action,
                 "data_space_id": data_space,
                 "requested_by": principal.user_id,
             },
         )
+        if by_reporter:
+            await record_self_approval(
+                principal, step="feedback.to_eval", object_kind="feedback", object_id=feedback.id
+            )
     return EvalItemAccepted(
         id=item_id, status="requested", feedback_id=feedback.id, eval_set_id=body.eval_set_id
     )

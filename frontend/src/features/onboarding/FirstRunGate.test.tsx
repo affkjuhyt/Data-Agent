@@ -43,7 +43,7 @@ describe('FirstRunGate', () => {
         }),
       ),
       http.get('*/v1/me/onboarding', () =>
-        HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] }),
+        HttpResponse.json({ state: 'done', steps: [], context_text: '' }),
       ),
     );
     renderGate();
@@ -67,7 +67,7 @@ describe('FirstRunGate', () => {
         }),
       ),
       http.get('*/v1/me/onboarding', () =>
-        HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] }),
+        HttpResponse.json({ state: 'done', steps: [], context_text: '' }),
       ),
     );
     renderGate();

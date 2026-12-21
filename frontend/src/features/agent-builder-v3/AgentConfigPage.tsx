@@ -37,8 +37,12 @@ import {
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { agentStatus } from '../agents/agentStatus';
 import { runStatus } from '../agents/runStatus';
+import { CopyAgentDialog } from '../agents/CopyAgentDialog';
+import { SaveTemplateDialog } from '../agents/SaveTemplateDialog';
 import { MemoryTab } from './MemoryTab';
 import { VersionsTab } from './VersionsTab';
+import { isAskable } from '../../lib/sampleQuestion';
+import { SuggestedQuestions } from './SuggestedQuestions';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
@@ -111,11 +115,15 @@ export default function AgentConfigPage() {
 function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) {
   const { navigate } = useAppState();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('config');
+  // Prompt Studio's save opens the versions tab (?tab=versions).
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'versions' ? 'versions' : 'config',
+  );
   const [autonomy, setAutonomy] = useState<Autonomy>(agent.config.autonomy);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>(agent.config.checkpoints);
   const [addingMemory, setAddingMemory] = useState(false);
   const test = useTestRun();
+  const [dialog, setDialog] = useState<'copy' | 'template' | null>(null);
   const canManage = useCapabilities().has('create_agent');
   const [goal, setGoal] = useState(agent.config.goal);
   const [name, setName] = useState(agent.name);
@@ -275,7 +283,34 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
             <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
-        actions={actions}
+        actions={
+          <>
+            <Button kind="ghost" onClick={() => navigate('agents', 'STUDIO', agent.id)}>
+              Thử mục tiêu
+            </Button>
+            {isAskable(agent) && (
+              <Button
+                kind="ghost"
+                onClick={() =>
+                  navigate('analyst', 'ASK', undefined, { query: { agent: agent.id } })
+                }
+              >
+                Hỏi agent này
+              </Button>
+            )}
+            {canManage && (
+              <Button kind="ghost" onClick={() => setDialog('copy')}>
+                Sao chép
+              </Button>
+            )}
+            {canManage && agent.can_manage && (
+              <Button kind="ghost" onClick={() => setDialog('template')}>
+                Lưu thành mẫu
+              </Button>
+            )}
+            {actions}
+          </>
+        }
       />
       <Tabs<Tab>
         label="Phần của agent"
@@ -320,6 +355,13 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
                   Lưu thông tin
                 </Button>
               )}
+            </Section>
+            <Section title="Câu hỏi gợi ý">
+              <SuggestedQuestions
+                agentId={agent.id}
+                saved={agent.suggested_questions ?? []}
+                editable={canManage && agent.can_manage}
+              />
             </Section>
             <Section title="Mục tiêu">
               <Textarea
@@ -456,6 +498,11 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
       >
         Các thay đổi trong bản nháp sẽ mất.
       </ConfirmDialog>
+      <CopyAgentDialog agent={dialog === 'copy' ? agent : null} onClose={() => setDialog(null)} />
+      <SaveTemplateDialog
+        agent={dialog === 'template' ? agent : null}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 }

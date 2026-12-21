@@ -3,6 +3,8 @@ import type { AreaId } from './components/shell/areas';
 
 const HomePage = React.lazy(() => import('./features/home/HomePage'));
 const LegacyRequest = React.lazy(() => import('./features/inbox/LegacyRequest'));
+const AgentHubPage = React.lazy(() => import('./features/agents/AgentHubPage'));
+const PromptStudioPage = React.lazy(() => import('./features/agents/PromptStudioPage'));
 const AgentTeamPage = React.lazy(() => import('./features/agents/AgentTeamPage'));
 const RunsPage = React.lazy(() => import('./features/agents/RunsPage'));
 const RunDetailPage = React.lazy(() => import('./features/agents/RunDetailPage'));
@@ -62,6 +64,7 @@ const AnswerProductsPage = React.lazy(
   () => import('./features/answer-products/AnswerProductsPage'),
 );
 const ErrorBookPage = React.lazy(() => import('./features/error-book/ErrorBookPage'));
+const FeedbackPage = React.lazy(() => import('./features/feedback/FeedbackPage'));
 const DecisionRulePage = React.lazy(() => import('./features/rules/DecisionRulePage'));
 const ProfilePage = React.lazy(() => import('./features/admin-platform/ProfilePage'));
 const NotificationsPage = React.lazy(() => import('./features/admin-platform/NotificationsPage'));
@@ -140,6 +143,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
   agents: {
     TEAM: { render: () => <AgentTeamPage /> },
     // Off the rail, under "Đội agent": P13 Tạo agent từ mô tả and one agent's page (/agents/agent/<id>).
+    HUB: { render: () => <AgentHubPage /> },
+    STUDIO: { render: () => <PromptStudioPage /> },
     BUILDER: { render: () => <CreateAgentPage /> },
     AGENT: { render: () => <AgentConfigPage /> },
     RUNS: { render: () => <RunsPage /> },
@@ -217,6 +222,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     // P07 data product (context.data_product), not P06's shared DATA_PRODUCTS; /data/answer_products/<id>.
     ANSWER_PRODUCTS: { render: () => <AnswerProductsPage /> },
     ERROR_BOOK: { render: () => <ErrorBookPage /> },
+    FEEDBACK: { render: () => <FeedbackPage /> },
     // Kỳ chốt: /data/period/<id>, /data/retro/<id>; without an id each opens its first item.
     PERIOD: { render: () => <PeriodClosePage /> },
     RETRO: { render: () => <RetroChangePage /> },

@@ -12,6 +12,8 @@ DF-18 (AUD-09): a PATCH of a context asset (REQUIRED below: what answers are bui
 they are shown) or of an agent must send If-Match; without it the write is refused with 428
 precondition_required, so two editors of one metric, data product or agent budget cannot
 overwrite each other blind. The frontend sends the ETag of its last GET of the resource (lib/v1/client.ts).
+The 428 needs the resource's GET to carry a top-level `updated_at`: one without it (a built-in
+agent template) was never written, so nothing is refused.
 
 The comparison is not a lock: two writers that both read the same ETag can still both pass the
 check within milliseconds of each other. Tables where that matters keep their own OCC (D5.3,
@@ -38,7 +40,7 @@ _VERB = re.compile(r"^(?P<resource>/v1/.+/[^/:]+):[a-z][a-z-]*$")
 # DF-18: the PATCH routes that require If-Match. A monitor is not here: the api has no GET
 # /v1/monitors/{id}, so there is no version to compare an If-Match with.
 REQUIRED = re.compile(
-    r"^/v1/(pipelines|data-products|datasets|metrics|workspaces|sources|collections|agents)/[^/:]+$"
+    r"^/v1/(pipelines|data-products|datasets|metrics|entities|workspaces|sources|collections|agents|agent-templates)/[^/:]+$"
 )
 _WRITES = ("PATCH", "PUT")
 # Read back with the caller's own identity and Data Space, nothing else of the write.
@@ -66,11 +68,6 @@ def _matches(if_match: str, current: str) -> bool:
     return "*" in wanted or current.removeprefix("W/") in wanted
 
 
-async def _current_etag(request: Request, resource: str) -> str | None:
-    """The ETag a GET of `resource` would carry for this caller, read through the app itself."""
-    return (await _current(request, resource))[0]
-
-
 def _updated_at(body: bytes) -> str | None:
     try:
         value = json.loads(body).get("updated_at")
@@ -80,7 +77,8 @@ def _updated_at(body: bytes) -> str | None:
 
 
 async def _current(request: Request, resource: str) -> tuple[str | None, str | None]:
-    """The ETag and the `updated_at` of `resource` as a GET by this caller reads it now."""
+    """The ETag and the `updated_at` of `resource` as a GET by this caller reads it now, through
+    the app itself."""
     scope: dict[str, Any] = {
         **request.scope,
         "method": "GET",
@@ -143,12 +141,13 @@ async def etag_middleware(
 ) -> Response:
     if_match = request.headers.get("If-Match")
     # Only for a resource the caller can read: one they cannot gets the route's own 404 or 403,
-    # not a 428 that would say it exists.
+    # not a 428 that would say it exists. One read with no updated_at was never written (a
+    # built-in agent template) and no write can be lost on it: the route answers for itself.
     if (
         request.method == "PATCH"
         and not if_match
         and REQUIRED.match(request.url.path)
-        and await _current_etag(request, request.url.path) is not None
+        and (await _current(request, request.url.path))[1] is not None
     ):
         return problem_response(
             Problem(

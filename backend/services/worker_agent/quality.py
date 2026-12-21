@@ -15,7 +15,9 @@ warning while another fails, ok when all pass.
 - freshness: 1 when the newest value of the column is older than params.max_age_hours;
 - custom_sql: the rows params.sql returns (a query that selects the violating rows);
 - compound_unique (DF-07): rows beyond the first of each key over params.columns;
-- match_regex (DF-07): values that do not match params.regex.
+- match_regex (DF-07): values that do not match params.regex;
+- decimal_precision (DF-29): values with more than params.scale decimal places;
+- time_order (DF-29): rows where column_name and params.other are out of params.op order.
 
 DF-07: each kind is one expectation of GX's vocabulary (libs/quality_vocab), and its result is
 kept in GX's shape (quality_result.result). A rule that counts rows takes `mostly` (it passes
@@ -63,7 +65,11 @@ KIND_TEXT = {
     "custom_sql": "SQL riêng",
     "compound_unique": "không trùng theo khoá",
     "match_regex": "đúng mẫu",
+    "decimal_precision": "đúng số lẻ",
+    "time_order": "đúng thứ tự thời gian",
 }
+# A time_order rule holds when `column op other`; a row breaks it on the negated comparison.
+_TIME_ORDER_BROKEN = {">": "<=", ">=": "<", "<": ">=", "<=": ">", "=": "<>", "<>": "="}
 
 
 def _ident(name: str) -> str:
@@ -192,6 +198,21 @@ def _broken(rule: ingest.QualityRule, col: str, p: dict[str, Any]) -> str:
         if not isinstance(pattern, str) or not pattern:
             raise ValueError("a match_regex rule has a regex")
         return f"({col} IS NOT NULL AND NOT (CAST({col} AS text) ~ {_literal(pattern)}))"
+    if rule.kind == "decimal_precision":
+        scale = p.get("scale")
+        if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
+            raise ValueError("a decimal_precision rule has an integer scale of 0 or more")
+        number = f"CAST({col} AS numeric)"
+        return f"({col} IS NOT NULL AND {number} <> round({number}, {scale}))"
+    if rule.kind == "time_order":
+        other = p.get("other")
+        if not isinstance(other, str) or not other:
+            raise ValueError("a time_order rule names the other column in other")
+        broken = _TIME_ORDER_BROKEN.get(str(p.get("op", ">=")))
+        if broken is None:
+            raise ValueError("a time_order rule's op is one of >, >=, <, <=, =, <>")
+        b = _ident(other)
+        return f"({col} IS NOT NULL AND {b} IS NOT NULL AND {col} {broken} {b})"
     raise ValueError(f"a {rule.kind} rule does not take mostly")
 
 
@@ -235,6 +256,9 @@ def _plain_violation_sql(rule: ingest.QualityRule, table: str, p: dict[str, Any]
             f"SELECT CASE WHEN abs(coalesce(sum({col}), 0) - {_literal(p['expected'])}) > {tolerance}"
             f" THEN 1 ELSE 0 END AS n FROM {table}"
         )
+    if rule.kind in {"decimal_precision", "time_order"}:
+        # DF-29: the violating-row condition is the same one the counted path uses (_broken).
+        return f"SELECT count(*) AS n FROM {table} WHERE {_broken(rule, col, p)}"
     raise ValueError(f"unknown rule kind {rule.kind}")
 
 

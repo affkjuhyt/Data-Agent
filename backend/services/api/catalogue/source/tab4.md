@@ -80,7 +80,7 @@ Mỗi nhóm ghi dịch vụ sở hữu. Cột Use case dùng số rút gọn (01
 
 ### Hỏi đáp
 
-Dịch vụ: Agent runtime (qa). 23 endpoint.
+Dịch vụ: Agent runtime (qa). 24 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -98,6 +98,7 @@ Dịch vụ: Agent runtime (qa). 23 endpoint.
 | GET | /v1/answers/{id} | Câu trả lời đầy đủ: số, biểu đồ, trích dẫn | 01-01 | ask |
 | GET | /v1/answers/{id}/lineage | Cách tính một con số | 01-02 | ask |
 | POST | /v1/answers/{id}/feedback | Đánh giá hoặc báo sai | 01-05 | ask |
+| GET | /v1/feedback | Phản hồi của Data Space cho người duyệt: lọc, đếm thích, không thích và báo sai | 01-05 | approve |
 | PATCH | /v1/feedback/{id} | Xử lý báo sai (xác nhận, bác) | 01-05 | approve |
 | POST | /v1/feedback/{id}:to-eval | Đưa báo sai đã xác nhận vào bộ đánh giá | 01-05 | approve |
 | POST | /v1/answers/{id}/exports | Xuất kết quả ra tệp | 01-06 | ask |
@@ -360,6 +361,10 @@ Dịch vụ: Context service (context). 40 endpoint, trong đó 16 endpoint lớ
 | GET | /v1/data-products/{id}/freshness | Độ tươi từng dataset so cam kết (freshness.check) | 07-13, 01-07 | ask |
 | GET | /v1/entities | Mô hình thực thể: thực thể, khoá, bảng nguồn, quan hệ kèm bản số (thêm 12/10/2026) | 07-02 | ask |
 | GET | /v1/entities/{key} | Một thực thể: định nghĩa, khoá liên kết giữa nguồn, hạt dữ liệu, chỉ số dùng nó (thêm 12/10/2026) | 07-02 | ask |
+| POST | /v1/entities | Khai báo thực thể ở nháp, gửi duyệt (thêm 21/12/2026) | 07-02 | steward |
+| PATCH | /v1/entities/{key} | Sửa thực thể: bản nháp sửa thẳng và gửi duyệt lại, bản đang dùng mở đề xuất (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:submit | Gửi duyệt lại bản nháp không sửa gì (thêm 21/12/2026) | 07-02 | steward |
+| POST | /v1/entities/{key}:retire | Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026) | 07-02 | steward |
 | GET | /v1/examples | Câu hỏi mẫu (đã xác nhận và gợi ý) (thêm 12/10/2026) | 07-02, 07-06 | ask |
 | PATCH | /v1/examples/{id} | Sửa SQL hoặc xác nhận câu hỏi mẫu; SQL chạy lại trước khi lưu (thêm 12/10/2026) | 07-02, 07-06 | steward |
 | GET | /v1/synonyms | Từ đồng nghĩa (thêm 12/10/2026) | 07-02 | ask |
@@ -531,7 +536,7 @@ Dịch vụ: Admin service (org, governance). 27 endpoint.
 | POST | /v1/schedules:preview | Các lần chạy tới của một lịch chưa lưu, theo lịch làm việc và ngày nghỉ (thêm 12/10/2026) | 06-03, 04-05, 02-04 | ask |
 | GET | /v1/dsr | Yêu cầu của chủ thể dữ liệu (thêm 12/10/2026) | 11-06 | compliance |
 | PUT | /v1/me/data-space-preference | Chọn Data Space mở lần sau (thêm 17/10/2026) | 11-08 | — |
-| GET | /v1/me/onboarding | Trạng thái hướng dẫn bắt đầu và các mẫu agent (thêm 17/10/2026) | 11-01 | — |
+| GET | /v1/me/onboarding | Trạng thái hướng dẫn bắt đầu (thêm 17/10/2026) | 11-01 | — |
 | POST | /v1/me/onboarding:skip | Bỏ qua hướng dẫn bắt đầu (thêm 17/10/2026) | 11-01 | — |
 | POST | /v1/me/onboarding:complete | Hoàn tất hướng dẫn bắt đầu (thêm 17/10/2026) | 11-01 | — |
 | POST | /v1/me/onboarding:try-agent | Tạo agent mẫu và khởi chạy lượt thử (thêm 17/10/2026) | 11-01 | create_agent |
@@ -569,7 +574,7 @@ Dịch vụ: Gateway, MCP server (integration). 9 endpoint.
 
 ### Agent
 
-Dịch vụ: Agent runtime (agent). 31 endpoint.
+Dịch vụ: Agent runtime (agent). 37 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -604,6 +609,12 @@ Dịch vụ: Agent runtime (agent). 31 endpoint.
 | POST | /v1/agents/{id}:unlock | Mở khoá agent (thêm 12/10/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/agents/{id}:retire | Cho agent nghỉ hưu: không trigger nào kích hoạt nữa, dữ liệu, lượt chạy và tài khoản giữ nguyên (thêm 19/12/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/runs/{id}:retry | Chạy lại lượt lỗi thành lượt mới cùng đầu vào và phiên bản cấu hình (thêm 12/10/2026) | 13-06 | run\_agent |
+| GET | /v1/agent-templates | Mẫu agent: ba mẫu dựng sẵn và mẫu của tổ chức (thêm 20/12/2026) | 13-01 | ask |
+| GET | /v1/agent-templates/{id} | Một mẫu: cấu hình và các kỹ năng Data Space này thấy được (thêm 20/12/2026) | 13-01 | ask |
+| POST | /v1/agents/{id}:save-as-template | Lưu cấu hình đang chạy của agent thành mẫu của tổ chức, không kèm phạm vi dữ liệu (thêm 20/12/2026) | 13-01 | create\_agent |
+| PATCH | /v1/agent-templates/{id} | Đổi tên, mô tả mẫu của tổ chức (thêm 20/12/2026) | 13-01 | create\_agent |
+| DELETE | /v1/agent-templates/{id} | Xoá mẫu của tổ chức (thêm 20/12/2026) | 13-01 | create\_agent, admin |
+| POST | /v1/agents/{id}:copy | Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026) | 13-01 | create\_agent |
 
 ### Thu thập
 
@@ -685,8 +696,8 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
-| POST /v1/questions | text\*, as\_of, knowledge\_mode, answer\_depth, knowledge\_at, purpose, parent\_question\_id, conversation\_id, workspace\_id, stream | 202, Location tới question | 400 data\_space\_required; 403 policy\_denied; 422 business\_rule\_violated (knowledge\_mode = at thiếu knowledge\_at); 422 validation\_failed (workspace\_id không phải phiên người hỏi xem được trong Data Space, hoặc kèm conversation\_id/parent\_question\_id); 429 rate\_limited |
-| GET /v1/questions/{id} | — | Question. Kèm plan hiện hành và answer\_id khi đã trả lời | 404 not\_found |
+| POST /v1/questions | text\*, as\_of, knowledge\_mode, answer\_depth, knowledge\_at, purpose, parent\_question\_id, conversation\_id, workspace\_id, agent\_id, stream | 202, Location tới question | 400 data\_space\_required; 403 policy\_denied; 422 business\_rule\_violated (knowledge\_mode = at thiếu knowledge\_at); 422 validation\_failed (workspace\_id không phải phiên người hỏi xem được trong Data Space, hoặc kèm conversation\_id/parent\_question\_id); 404 not\_found (agent không có trong Data Space); 409 invalid\_state (agent không hỏi được); 429 rate\_limited |
+| GET /v1/questions/{id} | — | Question. Kèm plan hiện hành và answer\_id khi đã trả lời. Kèm agent đã trả lời (id, tên, phiên bản) khi hỏi theo agent | 404 not\_found |
 | GET /v1/questions/{id}/stream | — | Luồng SSE. Sự kiện understood, progress, clarification, answer, error, done | 404 not\_found |
 | GET /v1/questions/{id}/steps | — | 200, QuestionStepsView: run\_id, status, duration\_ms, tokens, steps (step\_id, seq, action, title, target, chips, status, started\_at, duration\_ms, detail, summary, parent). Chỉ người hỏi đọc được | 404 not\_found (không phải câu hỏi của mình) |
 | POST /v1/questions/{id}:cancel | — | 202, Location tới câu hỏi. Chỉ người hỏi dừng được; worker dừng giữa các bước và ghi lượt hỏi thành refusal | 404 not\_found (không phải câu hỏi của mình); 409 invalid\_state (câu hỏi đã xong); 503 service\_unavailable |
@@ -700,9 +711,10 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/conversations/{id}:restore | — | 200, Conversation; hội thoại chưa xoá cũng trả 200 | 404 not\_found |
 | GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06); under\_review khi đang bị báo sai chưa quyết (UC-01-05) | 404 not\_found |
 | GET /v1/answers/{id}/lineage | ?figure | JSON. Cây truy nguồn: chỉ số và phiên bản, bảng, cột, bộ lọc, lượt chạy SQL, kỳ chốt, mã băm (UC-01-02) | 403 policy\_denied (bước ngoài quyền hiện “ngoài quyền”, không lộ tên bảng) |
-| POST /v1/answers/{id}/feedback | rating\*, error\_kind, expected\_value, comment | Feedback | 422 validation\_failed (rating = wrong thiếu error\_kind) |
-| PATCH /v1/feedback/{id} | status\*, reason | Feedback | 409 invalid\_state; 412 precondition\_failed |
-| POST /v1/feedback/{id}:to-eval | eval\_set\_id\* | EvalItem | 409 invalid\_state (chưa confirmed) |
+| POST /v1/answers/{id}/feedback | rating\*, error\_kind, expected\_value, comment | Feedback | 409 invalid\_state (rating = wrong khi người gọi còn một báo sai chưa quyết trên câu trả lời này); 422 validation\_failed (rating = wrong thiếu error\_kind) |
+| GET /v1/feedback | ?id, ?rating, ?status, ?error\_kind, ?from, ?to | 200, FeedbackPage: items (Feedback kèm question, answer\_summary che số theo quyền người đọc, conversation\_deleted, reporter\_name, numbers\_hidden, has\_receipt), mới nhất trước; ?id chỉ dòng đó, cùng phạm vi; counts {up, down, wrong} theo cùng bộ lọc trừ rating; không có dòng superseded | — |
+| PATCH /v1/feedback/{id} | status\*, reason | Feedback | 403 forbidden (người báo tự duyệt khi tổ chức không cho tự duyệt, BR-62); 409 invalid\_state (đã quyết; in\_review: quyết qua yêu cầu duyệt ở hộp việc; rating = up); 412 precondition\_failed |
+| POST /v1/feedback/{id}:to-eval | eval\_set\_id\*, expected, expected\_action | EvalItem; expected mặc định là expected\_value của người báo, expected\_action mặc định answer | 403 forbidden (người báo, BR-62); 409 invalid\_state (chưa confirmed); 422 validation\_failed (expected\_action = answer mà không có đáp án) |
 | POST /v1/answers/{id}/exports | format\*, include\_detail\_rows | 202, Location tới export\_job. Có dòng chi tiết chứa dữ liệu cá nhân thì chuyển waiting\_approval và tạo yêu cầu duyệt (BR-85) | 403 policy\_denied; 422 business\_rule\_violated (vượt giới hạn dòng, BR-86) |
 | GET /v1/exports/{id} | — | ExportJob. Khi ready trả kèm download\_url ký có hạn 15 phút; liên kết hết hạn sau 24 giờ | 410 gone (đã hết hạn) |
 | POST /v1/explore/queries | metric\_ids\*, dimensions, filters, as\_of, compare, period, grain | QueryRun. Khám phá theo chỉ số không qua mô hình ngôn ngữ; semantic compiler sinh SQL trực tiếp; period (ISO: 2013, 2013-Q3, 2013-09, khoảng) và grain (day, week, month, quarter, year: chia theo thời gian của chính chỉ số khi chưa có chiều thời gian) | 422 business\_rule\_violated (chiều không hợp lệ với chỉ số) |
@@ -949,6 +961,10 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/data-products/{id}/freshness | ?at, ?periods | Mỗi dataset primary: last\_as\_of, last\_loaded\_at, expected\_as\_of, due\_at, next\_due\_at, state (fresh, overdue, missing); với ?periods trả trạng thái từng kỳ (shown, masked\_stale, not\_available) theo BR-178 | — |
 | GET /v1/entities | ?q | Danh sách Entity | — |
 | GET /v1/entities/{key} | — | Entity | 404 not\_found |
+| POST /v1/entities | code\*, name\*, description, primary\_dataset\_id\*, key\_columns\* | 201, Entity ở draft kèm pending\_change (create); phát entity.created | 409 conflict (mã đã dùng, kể cả bởi thực thể retired; bảng đã có thực thể chưa retired); 422 validation\_failed (mã sai mẫu, bảng ngoài Data Space, 1-8 cột khoá không trùng và là cột của bảng) |
+| PATCH /v1/entities/{key} | name, description, primary\_dataset\_id, key\_columns | Bản draft: 200, sửa thẳng và gửi duyệt lại (entity.created). Bản active: 202, dòng giữ nguyên, pending\_change (update), phát entity.change\_requested kèm before, after, base\_updated\_at. Chỉ trường gửi lên được tính; description null là xoá. If-Match (ETag của GET) bắt buộc | 428 precondition\_required; 412 precondition\_failed; 409 pending\_change (đã có thay đổi chờ duyệt); 409 in\_use (đổi bảng hay khoá của thực thể active có chiều, measure hay chỉ số dùng nó); 422 validation\_failed (không đổi gì) |
+| POST /v1/entities/{key}:submit | — | 202, Entity kèm pending\_change (create); phát entity.created | 409 invalid\_state (không ở draft); 409 pending\_change |
+| POST /v1/entities/{key}:retire | reason\* | 202, Entity (vẫn active cho tới khi đề xuất được chấp nhận) kèm pending\_change (retire); phát entity.retire\_requested | 409 invalid\_state (không active); 409 pending\_change; 409 in\_use |
 | GET /v1/examples | ?status, ?q, ?cursor | Danh sách Example | — |
 | PATCH /v1/examples/{id} | question, sql, status | Example | 422 validation\_failed (SQL không chạy được); 404 not\_found |
 | GET /v1/synonyms | ?q, ?cursor | Danh sách Synonym | — |
@@ -1069,10 +1085,10 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/data-spaces | — | Danh sách DataSpace. Chỉ các Data Space người gọi là thành viên; kèm vai trò của người gọi | — |
 | GET /v1/me | — | AppUser của người gọi (id, username, display\_name, email, department, kind, default\_data\_space\_id) kèm locale, time\_zone của tổ chức; vai trò toàn tổ chức với nguồn (group\_mapping, emergency, manual) và hạn; năng lực toàn tổ chức. Vai trò theo Data Space lấy ở GET /v1/data-spaces | 403 forbidden (đăng nhập được nhưng không có tài khoản đang hoạt động trong tổ chức) |
 | PUT /v1/me/data-space-preference | open\_last\_used\*, data\_space\_id | Lựa chọn Data Space mở lần sau; chỉ nhận Data Space người gọi là thành viên và chưa archive | 404 not\_found (không thuộc Data Space hoặc đã archive) |
-| GET /v1/me/onboarding | — | Trạng thái hướng dẫn bắt đầu, các bước và mẫu agent | 403 forbidden |
+| GET /v1/me/onboarding | — | Trạng thái hướng dẫn bắt đầu và các bước; mẫu agent lấy ở GET /v1/agent-templates | 403 forbidden |
 | POST /v1/me/onboarding:skip | — | Bỏ qua hướng dẫn bắt đầu | — |
 | POST /v1/me/onboarding:complete | — | Hoàn tất hướng dẫn bắt đầu | — |
-| POST /v1/me/onboarding:try-agent | template\_ref\* | Tạo agent mẫu và khởi chạy lượt thử | 422 invalid\_request |
+| POST /v1/me/onboarding:try-agent | template\_ref\* (id mẫu) | Tạo agent từ mẫu (cấu hình đầy đủ, tính một lượt dùng mẫu) và khởi chạy lượt thử | 422 invalid\_request (không có mẫu) |
 | POST /v1/data-spaces | code\*, name\*, description, steward\_id\*, backup\_steward\_id, default\_policy, work\_calendar\_id, ingest\_profile | DataSpace | 409 conflict (trùng mã) |
 | PATCH /v1/data-spaces/{id} | name, description, steward\_id, backup\_steward\_id, default\_policy, status, work\_calendar\_id, ingest\_profile | DataSpace | 422 business\_rule\_violated (gỡ người phụ trách cuối cùng, BR-143) |
 | PUT /v1/data-spaces/{id}/members | members\* | Danh sách DataSpaceMember | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
@@ -1141,22 +1157,22 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
-| GET /v1/agents | ?status, ?kind, ?owner | Danh sách AgentDef. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng | — |
-| POST /v1/agents:draft-from-text | description\*, template\_ref | AgentConfig. Trả cấu hình đề xuất (chưa lưu); phần vượt quyền chủ sở hữu được đánh dấu | — |
-| POST /v1/agents | code\*, name\*, kind\*, template\_ref, monthly\_budget, config | AgentDef. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147) | 409 conflict (trùng mã); 403 policy\_denied (phạm vi dữ liệu vượt quyền chủ sở hữu) |
+| GET /v1/agents | ?status, ?kind, ?owner, ?askable | Danh sách AgentDef; ?askable=true chỉ giữ agent đang chạy và có phiên bản cấu hình. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng | — |
+| POST /v1/agents:draft-from-text | description\*, template\_ref | AgentConfig. Trả cấu hình đề xuất (chưa lưu); có template\_ref thì là ảnh chụp của mẫu, kỹ năng không thấy được nằm ở out\_of\_scope, và không tính lượt dùng mẫu | 422 validation\_failed (template\_ref không có) |
+| POST /v1/agents | code\*, name\*, kind\*, template\_ref, monthly\_budget, config | AgentDef kèm skipped\_skills. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147). Có template\_ref mà không có config thì cấu hình lấy từ mẫu, bỏ kỹ năng Data Space này không thấy (skipped\_skills); tính một lượt dùng mẫu | 409 conflict (trùng mã); 403 policy\_denied (phạm vi dữ liệu vượt quyền chủ sở hữu); 422 validation\_failed (template\_ref không có, hoặc kind khác kind của mẫu) |
 | GET /v1/agents/{id} | — | AgentDef. Kèm phiên bản cấu hình đang chạy và triển khai đang diễn ra | — |
-| PATCH /v1/agents/{id} | name, monthly\_budget | AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè | 412 precondition\_failed (agent đã đổi) |
+| PATCH /v1/agents/{id} | name, monthly\_budget, suggested\_questions | AgentDef. suggested\_questions: tối đa 6 câu, mỗi câu 1-300 ký tự sau khi cắt khoảng trắng, không trùng, không null; không theo phiên bản cấu hình. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè | 412 precondition\_failed (agent đã đổi); 428 precondition\_required (thiếu If-Match); 422 validation\_failed (suggested\_questions quá 6 câu, câu rỗng hoặc quá 300 ký tự, trùng, null) |
 | GET /v1/agents/{id}/configs | — | Danh sách AgentConfig | — |
 | POST /v1/agents/{id}/configs | goal\*, data\_scope, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, change\_note, tools | AgentConfig | 422 business\_rule\_violated (công cụ gửi ra ngoài thiếu checkpoint, BR-70; act\_then\_report chưa đạt 95% bộ thử) |
 | PUT /v1/agents/{id}/triggers | triggers\* | Danh sách AgentTrigger. Trả kèm 5 lần chạy kế tiếp hoặc số lần khớp trong 30 ngày; khớp quá 50 lần một ngày thì cảnh báo | — |
-| POST /v1/agents/{id}/test-runs | config\_version, as\_of | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
+| POST /v1/agents/{id}/test-runs | config\_version, as\_of, goal | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
 | POST /v1/agents/{id}/eval-runs | config\_version | 202, Location tới eval\_run | — |
 | POST /v1/agents/{id}/deployments | config\_version\*, traffic\_pct, gates | AgentDeployment | 409 conflict (đang có triển khai); 409 invalid\_state (phiên bản chưa đạt bộ thử) |
 | GET /v1/deployments | ?agent\_id, ?status, ?finished\_from | Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent\_name; order\_by finished\_at bỏ các đợt chưa xong | — |
 | GET /v1/deployments/{id} | — | AgentDeployment, kèm agent\_name | — |
 | PATCH /v1/deployments/{id} | traffic\_pct\* | AgentDeployment | — |
 | POST /v1/deployments/{id}:rollback | reason\*, to\_version | AgentDeployment | — |
-| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id, ?has\_children | Danh sách AgentRun. has\_children = true chỉ lấy lượt có lượt con | — |
+| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id, ?has\_children, ?is\_test | Danh sách AgentRun. has\_children = true chỉ lấy lượt có lượt con; is\_test lọc lượt chạy thử | — |
 | GET /v1/runs/{id} | ?view | AgentRun. view = simple trả diễn biến kể thành câu, technical trả các bước | — |
 | GET /v1/runs/{id}/events | — | Luồng SSE. Sự kiện step\_started, step\_finished, checkpoint, narrative, cost, done | — |
 | GET /v1/runs/{id}/children | — | Danh sách AgentRun | — |
@@ -1174,6 +1190,12 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/agents/{id}:unlock | — | Agent (status như trước khi khoá; trigger không tự bật lại) | 409 invalid\_state (chưa khoá) |
 | POST /v1/agents/{id}:retire | reason | Agent (status = retired; trigger tắt, lượt chạy và tài khoản giữ nguyên; ghi audit agent.retired) | 409 invalid\_state (đã nghỉ hưu; còn lượt chưa kết thúc; còn triển khai pending\_approval hoặc rolling; là đích trigger agent\_call của agent khác, kèm tên các agent đó) |
 | POST /v1/runs/{id}:retry | — | 202, Location tới run mới (retry\_of = lượt cũ, BR-75) | 409 invalid\_state (lượt chưa failed) |
+| GET /v1/agent-templates | ?q, ?source | Danh sách mẫu: ba mẫu dựng sẵn ở trang đầu, rồi mẫu của tổ chức theo created\_at giảm dần; counts theo nguồn, không tính ?source | — |
+| GET /v1/agent-templates/{id} | — | Mẫu, kèm cấu hình và từng kỹ năng có thấy được trong Data Space này hay không | 404 not\_found (không có mẫu, hoặc của tổ chức khác) |
+| POST /v1/agents/{id}:save-as-template | name, description, config\_version | 201, mẫu của tổ chức: ảnh chụp cấu hình đang chạy (hoặc config\_version), không có data\_scope; ghi audit agent\_template.saved | 403 forbidden (không phải chủ sở hữu agent hay steward); 404 not\_found; 409 invalid\_state (agent nghỉ hưu hoặc chưa có cấu hình) |
+| PATCH /v1/agent-templates/{id} | name, description | Mẫu. If-Match (ETag của GET) bắt buộc; chỉ người tạo sửa | 409 invalid\_state (mẫu dựng sẵn); 403 forbidden (không phải người tạo); 404 not\_found; 412 precondition\_failed; 428 precondition\_required |
+| DELETE /v1/agent-templates/{id} | — | 204. Xoá mềm; người tạo hoặc admin | 409 invalid\_state (mẫu dựng sẵn); 403 forbidden (không phải người tạo hay admin); 404 not\_found |
+| POST /v1/agents/{id}:copy | code\*, name\* | 201, AgentDef kèm skipped\_skills: bản nháp của người gọi trong cùng Data Space, cấu hình = phiên bản đang chạy kể cả data\_scope, bỏ kỹ năng cá nhân của người khác; không chép trigger, bộ nhớ, ngân sách, lượt chạy; ghi audit agent.copied | 404 not\_found; 409 conflict (trùng mã); 409 invalid\_state (agent nghỉ hưu hoặc chưa có cấu hình) |
 
 ### A3 · Thu thập
 

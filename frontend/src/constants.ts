@@ -14,6 +14,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       items: [
         { id: 'TEAM', label: 'Agents', icon: 'agent' },
         { id: 'BUILDER', label: 'Prompt → Agent', icon: 'sparkles' },
+        { id: 'HUB', label: 'Agent Hub', icon: 'layers' },
         { id: 'TOOLS', label: 'Tools', icon: 'plug' },
         { id: 'SKILLS', label: 'Skills', icon: 'layers' },
         { id: 'SKILL_SUGGESTIONS', label: 'Đề xuất kỹ năng', icon: 'bookmark' },
@@ -222,6 +223,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
   agents: {
     RUN: 'RUNS',
     AGENT: 'TEAM',
+    STUDIO: 'TEAM',
     SKILL_EDITOR: 'SKILLS',
     SKILL_RUN: 'SKILLS',
     SKILL_FROM_SESSION: 'SKILLS',
@@ -271,6 +273,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     CONTEXT_EVAL: 'METRIC_CATALOG',
     ANSWER_PRODUCTS: 'METRIC_CATALOG',
     ERROR_BOOK: 'METRIC_CATALOG',
+    FEEDBACK: 'METRIC_CATALOG',
   },
   admin: {
     DATA_SPACE_NEW: 'DATA_SPACES',
@@ -313,6 +316,7 @@ export const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
       { id: 'CONTEXT_EVAL', label: 'Đánh giá lớp ngữ cảnh' },
       { id: 'ANSWER_PRODUCTS', label: 'Data product' },
       { id: 'ERROR_BOOK', label: 'Error Book' },
+      { id: 'FEEDBACK', label: 'Phản hồi câu trả lời', requires: 'approve' },
     ],
     PERIOD: [
       { id: 'RETRO', label: 'Thay đổi hồi tố' },

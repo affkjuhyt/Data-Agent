@@ -39,6 +39,7 @@ from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import language
 from libs.dataagent_db import scoped_session, uuid7
@@ -803,6 +804,12 @@ async def _carry_on(work: Run, run: agent.AgentRun) -> None:
         await work.end("failed", "error", told=message, error=message)
 
 
+async def run_goal(session: AsyncSession, run: agent.AgentRun, config: agent.AgentConfig) -> str:
+    """What the run works on: its own goal (a test run of an unsaved one), the task's wording
+    (UC-08-05), or the agent's standing goal."""
+    return run.goal or await background_tasks.goal_of(session, run) or config.goal
+
+
 async def _execute(work: Run, run: agent.AgentRun) -> None:
     async with work._session() as session:
         config = await session.scalar(
@@ -833,13 +840,12 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
         ).all()
         granted = {t.tool: t.permission_level for t in tools}
         requires = {t.tool: t.requires_checkpoint for t in tools}
-        # UC-08-05: a task's run answers the task as worded, not the agent's standing goal.
-        goal = await background_tasks.goal_of(session, run) or config.goal
+        goal = await run_goal(session, run, config)
     limits = extended(effective_limits(config.limits or {}), await work.budget_extensions())
     done = await work.steps()
     if owner.kind == "data_quality":
         # A data-quality agent audits the table its goal names (audit/), it does not ask questions.
-        await _audit_flow(work, run, config, owner, granted, requires, limits, done)
+        await _audit_flow(work, run, config, goal, owner, granted, requires, limits, done)
         return
 
     # 1. Plan, once: the goal's questions; a resumed run asks those it saved.
@@ -970,6 +976,7 @@ async def _audit_flow(
     work: Run,
     run: agent.AgentRun,
     config: agent.AgentConfig,
+    goal: str,
     owner: agent.AgentDef,
     granted: Mapping[str, str],
     requires: Mapping[str, bool],
@@ -980,7 +987,7 @@ async def _audit_flow(
     started = _now()
     target = await _audit_target(
         run,
-        config.goal,
+        goal,
         work.principal,
         (plan_row.output or {}).get("dataset_id") if plan_row else None,
     )
@@ -992,7 +999,7 @@ async def _audit_flow(
             status="ok",
             summary=f"Kiểm toán {name}: {len(target.columns)} cột",
             told=f"Lập kế hoạch: kiểm toán bảng {name} ({len(target.columns)} cột).",
-            input={"goal": config.goal},
+            input={"goal": goal},
             output={
                 "dataset_id": str(target.dataset.id),
                 "columns": [c.name for c in target.columns],

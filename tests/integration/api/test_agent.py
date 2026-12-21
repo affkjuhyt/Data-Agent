@@ -100,10 +100,10 @@ async def test_onboarding_is_server_backed_and_starts_a_trial(world: AgentWorld)
         initial = await api.get("/v1/me/onboarding", headers=headers)
         assert initial.status_code == 200
         assert initial.json()["state"] == "pending"
-        assert len(initial.json()["templates"]) == 3
 
+        builtin = (await api.get("/v1/agent-templates", headers=headers)).json()["items"][0]["id"]
         started = await api.post(
-            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": "analysis"}
+            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": builtin}
         )
         assert started.status_code == 202, started.text
         assert started.json()["agent_id"] and started.json()["run_id"]
@@ -792,7 +792,9 @@ async def test_runs_list_detail_children_and_events(world: AgentWorld, seed: See
     async with client(world) as api:
         item = await new_agent(api, world, config={"goal": "g"})
         parent = await started_run(api, world, item["id"])
+        execute(seed, "UPDATE agent.agent_run SET status = 'paused' WHERE id = %s", parent)
         child = await started_run(api, world, item["id"])
+        execute(seed, "UPDATE agent.agent_run SET status = 'queued' WHERE id = %s", parent)
         execute(seed, "UPDATE agent.agent_run SET parent_run_id = %s WHERE id = %s", parent, child)
         for seq, kind in ((1, "query"), (2, "checkpoint")):
             seed.row(

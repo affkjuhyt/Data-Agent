@@ -271,6 +271,7 @@ function readRun(raw: RunWire): AgentRun {
     eta_text: raw.eta_text ?? null,
     code: raw.code ?? `#${raw.id.slice(0, 8)}`,
     title: raw.title ?? '',
+    goal: raw.goal ?? null,
     initiated_label: raw.initiated_label || INITIATED[raw.trigger_kind] || null,
     trigger_text: raw.trigger_text ?? null,
     hitl_count: raw.hitl_count ?? null,
@@ -288,13 +289,16 @@ function named(run: AgentRun, agents: AgentDef[]): AgentRun {
   return { ...run, agent_name: name, title: run.title || `Lượt chạy của ${name}` };
 }
 
-export const listAgents = async (): Promise<Page<AgentDef>> => {
-  const page = await okAs<Page<AgentWire>>(api.GET('/v1/agents', { params: { query: ALL } }));
+/** `askable`: only the agents a person can put a question to (running, with a config version). */
+export const listAgents = async (query?: { askable?: boolean }): Promise<Page<AgentDef>> => {
+  const page = await okAs<Page<AgentWire>>(
+    api.GET('/v1/agents', { params: { query: { ...ALL, ...query } } }),
+  );
   return { ...page, items: page.items.map(readAgent) };
 };
 
 export const listRuns = async (
-  query: { status?: RunStatus; agent_id?: string; page_token?: string } = {},
+  query: { status?: RunStatus; agent_id?: string; is_test?: boolean; page_token?: string } = {},
 ): Promise<Page<AgentRun>> => {
   const [page, agents] = await Promise.all([
     okAs<Page<RunWire>>(api.GET('/v1/runs', { params: { query: { ...ALL, ...query } } })),

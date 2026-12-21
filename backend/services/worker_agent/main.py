@@ -42,6 +42,7 @@ from services.worker_agent import (
     eval_runs,
     exports,
     feedback_reviews,
+    feedback_to_eval,
     forecasting,
     hitl,
     ingest_notices,
@@ -173,6 +174,7 @@ HANDLERS: dict[str, Handler] = {
     **liked.HANDLERS,
     **notebook_agent.HANDLERS,
     **feedback_reviews.HANDLERS,
+    **feedback_to_eval.HANDLERS,
     **runs.HANDLERS,
     **dead_letter.HANDLERS,
     **agent_evals.HANDLERS,
@@ -237,6 +239,8 @@ async def sources() -> list[EventSource]:
             types |= set(liked.HANDLERS)
             # The reporter told how their report was decided (feedback_reviews.py, UC-01-05).
             types |= set(feedback_reviews.HANDLERS)
+            # A confirmed report sent to an eval set becomes its item (feedback_to_eval.py).
+            types |= set(feedback_to_eval.HANDLERS)
         if schema == "inbox":
             # Claiming stamps published_at, so this worker is the one consumer of hitl.resolved
             # until Debezium gives each consumer its own group (ADR-06).

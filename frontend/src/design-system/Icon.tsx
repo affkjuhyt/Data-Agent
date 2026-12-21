@@ -80,6 +80,8 @@ export type IconName =
   | 'sparkles'
   | 'stream'
   | 'table'
+  | 'thumbs-down'
+  | 'thumbs-up'
   | 'trash'
   | 'trending-down'
   | 'trending-up'

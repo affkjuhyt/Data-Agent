@@ -327,7 +327,7 @@ export function DataGrid({
                         numeric[c] ? 'text-right da-mono' : 'text-left',
                       )}
                     >
-                      {formatCell(row[c])}
+                      {formatCell(row[c], c)}
                     </td>
                   ))}
                 </tr>

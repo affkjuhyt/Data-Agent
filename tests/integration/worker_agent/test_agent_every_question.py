@@ -13,6 +13,9 @@ from typing import Any
 
 import pytest
 
+from services.worker_agent import asking
+from services.worker_agent.agentic.tools import TOOLS
+
 from .conftest import Seed
 from .test_answers import (
     Agent,
@@ -387,6 +390,199 @@ async def test_an_agent_eval_run_is_held_to_its_data_scope_by_the_tools(
         assert seed.one("SELECT figures FROM qa.answer WHERE question_id = %s", q) in (None, [])
 
 
+def _asked_of_agent(
+    seed: Seed,
+    bank: Bank,
+    question: uuid.UUID,
+    data_scope: dict[str, Any],
+    *,
+    tools: tuple[str, ...] = ("query.semantic",),
+    version: int = 1,
+) -> uuid.UUID:
+    """An agent of the space whose version 1 holds `data_scope` and `tools`, and the question's
+    two columns naming `version` of it (what POST /v1/questions writes)."""
+    tag = uuid.uuid4().hex[:6]
+    account = seed.row(
+        "org.app_user",
+        org_id=bank.org,
+        external_id=f"kc-agent-{tag}",
+        username=f"agent-{tag}",
+        display_name="Agent",
+    )
+    agent_id = seed.row(
+        "agent.agent_def",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        code=f"a-{tag}",
+        name="Agent dư nợ",
+        kind="analysis",
+        owner_user_id=bank.user,
+        account_user_id=account,
+        current_config_version=1,
+        status="running",
+    )
+    config = seed.row(
+        "agent.agent_config",
+        org_id=bank.org,
+        agent_id=agent_id,
+        version=1,
+        goal="g",
+        status="testing",
+        data_scope=json.dumps(data_scope),
+    )
+    for tool in tools:
+        seed.row(
+            "agent.agent_tool",
+            org_id=bank.org,
+            agent_config_id=config,
+            tool=tool,
+            permission_level="read",
+            requires_checkpoint=False,
+        )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE qa.question SET agent_id = %s, agent_config_version = %s WHERE id = %s",
+            (str(agent_id), version, str(question)),
+        )
+    return account
+
+
+@pytest.mark.req("AE-01")
+async def test_a_question_asked_of_an_agent_is_held_to_its_versions_scope(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Tỷ lệ nợ xấu tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")})
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    account = _asked_of_agent(seed, bank, q, {"metrics": ["DU_NO"]})
+    await drain()
+
+    assert "NPL_RATIO" not in agent.planned[0][0] and "DU_NO" in agent.planned[0][0]
+    npl = seed.one("SELECT id::text FROM context.metric_version WHERE metric_id = %s", bank.npl)
+    read = seed.all(
+        "SELECT metric_version_ids::text FROM query.query_run"
+        " WHERE caller_kind = 'question' AND caller_id = %s",
+        q,
+    )
+    assert all(npl not in ids for (ids,) in read)
+    statuses = _step_statuses(seed, q, "query_metric")
+    assert statuses and all(st != "ok" for st in statuses)
+    # The asker stays the person: no run is the agent account's.
+    owners = {
+        str(created_by)
+        for (created_by,) in seed.all(
+            "SELECT principal_id FROM query.query_run WHERE caller_kind = 'question'"
+            " AND caller_id = %s",
+            q,
+        )
+    }
+    assert owners <= {str(bank.user)} and str(account) not in owners
+
+
+@pytest.mark.req("AE-01")
+async def test_an_agent_question_reads_what_its_version_allows_as_the_asker(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ theo vùng tháng 9/2026"
+    _agent(
+        monkeypatch,
+        Agent({text: _step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-09")}),
+    )
+    q = bank.ask(text)
+    account = _asked_of_agent(seed, bank, q, {"metrics": ["DU_NO"]})
+    await drain()
+    status, kind, text_, figures, _, _ = answer_of(seed, q)
+    assert (status, kind) == ("answered", "data"), text_
+    assert figures and _runs(seed, q) >= 1
+    # invariant 14: the trust label, and every figure names its query run.
+    assert seed.one("SELECT trust_code FROM qa.answer WHERE question_id = %s", q) is not None
+    assert all(f.get("query_run_id") or f.get("source") for f in figures)
+    created_by = {
+        str(c)
+        for (c,) in seed.all(
+            "SELECT principal_id FROM query.query_run WHERE caller_kind = 'question'"
+            " AND caller_id = %s",
+            q,
+        )
+    }
+    assert created_by == {str(bank.user)} and str(account) not in created_by
+
+
+@pytest.mark.req("AE-01")
+async def test_an_edited_plan_of_an_agents_question_stays_in_its_scope(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ và tỷ lệ nợ xấu tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    _asked_of_agent(seed, bank, q, {"metrics": ["DU_NO"]})
+    await drain()
+    before = len(agent.planned)
+    edit_plan(
+        bank,
+        q,
+        [
+            {"kind": "metric", "value": "DU_NO", "label": "Dư nợ", "origin": "user"},
+            {"kind": "period", "value": "2026-09-01/2026-10-01", "label": "tháng 9/2026"},
+        ],
+    )
+    await drain()
+    # The edited turn planned again, and its planner never saw the metric outside the scope.
+    assert len(agent.planned) > before
+    assert all("NPL_RATIO" not in system for system, _ in agent.planned)
+
+
+@pytest.mark.req("AE-01")
+async def test_an_agent_without_doc_search_does_not_search_documents(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    _asked_of_agent(seed, bank, q, {"metrics": ["DU_NO"]})
+    await drain()
+    # The tool cards: query_metric is offered, search_documents is not.
+    card = TOOLS["search_documents"].card()
+    assert agent.planned and all(card not in system for system, _ in agent.planned)
+    assert all(TOOLS["query_metric"].card() in system for system, _ in agent.planned)
+
+
+@pytest.mark.req("AE-01")
+async def test_an_agents_question_whose_version_is_gone_fails(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    _asked_of_agent(seed, bank, q, {"metrics": ["DU_NO"]}, version=9)
+    await drain()
+    assert seed.one("SELECT status FROM qa.question WHERE id = %s", q) == "failed"
+    assert (
+        asking.refusal_code(await asking.answer_of(bank.org, bank.user, q)) == "AGENT_CONFIG_ERROR"
+    )
+    assert _runs(seed, q) == 0
+    assert agent.planned == []
+
+
 @pytest.mark.req("AC-01-03-01")
 async def test_an_edited_plan_is_answered_by_the_agent_from_its_chips(
     seed: Seed,
@@ -438,6 +634,48 @@ async def test_an_edited_plan_is_answered_by_the_agent_from_its_chips(
     steps, chips = seed.one("SELECT steps, chips FROM qa.plan WHERE id = %s", plan)
     assert steps["engine"] == "agentic" and chips[0]["value"] == "DU_NO"
     assert seed.one("SELECT count(*) FROM qa.answer WHERE question_id = %s", q) == 2
+
+
+@pytest.mark.req("AE-26")
+async def test_a_question_asked_with_care_runs_deep_and_so_does_its_edited_plan(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+
+    def path_of(question: uuid.UUID) -> str:
+        return seed.one(  # type: ignore[no-any-return]
+            "SELECT steps->>'path' FROM qa.plan WHERE question_id = %s"
+            " ORDER BY version DESC LIMIT 1",
+            question,
+        )
+
+    quick = bank.ask(text)
+    await drain()
+    assert path_of(quick) == "agentic"
+    assert "phân tích sâu" not in agent.planned[-1][0]
+
+    careful = bank.ask(text, answer_depth="careful")
+    await drain()
+    assert path_of(careful) == "agentic_deep"
+    assert "phân tích sâu" in agent.planned[-1][0]
+
+    # plan.edited carries no depth: the run reads it from the question.
+    edit_plan(
+        bank,
+        careful,
+        [
+            {"kind": "metric", "value": "DU_NO", "label": "Dư nợ", "origin": "user"},
+            {"kind": "period", "value": "2026-09-01/2026-10-01", "label": "tháng 9/2026"},
+        ],
+    )
+    await drain()
+    assert path_of(careful) == "agentic_deep"
+    assert "<edited_plan>" in agent.planned[-1][1] and "phân tích sâu" in agent.planned[-1][0]
 
 
 async def test_an_edited_chip_the_space_does_not_have_is_refused(

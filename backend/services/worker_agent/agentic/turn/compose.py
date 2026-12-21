@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 
 from libs.contracts.v1.errors import ErrorCode
@@ -13,6 +14,7 @@ from services.worker_agent.agentic import (
     narrate,
     present_gate,
     prompts,
+    read_contract,
     reconciled,
     signals,
     targets,
@@ -34,6 +36,7 @@ from services.worker_agent.agentic.turn.grounding import (
     _DATA_BLOCKS,
     _changes_text,
     _data_block,
+    _departures,
     _drop_empty_shown,
     _dropped_members,
     _holds_figures,
@@ -85,6 +88,30 @@ async def _gate(s: State, hit: present_gate.GateHit) -> None:
     s.composition = []
 
 
+async def _read_contract(s: State) -> present_gate.GateHit | None:
+    """The answer reads what the question names (read_contract): sent back once with what was
+    read instead; after that the answer says what it read, beside what was asked."""
+    assert s.ctx is not None
+    departures = _departures(s)
+    if not departures:
+        return None
+    names = {d.code: d.name for d in s.ctx.layer.vocabulary.dimensions}
+    detail = {"departures": [dataclasses.asdict(d) for d in departures]}
+    if not s.contract_rechecked and s.gate_retries < MAX_GATE_RETRIES:
+        s.contract_rechecked = True
+        return present_gate.GateHit(
+            target="Chưa đọc đúng phạm vi câu hỏi nêu",
+            detail=detail,
+            feedback=read_contract.feedback(departures, names),
+            code="CONTRACT_MISMATCH",
+        )
+    said = [n for n in read_contract.said(departures, names) if n not in s.notes]
+    if said:
+        s.notes += said
+        await turn_trace.record_step("read_contract", target=" ".join(said), detail=detail)
+    return None
+
+
 def _code(code: str) -> ErrorCode:
     try:
         return ErrorCode(code)
@@ -123,6 +150,8 @@ async def compose(s: State) -> None:
             out_of_time=[],
             plan_steps=p.view(s.plan),
         )
+    if hit is None:
+        hit = await _read_contract(s)
     if hit is None and s.gate_retries == 0:
         # Asked about once: a base with nothing in it may be the right one.
         hit = present_gate.empty_base(ws) if s.plan.mode == "analyze" else None

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import fc from 'fast-check';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDataSpace } from '../../../lib/v1/client';
 import { editQuestionPlan, getQuestion, questionEvents } from '../../../lib/v1/questions';
 import { createQuestionHandlers } from '../../../mocks/questions';
@@ -162,6 +162,147 @@ describe('useQuestionStream', () => {
     expect(reopened.result.current.messages[1].answerId).toBe(
       (await getQuestion(questionId!)).answer_id,
     );
+  });
+
+  it('sends each question as it is asked, keeps that on the question, and a retry asks it alike', async () => {
+    setDataSpace('ds-rr');
+    type Sent = { answer_depth: string; knowledge_mode: string; knowledge_at?: string };
+    const sent: Sent[] = [];
+    server.use(
+      http.post('*/v1/questions', async ({ request }) => {
+        sent.push((await request.clone().json()) as Sent);
+      }),
+    );
+    const asOf = {
+      answer_depth: 'careful',
+      knowledge_mode: 'at',
+      knowledge_at: '2026-12-01T10:00:00Z',
+    } as const;
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.send('Doanh thu tháng này');
+      await result.current.send('Vì sao doanh thu giảm?', 'auto', undefined, asOf);
+    });
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).toMatchObject({ answer_depth: 'fast', knowledge_mode: 'latest' });
+    expect(sent[0]).not.toHaveProperty('knowledge_at');
+    expect(sent[1]).toMatchObject(asOf);
+    expect(sent.some((body) => 'purpose' in body)).toBe(false);
+    expect(result.current.messages[2].asked).toEqual(asOf);
+    await act(async () => {
+      await result.current.retry(result.current.messages[3].id);
+    });
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject(asOf);
+  });
+
+  describe('asking an agent', () => {
+    const LATEST = { answer_depth: 'fast', knowledge_mode: 'latest' } as const;
+    const posted = () => {
+      const sent: { agent_id?: string }[] = [];
+      server.use(
+        http.post('*/v1/questions', async ({ request }) => {
+          sent.push((await request.clone().json()) as { agent_id?: string });
+        }),
+      );
+      return sent;
+    };
+
+    it('posts agent_id of the chosen agent', async () => {
+      setDataSpace('ds-rr');
+      const sent = posted();
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      expect(sent[0].agent_id).toBe('agent-reconcile');
+    });
+
+    it('posts no agent_id for Hệ thống chọn', async () => {
+      setDataSpace('ds-rr');
+      const sent = posted();
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, { ...LATEST, agent_id: null });
+      });
+      expect(sent[0]).not.toHaveProperty('agent_id');
+    });
+
+    it('a 409 for the chosen agent calls onAgentRefused', async () => {
+      setDataSpace('ds-rr');
+      server.use(
+        http.post('*/v1/questions', () =>
+          HttpResponse.json(
+            { type: 'x', title: 'invalid_state', status: 409, code: 'invalid_state', detail: 'x' },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+        ),
+      );
+      const onAgentRefused = vi.fn();
+      const { result } = renderHook(() => useQuestionStream({ onAgentRefused }));
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      expect(onAgentRefused).toHaveBeenCalledWith('agent-reconcile');
+    });
+
+    it('a 404 for the chosen agent (another Data Space) calls onAgentRefused with it', async () => {
+      setDataSpace('ds-rr');
+      const onAgentRefused = vi.fn();
+      const { result } = renderHook(() => useQuestionStream({ onAgentRefused }));
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-of-another-space',
+        });
+      });
+      expect(onAgentRefused).toHaveBeenCalledWith('agent-of-another-space');
+    });
+
+    it('Hỏi lại of a reopened turn asks the same agent', async () => {
+      setDataSpace('ds-rr');
+      const asked = { ...LATEST, agent_id: 'agent-reconcile' };
+      const first = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await first.result.current.send('Doanh thu', 'auto', undefined, asked);
+      });
+      await waitFor(() => expect(first.result.current.messages[1].status).toBe('done'));
+      const sent = posted();
+      const reopened = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await reopened.result.current.hydrate(first.result.current.conversationId!);
+      });
+      await waitFor(() => expect(reopened.result.current.messages).toHaveLength(2));
+      await act(async () => {
+        await reopened.result.current.retry(reopened.result.current.messages[1].id);
+      });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].agent_id).toBe('agent-reconcile');
+    });
+
+    it("answeredBy comes from the question's agent", async () => {
+      setDataSpace('ds-rr');
+      const { result } = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-reconcile',
+        });
+      });
+      await waitFor(() =>
+        expect(result.current.messages[1].answeredBy).toEqual({
+          id: 'agent-reconcile',
+          name: 'Agent Đối soát',
+          configVersion: 5,
+        }),
+      );
+    });
   });
 
   it('queues a follow-up while the current answer is streaming', async () => {
