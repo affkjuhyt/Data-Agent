@@ -98,6 +98,8 @@ def _roles(seed: Seed, org: uuid.UUID) -> dict[str, uuid.UUID]:
         # Holds admin_data but not ask: the 403 of the ask endpoints.
         "ADMIN_ONLY": ["admin_data"],
         "ALL": ["ask", "admin_data", "steward"],
+        # The organisation's admin: the one who may name an account put in OpenBao by hand.
+        "ORG_ADMIN": ["admin"],
     }
     return {
         code: seed.row("org.role", org_id=org, code=code, name=code, capabilities=c)
@@ -130,6 +132,13 @@ def o(seed: Seed) -> Org:
         "analyst": _user(out, org, "analyst", roles["ASK"], [space]),
         "adminonly": _user(out, org, "adminonly", roles["ADMIN_ONLY"], [space]),
     }
+    seed.row(
+        "org.user_role",
+        org_id=org,
+        user_id=out.users["admin"],
+        role_id=roles["ORG_ADMIN"],
+        source="manual",
+    )
     # The Data Space's data steward is `steward`, its backup `editor` (BR-156).
     with seed.conn.cursor() as cur:
         cur.execute(

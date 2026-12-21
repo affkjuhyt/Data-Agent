@@ -15514,6 +15514,21 @@
       ],
       "title": "Knowledge Time Col"
      },
+     "scope": {
+      "anyOf": [
+       {
+        "enum": [
+         "personal",
+         "data_space"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope"
+     },
      "steward_id": {
       "anyOf": [
        {

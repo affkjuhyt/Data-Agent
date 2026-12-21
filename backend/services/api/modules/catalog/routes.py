@@ -541,6 +541,7 @@ async def create_source(
                     session,
                     body.credentials,
                     principal,
+                    space,
                     source_id,
                     "credentials",
                     body.host,
@@ -555,6 +556,7 @@ async def create_source(
                 session,
                 body.writeback_credentials,
                 principal,
+                space,
                 source_id,
                 "writeback_credentials",
                 connection.host if connection else body.host,
@@ -638,6 +640,7 @@ async def update_source(
                 session,
                 body.credentials,
                 principal,
+                space,
                 connection.id if connection else source_id,
                 "credentials",
                 row.host,
@@ -1707,12 +1710,20 @@ async def update_dataset(
     request: Request,
 ) -> DatasetDetail:
     sent = body.model_fields_set
-    for name in ("enabled", "description_status"):
+    for name in ("enabled", "description_status", "scope"):
         if name in sent and getattr(body, name) is None:
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
     async with transaction(ROLE, principal) as session:
         row = await _dataset(session, principal, space, dataset_id, lock=True)
         still_current(request, row.updated_at)
+        # Who reads a table is its steward's call, or a data admin's, not any editor's.
+        if (
+            "scope" in sent
+            and body.scope != row.scope
+            and row.steward_id != principal.user_id
+            and "admin_data" not in principal.capabilities
+        ):
+            raise Problem(403, "forbidden", "Only the table's steward or a data admin sets scope.")
         columns = await _columns(session, row.id)
         by_id = {c.id: c for c in columns}
         names = {c.name for c in columns}
@@ -1739,6 +1750,7 @@ async def update_dataset(
         for name in (
             "enabled",
             "steward_id",
+            "scope",
             "display_name",
             "description",
             "description_status",

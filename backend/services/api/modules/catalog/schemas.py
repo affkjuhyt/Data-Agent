@@ -515,6 +515,8 @@ class ColumnPatch(BaseModel):
 class DatasetPatch(BaseModel):
     enabled: bool | None = None
     steward_id: uuid.UUID | None = None
+    # personal: only its maker reads it (BR-111); a steward opens it to the Data Space.
+    scope: Literal["personal", "data_space"] | None = None
     display_name: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=4_000)
     description_status: DescriptionStatus | None = None

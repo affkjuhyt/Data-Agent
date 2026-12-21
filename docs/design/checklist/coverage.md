@@ -9,7 +9,7 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
+| Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 46, done 53, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
 | Endpoint A2 (tab 4) | 492 (A2 ghi 493 dòng; POST /v1/data-products ở hai nhóm) | 492 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 208 trong DDL | DDL sinh từ thiết kế | — |
@@ -19,10 +19,7 @@
 
 ## Audit
 
-2 điểm khai trái với bằng chứng (`--check` thất bại cho tới khi sửa):
-
-- UC-01-04 khai done nhưng 1/5 tiêu chí bắt buộc chưa có test hay khai done
-- UC-07-02 khai done nhưng 1/4 tiêu chí bắt buộc chưa có test hay khai done
+Không có điểm khai nào trái với bằng chứng.
 
 Tài liệu thiết kế tự lệch (1 chỗ): ma trận 11.1 nhắc endpoint hoặc bảng mà A2 hay DDL không có. Sửa ở
 tài liệu (hoặc A2, DDL) rồi chụp lại; không phải lỗi của mã.
@@ -45,7 +42,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-01-01 | Đặt câu hỏi bằng ngôn ngữ tự nhiên | partial | 1/1 | 4/4 | 8/9 | claude · 8/9 tiêu chí bắt buộc có test (đếm 10/12/2026: 03 timeout nêu tên nguồn, 04 từ chối ACCESS_DENIED không lộ tên bảng, 07, 08 thêm); 05 gắn test có sẵn (cờ injection + security_event); 06 na (quyết định 10/12); còn 10 tải |
 | UC-01-02 | Xem cách tính một con số | done | 2/2 | 4/4 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (10/12/2026: 05 newer_version ở GET /v1/answers/{id}/lineage, thẻ Cách tính hiện “Đã có định nghĩa mới”); thay thế 02 (kỳ đã chốt), 03 (kết quả hết hạn) chưa |
 | UC-01-03 | Chỉnh cách hiểu câu hỏi | done | 1/1 | 1/1 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (10/12/2026: 04 base_version → 409 conflict, 05 ba người sửa giống nhau trong 30 ngày → đề xuất câu hỏi mẫu qua Cần bạn (worker_agent/edit_patterns.py), 06 chip ngoài lớp ngữ cảnh → 422). Frontend chưa có chỗ sửa chip; thay thế 02 (chiều mờ kèm lý do), 03 (unmapped_phrase) chưa |
-| UC-01-04 | Hỏi tiếp và đào sâu | done ⚠ | 2/2 | 2/2 | 4/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
+| UC-01-04 | Hỏi tiếp và đào sâu | partial | 2/2 | 2/2 | 4/5 | claude · AC-01-04-05 không đúng với code: agent giữ 5 lượt gần nhất (HISTORY_TURNS, nới theo model profile), cắt chữ, không tóm tắt câu cũ — chủ ý, để lịch sử không có số bịa (agent.md §5.4); phần tóm tắt từ plan đã bỏ cùng đường đọc theo luật (16fb31be1). Các tiêu chí khác như trước |
 | UC-01-05 | Đánh giá và báo sai câu trả lời | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): báo sai mở data_review trong Cần bạn cho người phụ trách (trước đó feedback.reported không ai nhận), người phụ trách bị chính sách quyền nhắm tới thì chuyển cho admin_data (05); quyết định trong Cần bạn cập nhật feedback và báo người báo (02, worker_agent/feedback_reviews.py); câu trả lời mang under_review, nhãn “Đang kiểm tra” cho mọi người và báo cáo phiên dựng trên nó không phát hành được (07) |
 | UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (11/12/2026: 01 gắn mã, thêm nhánh Excel); còn 06 (PDF theo quyền): chưa có backend xuất PDF, ExportDialog chỉ đưa ra định dạng backend làm được |
 | UC-01-07 | Xem biên nhận và chạy lại | partial | 4/4 | 10/10 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (11/12/2026): 06 chạy lại khi mất quyền → replay failed policy_denied không giữ số, GET trả 403; 07 niêm phong cùng giao dịch với câu trả lời, lỗi ghi biên nhận hoàn tác câu trả lời. Sửa kèm: replay câu trả lời của agent luôn ra differs (figure không ghi ô) nay đọc theo mã băm kết quả. Còn 09 tải |
@@ -116,7 +113,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
-| UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | done ⚠ | 2/2 | 4/4 | 3/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 02: trước khi mở đề xuất, quan hệ được kiểm khoá theo cardinality (khoá có giá trị lặp thì nối sẽ nhân dòng) và ví dụ gắn một chỉ số trả một số được so với chỉ số cùng kỳ; trượt thì ghi check_result (passed false, lý do) và không gửi duyệt; SQL ví dụ không chạy cũng ghi trượt (v3_0077, API trả check_result). 05: ví dụ active đọc cột đã bị xoá thành stale khi áp thay đổi schema, chỉ ví dụ active vào ngữ cảnh mô hình. |
+| UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | partial | 2/2 | 4/4 | 3/4 | claude · AC-07-02-01 thiếu bằng chứng: test_semantic_review.py cho thấy từ đồng nghĩa thành active sau duyệt và bộ câu hỏi chuẩn chạy trước khi mở đề xuất, nhưng chưa có gì làm mới value_index khi duyệt. 02: kiểm khoá theo cardinality và ví dụ so với chỉ số, trượt ghi check_result và không gửi duyệt. 05: ví dụ active đọc cột đã bị xoá thành stale; chỉ ví dụ active vào ngữ cảnh mô hình |
 | UC-07-03 | Duyệt đề xuất | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04: dịch vụ sở hữu không áp dụng được (trả false hay ném lỗi) thì đề xuất apply_failed và người duyệt nhận cảnh báo cao một lần. 05: đề xuất khác trên cùng đối tượng (chỉ số với metric_change) đã áp dụng sau khi đề xuất này tạo thì GET trả diff_stale và lý do, chấp nhận bị 409 conflict, nút Chấp nhận khoá; từ chối vẫn được. 07: housekeeping hằng giờ chuyển đề xuất chờ quá expires_at (30 ngày) sang expired, đóng thẻ duyệt, báo người phụ trách Data Space; 29 ngày giữ nguyên. |
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 6/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
 | UC-07-05 | Khai báo thẩm quyền nguồn | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: thứ tự thẩm quyền trên nguồn mà số của một kỳ đã nộp đã đọc (query run trên snapshot của kỳ chốt filed) cần bước hai của AC06 (second_step compliance); chưa có hiệu lực cho tới khi chuỗi duyệt xong. |
@@ -361,7 +358,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +12 |
 | BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
-| BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +15 |
+| BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0107_business_condition_author.py`, `backend/libs/dataagent_db/models/catalog.py` +18 |
 | BR-101 | UC-04-03 | todo |  |
 | BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/cron/window.py`, `backend/libs/dataagent_db/models/catalog.py` +9 |
@@ -372,7 +369,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +12 |
-| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +19 |
+| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +20 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0074_pipeline_run_skipped_upstream.py`, `backend/libs/dataagent_db/models/pipeline.py` +5 |
 | BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-114 | UC-06-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +1 |

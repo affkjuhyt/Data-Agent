@@ -161,7 +161,7 @@ async def new_connection(
         config={"sslmode": sslmode} if sslmode else {},
         secret_ref=(
             await credentials_path(
-                session, credentials, principal, connection_id, "credentials", host
+                session, credentials, principal, space, connection_id, "credentials", host
             )
             if credentials
             else ""
@@ -408,6 +408,7 @@ async def update_connection(
                 session,
                 body.credentials,
                 principal,
+                row.data_space_id,
                 row.id,
                 "credentials",
                 sent.get("host", row.host),

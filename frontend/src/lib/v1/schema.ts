@@ -12361,6 +12361,8 @@ export interface components {
             enabled?: boolean | null;
             /** Knowledge Time Col */
             knowledge_time_col?: string | null;
+            /** Scope */
+            scope?: ("personal" | "data_space") | null;
             /** Steward Id */
             steward_id?: string | null;
         };
