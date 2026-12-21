@@ -25619,6 +25619,11 @@ export interface components {
              * @enum {string}
              */
             level: "read" | "write_derived" | "external_send" | "system_action";
+            /**
+             * Provider
+             * @default native
+             */
+            provider: string;
         };
         /**
          * Accepted
