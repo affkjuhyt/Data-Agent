@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from libs.openbao import OpenBaoError
+from services.api.modules.catalog import rules
 from services.api.modules.catalog.schemas import SecretReference
 from services.api.modules.catalog.vault import SecretStoreError, purge_accounts, put_account
 
@@ -119,3 +120,25 @@ def test_a_source_with_no_stored_account_purges_nothing() -> None:
 def test_a_refused_purge_is_a_store_error() -> None:
     with pytest.raises(SecretStoreError):
         purge_accounts(uuid.uuid4(), uuid.uuid4(), vault=_Folder(["account-1"], fail=True))  # type: ignore[arg-type]
+
+
+def test_a_purge_removes_only_the_accounts_it_names_and_a_count_removes_none() -> None:
+    org, owner = uuid.uuid4(), uuid.uuid4()
+    store = _Folder(["account-1", "writeback-2"])
+    assert purge_accounts(org, owner, apply=False, vault=store) == 2  # type: ignore[arg-type]
+    assert store.purged == []
+    assert purge_accounts(org, owner, only="writeback-", vault=store) == 1  # type: ignore[arg-type]
+    assert store.purged == [f"tenants/{org}/sources/{owner}/writeback-2"]
+    kept = {f"secret/tenants/{org}/sources/{owner}/account-1"}
+    assert purge_accounts(org, owner, only="account-", keep=kept, vault=store) == 0  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("writeback", [False, True])
+def test_a_caller_cannot_name_an_account_the_api_stored(writeback: bool) -> None:
+    org = uuid.uuid4()
+    stored = put_account(org, uuid.uuid4(), "u", "p", writeback=writeback, vault=_Store())  # type: ignore[arg-type]
+    documents = f"secret/tenants/{org}/sources/document-source/{uuid.uuid4()}"
+    for ref in (stored, documents):
+        with pytest.raises(rules.SecretRefOutsideOrg):
+            rules.check_secret_ref(ref, org)
+    assert rules.check_secret_ref(f"secret/tenants/{org}/sources/core", org)

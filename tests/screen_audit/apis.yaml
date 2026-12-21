@@ -123,6 +123,8 @@ screens:
     needs_id: true
     id_from: "/v1/sources"
     primary_gets: ["/v1/sources/{id}"]
+  data/CONNECTIONS:
+    primary_gets: ["/v1/connections"]
   data/TABLE:
     needs_id: true
     id_from: "/v1/datasets"

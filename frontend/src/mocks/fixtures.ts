@@ -657,6 +657,7 @@ export function workspacesFixture(): WorkspaceWire[] {
 
 /** The catalog.source columns the overview screens do not draw. */
 const sourceColumns = {
+  connection_id: null,
   data_space_id: DS,
   has_credentials: true,
   has_writeback_credentials: false,

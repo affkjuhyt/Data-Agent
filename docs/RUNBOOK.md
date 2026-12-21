@@ -20,7 +20,7 @@ How to run, check and fix the Data Agent stack on the dev server. Start here.
 | Manifests applied | `deploy/k8s/dev/` |
 | Image registry | `localhost:5000` (Docker container `registry` on the server) |
 | Namespaces | `dataagent-database` (stores), `dataagent-service` (everything else) |
-| LLM / embed / rerank | GPU services on `10.10.55.101`: vLLM main `:8001` (Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B before), vLLM fast `:8002` (Qwen3-4B), TEI embed `:8003`, TEI rerank `:8004` |
+| LLM / embed / rerank | GPU services on `10.10.55.101`: vLLM main `:8001` (Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B before; `make vllm-main`, §11), TEI embed `:8003`, TEI rerank `:8004` |
 | Server-only secrets | `deploy/rollout/inventories/k8s-local/.secrets/`, `deploy/k8s/dev/{secrets.env,.openbao-keys.json,.openbao-env.yml}` — git-ignored, back them up |
 
 ## 2. URLs and logins
@@ -895,8 +895,42 @@ E2E_TESTS=tests/e2e/test_forecast_e2e.py make e2e
 ## 11. LLM and model backend
 
 The GPU services on `10.10.55.101` run outside k8s: vLLM main `:8001`
-(QuantTrio/Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B-AWQ before; LiteLLM role `agent-main`), vLLM fast `:8002` (Qwen3-4B-AWQ,
-`agent-fast`), TEI embed `:8003`, TEI rerank `:8004`.
+(QuantTrio/Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B-AWQ before; LiteLLM role `agent-main`),
+TEI embed `:8003`, TEI rerank `:8004`. The fast tier (`:8002`, `agent-fast`) is no longer served:
+every chat role runs on agent-main.
+
+**Serving agent-main.** `make vllm-main VLLM_MAIN=<name>`, on the GPU host, serves
+`deploy/docker/vllm/<name>.args` (line 1 the image, pinned by digest; `env K=V` a container
+variable; every other line one vLLM flag) as `agent-main` on `:8001`, in the container
+`vllm-main-<name>` (today's model is the older `vllm-main`). The container on the port is stopped,
+never removed, so going back is `make vllm-main VLLM_MAIN=qwen3.6-35b-a3b`: a `docker start`, no
+download. The target waits for `/v1/models` (`VLLM_WAIT_S`, 900 s: the first start downloads the
+model into `/data/models/huggingface`) and prints the last log lines when the model does not come
+up. LiteLLM needs no change: the address and the name are the same, so only the roles' profile names
+are switched, with `LLM_ROLE_MODELS` ("Đổi model cho agent" below). A new model is a new `.args`
+file. The GPU has room for one LLM beside the two TEI services, not two.
+
+The host's NVIDIA libraries (595.112) are newer than its loaded kernel module (595.91.07) until it
+is rebooted, so `nvidia-smi` says "Driver/library version mismatch" and `docker run --gpus` fails.
+While `/tmp/nvidia-595.91` (the module's own libcuda/libnvidia-ml) exists, the target passes the
+`/dev/nvidia*` devices and mounts that folder with `LD_LIBRARY_PATH` instead; a reboot clears both
+the mismatch and the folder, and the target falls back to `--gpus all`.
+
+**Qwen4 trial** (`qwen4-35b-a3b.args`): Brian6145/Qwen4-35B-A3B-AWQ-INT4, the only 4-bit build
+measured on an A100 40G, on the `qwen4` vLLM image (0.28 has no Qwen4); its 19 GiB n-gram table
+stays in host RAM. Point every chat role at it for one deploy, the thinking ones at `-thinking`:
+
+```bash
+make vllm-main VLLM_MAIN=qwen4-35b-a3b
+make deploy-local LLM_ROLE_MODELS='{"planner":"qwen4-35b-a3b","responder":"qwen4-35b-a3b-thinking",
+  "judge":"qwen4-35b-a3b","text_to_sql":"qwen4-35b-a3b","orchestrator-planner":"qwen4-35b-a3b-thinking",
+  "orchestrator-judge":"qwen4-35b-a3b","guardrail":"qwen4-35b-a3b","rewriter":"qwen4-35b-a3b",
+  "suggester":"qwen4-35b-a3b","visualize":"qwen4-35b-a3b","orchestrator-summary":"qwen4-35b-a3b",
+  "vision":"qwen4-35b-a3b","local-qwen":"qwen4-35b-a3b","local":"qwen4-35b-a3b"}'
+kubectl -n dataagent-service rollout restart deploy/worker-agent
+```
+
+Back: `make vllm-main VLLM_MAIN=qwen3.6-35b-a3b`, then `make deploy-local` without the variable.
 
 No service runs a local model. The api, worker-document and worker-agent embed through
 LiteLLM's `embedder` (`DOCUMENT_EMBED_URL`, else `LITELLM_BASE_URL`), which LiteLLM sends
@@ -957,7 +991,8 @@ the worker reads what the model can do from the alias's `model_info` (its **mode
 shapes its calls and prompts to it. Nothing is switched by default.
 
 **The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3.6-35b-a3b` /
-`qwen3.6-35b-a3b-thinking` (today's two entries), `qwen3-large-thinking` (a larger self-hosted Qwen3,
+`qwen3.6-35b-a3b-thinking` (today's two entries), `qwen4-35b-a3b` / `qwen4-35b-a3b-thinking` (the Qwen4
+trial, once `make vllm-main VLLM_MAIN=qwen4-35b-a3b` serves it, §11), `qwen3-large-thinking` (a larger self-hosted Qwen3,
 served at `LLM_LARGE_BASE_URL`, which must first be added to `litellm-env`), `claude-opus-5-5`,
 `claude-sonnet-5-5`, `gpt-5` (replace the id with OpenAI's current one). A new candidate is a new
 entry there with its `litellm_params` and `model_info`.

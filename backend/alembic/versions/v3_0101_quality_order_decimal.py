@@ -31,10 +31,25 @@ ALTER TABLE ingest.quality_rule ADD CONSTRAINT quality_rule_kind_check
 RESET ROLE;
 """
 
+# The CHECK as v3_0044 left it (nine kinds), so a downgrade reverses cleanly. Rows holding one of
+# the two new kinds would fail the narrower CHECK, so drop them first: they cannot exist before this
+# migration ran, and a downgrade is undoing it.
+DOWN = """
+SET LOCAL ROLE da_owner;
+
+DELETE FROM ingest.quality_rule WHERE kind IN ('decimal_precision','time_order');
+ALTER TABLE ingest.quality_rule DROP CONSTRAINT IF EXISTS quality_rule_kind_check;
+ALTER TABLE ingest.quality_rule ADD CONSTRAINT quality_rule_kind_check
+  CHECK (kind IN ('not_null','range','unique','in_list','sum_matches','freshness','custom_sql',
+                  'compound_unique','match_regex'));
+
+RESET ROLE;
+"""
+
 
 def upgrade() -> None:
     op.execute(sa.text(SQL))
 
 
 def downgrade() -> None:
-    raise NotImplementedError("v3_0101 is not reversed")
+    op.execute(sa.text(DOWN))

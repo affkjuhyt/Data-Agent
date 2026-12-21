@@ -3,11 +3,13 @@ write; MySQL's and SQL Server's checks over a fake driver; every registry kind h
 
 from __future__ import annotations
 
+import socket
 import ssl
 import uuid
 from types import SimpleNamespace
 from typing import Any
 
+import asyncpg
 import httpx
 import pytest
 
@@ -274,3 +276,70 @@ async def test_sql_server_with_a_verify_mode_says_what_to_set() -> None:
 )
 def test_a_tls_failure_is_said_in_words_not_a_driver_class(error: Exception, said: str) -> None:
     assert source_tests._unreachable(error) == said
+
+
+def _caused(error: Exception, by: Exception | None = None) -> Exception:
+    error.__cause__ = by
+    return error
+
+
+@pytest.mark.parametrize(
+    ("kind", "error", "said"),
+    [
+        ("mysql", OSError(1045, "Access denied for 'explorer'"), source_tests.WRONG_ACCOUNT),
+        ("mysql", OSError(1044, "Access denied to 'shop'"), source_tests.WRONG_DATABASE),
+        (
+            "mysql",
+            _caused(OSError(2003, "Can't connect"), socket.gaierror(-2, "unknown")),
+            source_tests.UNKNOWN_HOST,
+        ),
+        (
+            "mysql",
+            _caused(OSError(2003, "Can't connect"), ConnectionRefusedError(111, "refused")),
+            source_tests.NO_ANSWER,
+        ),
+        # pymssql gives 18456 for both: it is the number of an earlier failure.
+        (
+            "sqlserver",
+            Exception((18456, b"DB-Lib error message 20009, severity 9")),
+            source_tests.NO_ANSWER,
+        ),
+        (
+            "sqlserver",
+            Exception("Connection to the database failed for an unknown reason."),
+            source_tests.NO_ANSWER,
+        ),
+        (
+            "sqlserver",
+            Exception((18456, b"Login failed for 'explorer'.DB-Lib error message 20018")),
+            source_tests.LOGIN_REFUSED,
+        ),
+        (
+            "mysql",
+            OSError(2003, "[SSL: CERTIFICATE_VERIFY_FAILED] self-signed"),
+            source_tests.TLS_UNVERIFIED,
+        ),
+        ("mysql", ValueError("explorer"), "Không kết nối được (ValueError)."),
+    ],
+)
+async def test_a_failed_login_says_what_to_check(
+    monkeypatch: pytest.MonkeyPatch, kind: str, error: Exception, said: str
+) -> None:
+    async def refuse(*_: Any) -> Any:
+        raise source_drivers.DriverError(f"{kind} query failed") from error
+
+    monkeypatch.setattr(source_meta, "driver_run", lambda *_: refuse)
+    outcome = await source_tests._check_information_schema(_source(kind), ORG)  # type: ignore[arg-type]
+    assert (outcome.passed, outcome.reason) == (False, said)
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (asyncpg.InvalidPasswordError("for user explorer"), source_tests.WRONG_ACCOUNT),
+        (asyncpg.InvalidCatalogNameError("shop"), source_tests.WRONG_DATABASE),
+        (TimeoutError(), source_tests.NO_ANSWER),
+    ],
+)
+def test_a_postgresql_login_failure_is_said_the_same_way(error: Exception, said: str) -> None:
+    assert source_tests._login_reason(error) == said

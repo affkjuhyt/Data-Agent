@@ -1024,6 +1024,78 @@
   {
    "group": "Nguồn và danh mục",
    "method": "GET",
+   "path": "/v1/connections",
+   "summary": "Danh sách kết nối của Data Space và kết nối dùng chung trong tổ chức; không có bí mật (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "GET",
+   "path": "/v1/connections/{id}",
+   "summary": "Một kết nối và nguồn đang dùng; không có bí mật (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "POST",
+   "path": "/v1/connections",
+   "summary": "Tạo kết nối (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "PATCH",
+   "path": "/v1/connections/{id}",
+   "summary": "Sửa kết nối, cả máy chủ và tài khoản; nguồn dùng nó đổi theo và được kiểm tra lại (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "DELETE",
+   "path": "/v1/connections/{id}",
+   "summary": "Xoá mềm kết nối không còn nguồn nào dùng, xoá cả tài khoản trong OpenBao (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "POST",
+   "path": "/v1/connections/{id}:test",
+   "summary": "Kiểm tra kết nối; 202 (thêm 21/12/2026)",
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
+  },
+  {
+   "group": "Nguồn và danh mục",
+   "method": "GET",
    "path": "/v1/sources",
    "summary": "Danh sách nguồn",
    "use_cases": [

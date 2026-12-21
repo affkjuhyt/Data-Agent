@@ -11,8 +11,8 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 473 (A2 ghi 474 dòng; POST /v1/data-products ở hai nhóm) | 473 được `api` phục vụ | — |
-| Bảng (tab 3/3b) | 204 trong DDL | DDL sinh từ thiết kế | — |
+| Endpoint A2 (tab 4) | 479 (A2 ghi 480 dòng; POST /v1/data-products ở hai nhóm) | 479 được `api` phục vụ | — |
+| Bảng (tab 3/3b) | 205 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
@@ -241,7 +241,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Truy vấn | 4/4 |  |
 | Phiên làm việc | 24/24 |  |
 | Kỹ năng | 17/17 |  |
-| Nguồn và danh mục | 27/27 |  |
+| Nguồn và danh mục | 33/33 |  |
 | Nạp dữ liệu | 26/26 |  |
 | Tài liệu | 28/28 |  |
 | Biến đổi dữ liệu | 26/26 |  |
@@ -275,7 +275,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-11 | UC-03-02 | todo | `backend/services/worker_agent/skill_runs.py`, `backend/services/worker_agent/skills/external_factors.py` |
 | BR-12 | UC-03-05 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/eval/public.py`, `backend/services/api/modules/skill/routes.py` +5 |
 | BR-13 | UC-03-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +2 |
-| BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +13 |
+| BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0102_connection.py`, `backend/libs/dataagent_db/models/catalog.py` +14 |
 | BR-15 | UC-04-02 | todo |  |
 | BR-16 | UC-04-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-17 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +1 |

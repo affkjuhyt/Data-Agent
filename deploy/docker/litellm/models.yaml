@@ -44,6 +44,34 @@ models:
       max_input_tokens: 32768
       dataagent_structured_output: prompt
 
+  # ── trial: Qwen4-35B-A3B (4-bit), served as agent-main by `make vllm-main VLLM_MAIN=qwen4-35b-a3b` ──
+  # Same address and window as above, so only the profile's name differs: it keeps agent-eval's
+  # first line true. Qwen4 still reads enable_thinking (false = reasoning_effort "off").
+  qwen4-35b-a3b:
+    litellm_params:
+      model: openai/agent-main
+      api_base: os.environ/LLM_MAIN_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
+    model_info:
+      dataagent_profile: qwen4-35b-a3b-awq
+      max_input_tokens: 32768
+
+  qwen4-35b-a3b-thinking:
+    litellm_params:
+      model: openai/agent-main
+      api_base: os.environ/LLM_MAIN_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: true
+    model_info:
+      dataagent_profile: qwen4-35b-a3b-awq
+      max_input_tokens: 32768
+      dataagent_structured_output: prompt
+
   # ── a larger self-hosted Qwen3 (e.g. Qwen3-235B-A22B), served by vLLM at LLM_LARGE_BASE_URL ────
   # Set llm_large_base_url's value in litellm-env (deploy/k8s/*/service/litellm.yaml) first, and
   # max_input_tokens to the --max-model-len it is served with.
