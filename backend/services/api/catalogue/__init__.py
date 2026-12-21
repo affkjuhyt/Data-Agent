@@ -124,6 +124,7 @@ def endpoint(
     group: str | tuple[str, ...] | None = None,
     authenticate: Any = None,
     variant_guard: Any = None,
+    answers: dict[int | str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Route kwargs for one A2 endpoint: `@router.post(path, **endpoint("POST", path, operation_id=…))`.
 
@@ -133,7 +134,9 @@ def endpoint(
 
     `variant_guard` is required when `group` names several rows served as one operation:
     a dependency that reads the variant (e.g. `layer`) and enforces that row's capability.
-    The route gate alone only knows the caller holds some row's capability."""
+    The route gate alone only knows the caller holds some row's capability.
+
+    `answers` declares the success statuses a route gives besides its `status_code`."""
     rows = endpoints().get((method.upper(), path))
     if not rows:
         raise LookupError(
@@ -169,7 +172,7 @@ def endpoint(
         "operation_id": operation_id,
         "tags": list(dict.fromkeys(r.group for r in rows)),
         "summary": ep.summary,
-        "responses": _responses(method, path),
+        "responses": {**_responses(method, path), **(answers or {})},
         "openapi_extra": {
             "x-use-cases": [f"UC-{u}" for u in ep.use_cases],
             "x-capability": list(ep.capability),

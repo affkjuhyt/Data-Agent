@@ -2672,7 +2672,8 @@ export interface paths {
         put?: never;
         /**
          * Ngừng thực thể đang dùng: mở đề xuất, người khác duyệt (thêm 21/12/2026)
-         * @description Asked for, decided by someone else; the entity stays active until then.
+         * @description An active entity: asked for, decided by someone else, active until then (202). A draft
+         *     never reached the agent, so it is retired at once and frees its table (200).
          */
         post: operations["retireEntity"];
         delete?: never;
@@ -13269,6 +13270,8 @@ export interface components {
             fields: {
                 [key: string]: unknown;
             };
+            /** Proposal Id */
+            proposal_id?: string | null;
             /**
              * Requested At
              * Format: date-time
@@ -46828,6 +46831,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A draft, edited and sent again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityView"];
+                };
+            };
             /** @description Successful Response */
             202: {
                 headers: {
@@ -46954,6 +46966,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A draft, retired at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityView"];
+                };
+            };
             /** @description Successful Response */
             202: {
                 headers: {

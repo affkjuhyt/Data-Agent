@@ -3,6 +3,7 @@ opens the entity proposal, and applies the decision, on the V3 database and a Po
 
 from __future__ import annotations
 
+import datetime
 import json
 import uuid
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import pytest
 
 from libs.dataagent_db import scoped_session
+from services.worker_agent import housekeeping
 from services.worker_agent.semantic.loader import load
 
 from .conftest import Seed
@@ -260,7 +262,7 @@ async def test_rejected_update_clears_pending(bank: Bank) -> None:
 async def test_update_of_table_or_key_is_checked_again(
     bank: Bank, change: str, reason: str
 ) -> None:
-    # The api checks neither on an edit of an active entity: the worker does.
+    # Checked again by the worker; the key's uniqueness only it can check (it reads the table).
     if change == "repeating key":
         after: dict[str, Any] = {"key_columns": ["region"]}
     elif change == "taken table":
@@ -306,4 +308,68 @@ async def test_retire_fails_when_a_metric_now_uses_it(bank: Bank) -> None:
         ),
     )
     assert await decided(bank, row, "accepted") == "apply_failed"
+    assert state(bank.seed, row)[:3] == ("active", "Doanh thu", None)
+
+
+def mark(bank: Bank, row: uuid.UUID, **change: str) -> None:
+    with bank.seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.semantic_entity SET pending_change = %s WHERE id = %s",
+            (
+                json.dumps(
+                    {"action": "update", "fields": {}, "requested_by": str(bank.user)} | change
+                ),
+                str(row),
+            ),
+        )
+
+
+async def test_the_proposal_is_named_on_the_change_and_its_creator_does_not_decide(
+    bank: Bank,
+) -> None:
+    row = entity(bank, "draft", "create", ["region", "month"])
+    await drain_all()
+    pid = proposal(bank.seed, row)[0]
+    assert state(bank.seed, row)[2]["proposal_id"] == str(pid)
+    evidence = bank.seed.one("SELECT evidence FROM inbox.proposal WHERE id = %s", pid)
+    assert evidence[0]["authored_by"] == str(bank.user)
+
+
+async def test_a_replayed_decision_of_an_older_proposal_leaves_the_newer_change(
+    bank: Bank,
+) -> None:
+    row = edit(bank, {"name": "Doanh thu tháng"})
+    assert await decided(bank, row, "rejected") == "rejected"
+    newer = {"request_id": str(uuid.uuid4()), "proposal_id": str(uuid.uuid4())}
+    mark(bank, row, **newer)
+    # The relay delivers the old decision again (at least once).
+    rv = bank.seed.one(
+        "SELECT id FROM org.app_user WHERE org_id = %s AND username = 'rv'", bank.org
+    )
+    decide(bank, proposal(bank.seed, row)[0], "rejected", rv)
+    await drain_all()
+    assert {k: state(bank.seed, row)[2][k] for k in newer} == newer
+
+
+async def test_a_replayed_request_of_an_older_change_does_nothing(bank: Bank) -> None:
+    row = edit(bank, {"key_columns": ["region"]})
+    newer = str(uuid.uuid4())
+    mark(bank, row, request_id=newer)
+    await drain_all()
+    _, _, pending, check = state(bank.seed, row)
+    assert (pending["request_id"], check, proposals_of(bank.seed, row)) == (newer, None, 0)
+
+
+async def test_an_expired_entity_proposal_ends_its_change(bank: Bank) -> None:
+    row = entity(bank, "active", "retire", ["region", "month"], reason="Trùng bảng")
+    await drain_all()
+    pid = proposal(bank.seed, row)[0]
+    with bank.seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE inbox.proposal SET expires_at = now() - interval '1 day' WHERE id = %s",
+            (str(pid),),
+        )
+    now = datetime.datetime.now(datetime.UTC)
+    assert await housekeeping.expire_proposals(bank.org, now) == 1
+    assert bank.seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == "expired"
     assert state(bank.seed, row)[:3] == ("active", "Doanh thu", None)

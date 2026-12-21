@@ -1619,8 +1619,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
-COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
-COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,

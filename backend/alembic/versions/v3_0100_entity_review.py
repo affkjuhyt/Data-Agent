@@ -79,9 +79,9 @@ SET LOCAL ROLE da_owner;
 ALTER TABLE context.semantic_entity ADD COLUMN IF NOT EXISTS check_result jsonb;
 ALTER TABLE context.semantic_entity ADD COLUMN IF NOT EXISTS pending_change jsonb;
 COMMENT ON COLUMN context.semantic_entity.check_result IS
-  'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
+  'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm';
 COMMENT ON COLUMN context.semantic_entity.pending_change IS
-  'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
+  'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có';
 {_checks(PROPOSAL_KINDS, SUBJECT_KINDS)}
 RESET ROLE;
 """

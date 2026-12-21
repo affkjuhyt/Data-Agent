@@ -891,6 +891,10 @@ def _second_step(row: inbox.Proposal) -> str:
     return str(_requested(row).get("second_step") or "compliance")
 
 
+# What the author of a proposal (evidence[0].authored_by) wrote, by kind.
+_AUTHORED = {"skill_publish": "skill version", "entity": "entity"}
+
+
 def _authored_by(row: inbox.Proposal) -> uuid.UUID | None:
     raw = _requested(row).get("authored_by")
     try:
@@ -915,15 +919,13 @@ def _proposal_gate(
     ):
         self_steps.append("proposal.review")
     author = _authored_by(row)
-    # AC-03-05-06: whoever wrote the version does not approve it (BR-62).
-    if (
-        row.kind == "skill_publish"
-        and author is not None
-        and two_people(
-            principal, author, message="The author of the skill version cannot approve it."
-        )
+    # AC-03-05-06: whoever wrote the version, or declared the entity, does not approve it (BR-62).
+    if author is not None and two_people(
+        principal,
+        author,
+        message=f"The author of the {_AUTHORED.get(row.kind, row.kind)} cannot approve it.",
     ):
-        self_steps.append("skill_publish.author")
+        self_steps.append(f"{row.kind}.author")
     # The chain so far: the plain accepts since the last request_changes or edit. An edit
     # (accept_with_edit) is new content nobody else has seen, so it restarts the chain, and the
     # person who wrote it may not accept it: they are its author now (BR-62, BR-119).

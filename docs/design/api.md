@@ -429,23 +429,33 @@ route của module `context`, năng lực `steward`:
   Bản nháp được sửa ngay (200) và gửi kiểm lại; thực thể `active` giữ nguyên dòng, cả `updated_at` (202), thay
   đổi chờ trong đề xuất.
 - `POST /v1/entities/{key}:submit` (202): gửi lại bản nháp có lần kiểm khoá trượt, khi dữ liệu đã sửa.
-- `POST /v1/entities/{key}:retire` (202): `{reason}` 1–500 ký tự; thực thể vẫn `active` tới khi đề xuất được nhận.
+- `POST /v1/entities/{key}:retire`: `{reason}` 1–500 ký tự. Thực thể `active` vẫn `active` tới khi đề xuất được
+  nhận (202); bản nháp không có thay đổi chờ thì ngừng dùng ngay, không qua đề xuất (200): nó chưa từng tới agent,
+  bảng của nó được giải phóng, lý do vào nhật ký kiểm toán.
 
-Thay đổi đang chờ nằm trên dòng, `pending_change {action, fields, requested_by, requested_at}`, đặt trong giao
-dịch phát sự kiện; mỗi thực thể một thay đổi một lúc (thêm nữa: 409 `pending_change`). Hàng bị khoá `FOR UPDATE`
+Thay đổi đang chờ nằm trên dòng, `pending_change {action, fields, requested_by, requested_at, request_id,
+proposal_id}`, đặt trong giao dịch phát sự kiện; `request_id` (uuid7) đi cùng sự kiện, `proposal_id` do worker
+ghi khi mở đề xuất (màn đọc được qua `EntityPendingChange.proposal_id`). Mỗi thực thể một thay đổi một lúc (thêm
+nữa: 409 `pending_change`); thay đổi chưa có `proposal_id` sau một giờ (sự kiện của nó đã mất) không còn tính là
+đang chờ, và một yêu cầu mới thay được nó. Hàng bị khoá `FOR UPDATE`
 trước khi đọc nó, nên hai người sửa cùng lúc thì người sau nhận 409 hoặc 412. Bảng và cột khoá của thực thể
 `active` có chiều, measure hay chỉ số chưa `retired` dùng thì không đổi được, và thực thể đó không ngừng dùng
 được: 409 `in_use`, kèm số mỗi loại.
 
 Worker (`semantic_review.py`) kiểm bảng thuộc Data Space, không thực thể nào khác giữ bảng và khoá không lặp giá
 trị, ghi kết quả vào `check_result {passed, reason, checked_at}`; trượt thì xoá `pending_change` và không mở đề
-xuất. Qua thì mở đề xuất `entity` (`target_ref` là id thực thể, yêu cầu HITL `subject_kind='entity'`), diff
+xuất. Nó chỉ làm việc với thay đổi có `request_id` của sự kiện: sự kiện phát lại của yêu cầu cũ gặp yêu cầu mới thì
+không làm gì. Qua thì mở đề xuất `entity` (`target_ref` là id thực thể, yêu cầu HITL `subject_kind='entity'`), diff
 `{action: "create" | "update" | "retire", code, …}`; bản `update` mang `before`, `after`, `base_updated_at`. Khi
-quyết định, `apply` luôn xoá `pending_change`; bản `update` không áp nếu `updated_at` đã khác `base_updated_at`.
+quyết định, `apply` xoá `pending_change` chỉ khi `proposal_id` của nó là đề xuất này (quyết định phát lại của đề
+xuất cũ không đụng tới thay đổi mới; nhận thì `apply_failed`); bản `update` không áp nếu `updated_at` đã khác
+`base_updated_at`. Đề xuất hết hạn (`housekeeping.expire_proposals`, 30 ngày) cũng kết thúc thay đổi của nó. Người
+khai báo bản nháp (`created_by`) không nhận đề xuất tạo của nó, dù người gửi sau cùng là người khác
+(`evidence[0].authored_by`).
 Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng và cột khoá, sửa nêu từng trường trước và
 sau, ngừng dùng nêu lý do.
 
-Nạp YAML (`semantic_yaml.import_model`, `make semantic-import`) vẫn ghi thẳng, trừ thực thể có `pending_change`:
+Nạp YAML (`semantic_yaml.import_model`, `make semantic-import`) vẫn ghi thẳng, trừ thực thể có thay đổi đang chờ:
 nó bị bỏ qua cùng chiều và measure của nó, báo cáo đếm `semantic_model: skipped_pending` và nêu mã.
 
 ## 9. Mã lỗi nghiệp vụ

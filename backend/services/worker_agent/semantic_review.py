@@ -13,7 +13,8 @@ the standard set run with it in place through evaluate_overlay here); the rest a
 - glossary_term.created: a glossary proposal.
 - entity.created / change_requested / retire_requested: an entity proposal once its table and key
   pass their check (one live entity per table, the key repeats no value); the change waiting is on
-  the row (pending_change), cleared when the check fails or the proposal is decided.
+  the row (pending_change, named by the api's request_id, then by the proposal_id opened for it),
+  cleared when the check of that request fails or that proposal is decided or expires.
 
 proposal.decided (proposals.decided routes these kinds here): accepted, the item becomes active;
 rejected, it goes back to draft or rejected.
@@ -27,7 +28,7 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import ColumnElement, exists, select, update
 
 from libs import clock
 from libs.dataagent_db import scoped_session
@@ -55,6 +56,7 @@ ENTITY_CREATED = "entity.created"
 ENTITY_CHANGE = "entity.change_requested"
 ENTITY_RETIRE = "entity.retire_requested"
 KINDS = ("synonym", "relationship", "example", "glossary", "entity")
+GRAIN = {"primary_dataset_id", "key_columns"}
 THEN = "semantic_proposal"
 
 
@@ -72,6 +74,7 @@ async def _open(
     diff: dict[str, Any],
     proposed_by: uuid.UUID,
     eval_run_id: uuid.UUID | None,
+    authored_by: uuid.UUID | None = None,
 ) -> uuid.UUID:
     from services.worker_agent import proposals
 
@@ -85,6 +88,7 @@ async def _open(
         diff=diff,
         proposed_by=proposed_by,
         eval_run_id=eval_run_id,
+        authored_by=authored_by,
     )
 
 
@@ -661,7 +665,7 @@ async def _entity_checked(
     async with scoped_session(ROLE, event.org_id) as session:
         await session.execute(
             update(context.SemanticEntity)
-            .where(context.SemanticEntity.id == row.id)
+            .where(marked(row.id, "request_id", event.payload.get("request_id")))
             .values(check_result=check, **({} if passed else {"pending_change": None}))
         )
     if not passed:
@@ -669,14 +673,27 @@ async def _entity_checked(
     return passed
 
 
+def marked(entity_id: uuid.UUID, key: str, value: Any) -> ColumnElement[bool]:
+    """The entity, while the change waiting on it is still the one `key` names."""
+    e = context.SemanticEntity
+    field: ColumnElement[str] = e.pending_change[key].astext
+    return (e.id == entity_id) & (field == str(value) if value else field.is_(None))
+
+
 async def _pending_entity(
     event: Event, status: str, action: str
 ) -> tuple[context.SemanticEntity, uuid.UUID] | None:
-    """The entity of the event and who asked, if it still waits for this change."""
+    """The entity of the event and who asked, if it still waits for this request (a replayed
+    event of an older request finds a newer one and does nothing)."""
     async with scoped_session(ROLE, event.org_id) as session:
         row = await session.get(context.SemanticEntity, uuid.UUID(str(event.payload["entity_id"])))
         pending = (row.pending_change if row is not None else None) or {}
-        if row is None or row.status != status or pending.get("action") != action:
+        if (
+            row is None
+            or row.status != status
+            or pending.get("action") != action
+            or pending.get("request_id") != event.payload.get("request_id")
+        ):
             return None
         session.expunge(row)
     return row, uuid.UUID(str(pending["requested_by"]))
@@ -685,7 +702,8 @@ async def _pending_entity(
 async def _open_entity(
     event: Event, row: context.SemanticEntity, actor: uuid.UUID, title: str, diff: dict[str, Any]
 ) -> None:
-    await _open(
+    """The proposal, then its id on the change it answers: only its decision or expiry ends it."""
+    pid = await _open(
         event,
         space_id=row.data_space_id,
         kind="entity",
@@ -694,7 +712,17 @@ async def _open_entity(
         diff={**diff, "code": row.code},
         proposed_by=actor,
         eval_run_id=None,
+        # Whoever declared a draft does not accept it, even when someone else sent it last.
+        authored_by=row.created_by if diff["action"] == "create" else None,
     )
+    async with scoped_session(ROLE, event.org_id) as session:
+        waiting = await session.scalar(
+            select(context.SemanticEntity)
+            .where(marked(row.id, "request_id", event.payload.get("request_id")))
+            .with_for_update()
+        )
+        if waiting is not None:
+            waiting.pending_change = {**(waiting.pending_change or {}), "proposal_id": str(pid)}
 
 
 async def entity_created(event: Event) -> None:
@@ -721,14 +749,14 @@ async def entity_created(event: Event) -> None:
 
 
 async def entity_change_requested(event: Event) -> None:
-    """An edit of an active entity; its table and key are checked again when it changes them (the
-    api checks neither on an edit)."""
+    """An edit of an active entity; a new table or key is checked again here, its key's
+    uniqueness for the first time (the api cannot read the table)."""
     p = event.payload
     pending = await _pending_entity(event, "active", "update")
     if pending is None:
         return
     (row, actor), after = pending, p["after"]
-    if {"primary_dataset_id", "key_columns"} & after.keys() and not await _entity_checked(
+    if GRAIN & after.keys() and not await _entity_checked(
         event,
         row,
         actor,
@@ -753,10 +781,17 @@ async def entity_retire_requested(event: Event) -> None:
 
 
 async def _apply_entity(
-    session: Any, row: context.SemanticEntity, requested: dict[str, Any], accepted: bool
+    session: Any,
+    row: context.SemanticEntity,
+    proposal_id: uuid.UUID,
+    requested: dict[str, Any],
+    accepted: bool,
 ) -> bool:
     """The decided change of a locked entity; False when the row moved on or the change no longer
-    holds. Whatever the outcome, nothing waits any more."""
+    holds. Only the proposal of the change waiting ends it, whatever the outcome; a replayed
+    decision of an older one changes nothing."""
+    if (row.pending_change or {}).get("proposal_id") != str(proposal_id):
+        return False
     row.pending_change = None
     action = requested.get("action")
     if row.status != ("draft" if action == "create" else "active"):
@@ -775,7 +810,7 @@ async def _apply_entity(
         after = requested["after"]
         if row.updated_at != datetime.datetime.fromisoformat(requested["base_updated_at"]):
             return False
-        if {"primary_dataset_id", "key_columns"} & after.keys() and await _in_use(session, row):
+        if GRAIN & after.keys() and await _in_use(session, row):
             return False
         if "primary_dataset_id" in after:
             after = {**after, "primary_dataset_id": uuid.UUID(str(after["primary_dataset_id"]))}
@@ -808,7 +843,9 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             entity = await session.get(context.SemanticEntity, ref, with_for_update=True)
             if entity is None:
                 return False
-            if not await _apply_entity(session, entity, _requested(proposal), accepted):
+            if not await _apply_entity(
+                session, entity, proposal["id"], _requested(proposal), accepted
+            ):
                 return False
             if accepted:
                 entity.updated_by, entity.updated_at = reviewer, now

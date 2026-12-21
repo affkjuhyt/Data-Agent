@@ -117,6 +117,71 @@ describe('entity changes', () => {
     });
     expect(node).toHaveClass('border-dashed');
     expect(within(node).getByText('nháp · chờ duyệt')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tài khoản' })).toBeInTheDocument();
+  });
+
+  it('an edit that changes nothing but trailing spaces of the description is no change', async () => {
+    onlyEntities(entity({ key: 'account', name: 'Tài khoản', description: 'Tiền gửi. ' }));
+    wrap();
+    await screen.findByRole('heading', { level: 2, name: 'Tài khoản' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sửa thực thể Tài khoản' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi chờ duyệt' }));
+    expect(await within(dialog).findByText('Chưa có gì thay đổi.')).toBeInTheDocument();
+  });
+
+  it("an active entity's failed check says why until a later change is accepted", async () => {
+    const failed = { passed: false, reason: 'Khoá lặp ở 3 dòng.' };
+    onlyEntities(
+      entity({
+        key: 'account',
+        name: 'Tài khoản',
+        check_result: { ...failed, checked_at: '2026-12-21T01:00:00Z' },
+      }),
+      entity({
+        key: 'branch',
+        name: 'Quầy',
+        check_result: { ...failed, checked_at: '2026-12-20T01:00:00Z' },
+      }),
+    );
+    wrap();
+    expect(
+      await screen.findByText('Thay đổi gần nhất không được gửi duyệt: Khoá lặp ở 3 dòng.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gửi duyệt lại' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /^Quầy/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Quầy' });
+    expect(screen.queryByText(/không được gửi duyệt/)).toBeNull();
+  });
+
+  it('a draft is retired at once', async () => {
+    let asked = '';
+    onlyEntities(entity({ key: 'account', name: 'Tài khoản', status: 'draft' }));
+    server.use(
+      http.post('*/v1/entities/:action', ({ params }) => {
+        asked = String(params.action);
+        return HttpResponse.json(entity({ key: 'account', status: 'retired' }));
+      }),
+    );
+    wrap();
+    await screen.findByRole('heading', { level: 2, name: 'Tài khoản' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng dùng' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ngừng dùng Tài khoản' });
+    expect(within(dialog).getByText(/được ngừng dùng ngay/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Sai mã.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ngừng dùng' }));
+    expect(await screen.findByText('Đã ngừng dùng bản nháp Tài khoản.')).toBeInTheDocument();
+    expect(asked).toBe('account:retire');
+  });
+
+  it('says in words why an entity in use cannot be retired', async () => {
+    wrap();
+    await screen.findByRole('heading', { level: 2, name: 'Khoản vay' });
+    expect(await screen.findByText(/^Không ngừng dùng được: Đang có 3 chiều/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ngừng dùng' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('edits an entity in use: table and key locked, only the changed field sent with If-Match', async () => {

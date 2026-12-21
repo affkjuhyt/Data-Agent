@@ -356,9 +356,12 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
 - **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ. `steward` tạo thực thể
   ("Tạo thực thể": mã, tên, mô tả, bảng từ `GET /v1/datasets`, cột khoá chọn từ `GET /v1/datasets/{id}`), sửa
   ("Sửa", chỉ gửi trường đổi; bảng và khoá tắt kèm lý do khi đã có chiều, measure hay chỉ số dùng) và ngừng dùng
-  (bắt buộc lý do), mọi thay đổi chờ duyệt ([api](api.md) §8.1). Thực thể `draft` vẽ viền đứt, nhãn "nháp · chờ
-  duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi duyệt lại"; `retired` không vẽ. Khi
-  có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể (`SubjectRequests`), hai nút tắt;
+  (bắt buộc lý do; bản nháp ngừng dùng ngay, thực thể `active` chờ duyệt), mọi thay đổi khác chờ duyệt
+  ([api](api.md) §8.1); lý do không ngừng dùng được hiện thành chữ. Thực thể mới tạo được chọn ngay. Thực thể
+  `draft` vẽ viền đứt, nhãn "nháp · chờ duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi
+  duyệt lại", thực thể `active` có lần kiểm sau lần đổi cuối trượt hiện "Thay đổi gần nhất không được gửi duyệt:
+  <lý do>"; `retired` không vẽ. Khi có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể
+  (`SubjectRequests`), hai nút tắt;
   `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
   quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
   `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,

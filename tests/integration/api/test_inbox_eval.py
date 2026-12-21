@@ -354,6 +354,26 @@ async def test_the_proposer_cannot_decide(team: Team) -> None:
     assert response.json()["code"] == "forbidden"
 
 
+async def test_who_declared_an_entity_does_not_accept_it_though_another_sent_it(
+    team: Team,
+) -> None:
+    proposal = _proposal(
+        team,
+        kind="entity",
+        title="Thực thể mới Khách hàng",
+        evidence=Json(
+            [{"requested": {"action": "create"}, "authored_by": str(team.users["reviewer"])}]
+        ),
+    )
+    url = f"/v1/proposals/{proposal}:decide"
+    async with client(team) as api:
+        own = await api.post(url, headers=team.headers("reviewer"), json={"decision": "accept"})
+        other = await api.post(url, headers=team.headers("controller"), json={"decision": "accept"})
+    assert own.status_code == 403, own.text
+    assert own.json()["detail"] == "The author of the entity cannot approve it."
+    assert other.status_code == 200, other.text
+
+
 async def test_reject_needs_a_reason(team: Team) -> None:
     # AC-07-03-02
     proposal = _proposal(team)

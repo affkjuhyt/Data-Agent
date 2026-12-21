@@ -18178,6 +18178,18 @@
       "title": "Fields",
       "type": "object"
      },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
      "requested_at": {
       "format": "date-time",
       "title": "Requested At",
@@ -82564,6 +82576,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "A draft, edited and sent again"
+     },
      "202": {
       "content": {
        "application/json": {
@@ -82704,7 +82726,7 @@
   },
   "/v1/entities/{key}:retire": {
    "post": {
-    "description": "Asked for, decided by someone else; the entity stays active until then.",
+    "description": "An active entity: asked for, decided by someone else, active until then (202). A draft\nnever reached the agent, so it is retired at once and frees its table (200).",
     "operationId": "retireEntity",
     "parameters": [
      {
@@ -82729,6 +82751,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntityView"
+        }
+       }
+      },
+      "description": "A draft, retired at once"
+     },
      "202": {
       "content": {
        "application/json": {

@@ -666,9 +666,13 @@ function createEntityWriteHandlers(declared: () => DeclaredRelationship[]) {
         if (verb !== 'retire') return problem(404, 'not_found', 'Unknown action.');
         const { reason } = (await request.json()) as { reason?: string };
         if (!reason?.trim()) return problem(422, 'validation_failed', 'reason is required.');
-        if (row.status !== 'active') return problem(409, 'invalid_state', 'Not active.');
+        if (row.status === 'retired') return problem(409, 'invalid_state', 'Already retired.');
         if (row.pending_change)
           return problem(409, 'pending_change', 'A change of this entity waits for review.');
+        if (row.status === 'draft') {
+          change(key, { status: 'retired' });
+          return view(key);
+        }
         if (inUse(key)) return problem(409, 'in_use', 'The entity is in use.');
         change(key, { pending_change: pendingOf('retire', { reason: reason.trim() }) });
         return view(key, 202);

@@ -6770,7 +6770,7 @@
      "not_null": false,
      "default": null,
      "unique": false,
-     "comment": "kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm",
+     "comment": "kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -6781,7 +6781,7 @@
      "not_null": false,
      "default": null,
      "unique": false,
-     "comment": "thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có",
+     "comment": "thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có",
      "fk": null,
      "logic_ref": null,
      "pii": false
