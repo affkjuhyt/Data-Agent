@@ -381,6 +381,14 @@ ONLY` và `statement_timeout` theo `query_timeout_s`. Khoá thứ hai này (READ
 (thêm trần `MAX_ROWS`). Slot đồng thời của một nguồn khoá theo (tổ chức, nguồn), nên các tổ chức không giành slot
 của nhau trên nguồn workspace dùng chung một id.
 
+Đường dẫn bí mật người dùng gọi tên cho connection hay source phải thuộc Data Space của họ: mọi source và connection
+từng dùng nó (kể cả đã xoá; source trên một connection thì tính connection) ở Data Space đó và cùng server. Đường
+dẫn chưa ai dùng chỉ quản trị tổ chức (`admin`) gọi tên được (`catalog/common.py`). Dataset dẫn xuất (`derived.py`)
+đọc từ một dataset có access policy đang bật thì `scope = personal` cho tới khi steward mở; `PATCH
+/v1/datasets/{id}` đổi `scope` chỉ khi là steward của bảng hoặc có `admin_data`. Policy backtest
+(`policy_backtests.py`) chỉ replay run `succeeded`, chạy lại `sql_executed` của run cộng thêm policy đang thử, với
+role `executed_as` của run.
+
 `query/identity.role_for` đọc `catalog.source.role_mapping = {"users": {id: role}, "groups": {id: role}}`: mục của
 người hỏi thắng, không có thì role của nhóm; hai nhóm cho hai role khác nhau thì từ chối. Role đặt bằng `SET LOCAL ROLE`
 trong giao dịch chỉ đọc; tài khoản dịch vụ phải là

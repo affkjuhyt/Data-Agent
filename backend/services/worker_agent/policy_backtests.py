@@ -90,7 +90,9 @@ async def _candidate_hash(
     user: org.AppUser,
 ) -> str:
     dialect = dialect_of(source.kind)
-    sql = check_read_only(run.sql_generated, dialect).sql(dialect=dialect)
+    # What ran, with the asker's policies, row scopes and row cap already in it: the candidate is
+    # that and one policy more, so its hash compares with the run's own.
+    sql = check_read_only(run.sql_executed, dialect).sql(dialect=dialect)
     if policy.kind == "row":
         sql = rewrite_access_policies(
             sql,
@@ -104,7 +106,7 @@ async def _candidate_hash(
     sql = capped(check_read_only(sql, dialect), dialect, MAX_ROWS + 1)
     timeout_s = int(source.query_timeout_s or 120)
     if source.secret_ref == INTERNAL_WORKSPACE:
-        async with scoped_session(QUERY_ROLE, run.org_id) as replay:
+        async with scoped_session(QUERY_ROLE, run.org_id, run.principal_id) as replay:
             await read_only_session(replay, timeout_s)
             await replay.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
             result = await asyncio.wait_for(replay.execute(text(sql)), timeout=timeout_s + 5)
@@ -112,8 +114,17 @@ async def _candidate_hash(
             rows = [list(row) for row in result.fetchall()]
     else:
         credentials = await secrets().read(run.org_id, source.secret_ref)
+        # As the run read it: the asker's mapped role, where the source maps one (identity.py).
+        role = run.executed_as if run.executed_as not in (None, "", credentials.user) else None
         columns, rows = await asyncio.wait_for(
-            driver_for(source.kind)(source, credentials.user, credentials.password, sql, timeout_s),
+            driver_for(source.kind)(
+                source,
+                credentials.user,
+                credentials.password,
+                sql,
+                timeout_s,
+                **({"role": role} if role is not None and source.kind == "postgresql" else {}),
+            ),
             timeout=timeout_s + 5,
         )
     if policy.kind in {"column", "mask"}:
@@ -146,42 +157,51 @@ async def _backtest(event: Event) -> None:
         )
         if policy is None:
             return
+        dataset = await session.get(catalog.Dataset, policy.dataset_id)
+        source = (
+            await session.get(catalog.Source, dataset.source_id)
+            if dataset is not None and dataset.source_id is not None
+            else None
+        )
+        if dataset is None or source is None:
+            return
+        # Only what ran and answered: a refused, failed or timed-out run has no result to compare,
+        # and its SQL was never let through.
         runs = (
             await session.scalars(
                 select(q.QueryRun)
                 .where(
                     q.QueryRun.org_id == event.org_id,
-                    q.QueryRun.source_id.is_not(None),
+                    q.QueryRun.source_id == source.id,
+                    q.QueryRun.data_space_id == dataset.data_space_id,
+                    q.QueryRun.status == "succeeded",
                     q.QueryRun.started_at >= backtest.window_from,
                     q.QueryRun.started_at <= backtest.window_to,
-                    q.QueryRun.sql_generated != "",
+                    q.QueryRun.sql_executed != "",
                 )
                 .order_by(q.QueryRun.started_at)
                 .limit(MAX_RUNS)
             )
         ).all()
+        dialect = dialect_of(source.kind)
+        runs = [r for r in runs if _mentions_table(r.sql_generated, dialect, dataset.table_name)]
+        askers = {r.principal_id for r in runs}
+        users = {
+            u.id: u
+            for u in (
+                await session.scalars(select(org.AppUser).where(org.AppUser.id.in_(askers)))
+            ).all()
+        }
+        groups = {asker: await _principal_groups(session, asker) for asker in askers}
         matched = changed = blocked = 0
         affected: set[uuid.UUID] = set()
         for run in runs:
-            source = await session.get(catalog.Source, run.source_id)
-            dataset = await session.get(catalog.Dataset, policy.dataset_id)
-            if (
-                source is None
-                or dataset is None
-                or dataset.source_id != run.source_id
-                or dataset.data_space_id != run.data_space_id
-                or not _mentions_table(
-                    run.sql_generated, dialect_of(source.kind), dataset.table_name
-                )
-            ):
-                continue
-            role_ids, group_ids = await _principal_groups(session, run.principal_id)
-            if not _applies(policy, run.principal_id, role_ids, group_ids):
+            if not _applies(policy, run.principal_id, *groups[run.principal_id]):
                 continue
             matched += 1
             if run.caller_kind == "agent_run":
                 affected.add(run.caller_id)
-            user = await session.get(org.AppUser, run.principal_id)
+            user = users.get(run.principal_id)
             if user is None:
                 blocked += 1
                 continue

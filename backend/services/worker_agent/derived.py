@@ -7,7 +7,8 @@ The api registers the dataset, disabled, and emits on catalog.outbox:
   the Data Space that holds every table it reads (query_runs.sql_source).
 
 Either way the rows are read through the query executor as the person who saved (the Data Space
-boundary, the read-only guard and their column masks apply), written to a workspace table whose
+boundary, the read-only guard and their column masks apply); read from a dataset under an active
+access policy, it is `personal` (its maker's) until a steward opens it, written to a workspace table whose
 physical name is the server's (pipelines.physical_name), and the dataset is pointed at it,
 enabled, with lineage edges from what it was read from. A dataset is built once, when saved: a
 redelivered event finds it enabled and leaves it. write_mode merge needs a key the request does
@@ -31,7 +32,7 @@ from sqlglot import exp
 
 from libs import tabular
 from libs.dataagent_db import scoped_session, uuid7, versioning
-from libs.dataagent_db.models import catalog
+from libs.dataagent_db.models import catalog, governance
 from libs.dataagent_db.models import pipeline as pl
 from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.sql_guard import SqlRejected, check_read_only, dialect_of, tables_of
@@ -120,6 +121,15 @@ async def _build(
         )
     ]
     rows = [[None if v is None else str(v) for v in row] for row in out.rows]
+    async with scoped_session(QUERY_ROLE, event.org_id, actor) as session:
+        guarded = await session.scalar(
+            select(governance.AccessPolicy.id)
+            .where(
+                governance.AccessPolicy.dataset_id.in_(inputs),
+                governance.AccessPolicy.status == "active",
+            )
+            .limit(1)
+        )
     async with scoped_session("svc_catalog", event.org_id, actor) as session:
         dataset = await session.get(catalog.Dataset, dataset_id)
         if dataset is None or dataset.data_space_id != space or dataset.origin != "derived":
@@ -168,6 +178,14 @@ async def _build(
             )
         dataset.schema_name, dataset.table_name = "workspace", table
         dataset.row_estimate, dataset.enabled = len(rows), True
+        if guarded is not None:
+            # The policies of what it was read from are on those datasets' columns and do not
+            # follow its rows: it stays its maker's until a steward gives it its own.
+            dataset.scope = "personal"
+            dataset.description = (
+                f"{dataset.description or ''} Chỉ người tạo xem được: bảng gốc có chính sách"
+                " truy cập; steward gắn chính sách cho bảng này rồi mở cho Data Space."
+            ).strip()[:2000]
         dataset.updated_by, dataset.updated_at = actor, _now()
     # DF-16: each column of the table linked to the source columns it was computed from.
     try:

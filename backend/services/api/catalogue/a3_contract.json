@@ -1905,7 +1905,8 @@
     "description_status": false,
     "business_date_col": false,
     "knowledge_time_col": false,
-    "columns": false
+    "columns": false,
+    "scope": false
    },
    "query": [],
    "returns": "Dataset",
@@ -1915,7 +1916,7 @@
      "business_rule_violated"
     ]
    ],
-   "request_text": "enabled, steward_id, display_name, description, description_status, business_date_col, knowledge_time_col, columns"
+   "request_text": "enabled, steward_id, display_name, description, description_status, business_date_col, knowledge_time_col, columns, scope"
   },
   "GET /v1/datasets/{id}/versions": {
    "group": "Nguồn và danh mục",
