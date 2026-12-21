@@ -290,7 +290,12 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   phiên bản đang chạy; hàng loạt khoá, mở khoá, cho nghỉ hưu (`:retire`, 409 kèm lý do từng agent; `useBulkAction`
   ghép tên agent với lý do). Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy, ở trang lượt.
   `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
-  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
+  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Aside "Quyền và công cụ" sửa được khi có
+  `create_agent`: "Công cụ" là danh sách gắn được, nút "Thêm công cụ" mở `ToolLibrary` chế độ `pick` trong `Dialog`
+  (ẩn công cụ `system` và công cụ `restricted_agent_kinds` không chứa loại agent; checkpoint theo BR-70 — gửi ra
+  ngoài luôn bật, ghi derived theo mức tự chủ); "Kỹ năng" là `Segmented` Off/All/Selected (Selected mở
+  `SkillPickerDialog`, All chụp mọi kỹ năng trong phạm vi lúc lưu). Thay đổi gộp vào nút "Lưu thành phiên bản"; người
+  không quản thấy `Fact` chỉ đọc. `create_config` là chốt quyền thật (invariant 13, BR-70). Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
   triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
   Mục "Câu hỏi gợi ý" của tab Cấu hình (`SuggestedQuestions`): tối đa 6 câu, thêm, xoá, Lên/Xuống, lưu bằng `PATCH` kèm
   `If-Match` (412 thì đọc lại, 422 hiện lời của api); người không có `create_agent` hay không `can_manage` chỉ đọc. Nút
@@ -331,24 +336,32 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   chạy lại bộ, sửa case (`PATCH /v1/eval-items/{id}`, đổi đáp án phải có lý do). `EvalReport` là bảng lượt và câu
   sai chung của timeline và `ContextEvalPage`. Mở bằng id agent không có đợt nào đang chạy hay chờ duyệt (nút "Đánh giá" của
   `AgentConfigPage`) thì rơi vào tab Dòng thời gian của agent đó; ở danh sách, timeline có chọn agent.
-- **Tools và Skills** (`ManagePage`): panel công cụ hiện checkpoint mặc định và agent đang dùng, đọc chi tiết từng
-  agent khi panel mở (chưa có route tổng hợp). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang
-  thử, bản thay thế; trang phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
+- **Tools và Skills**: công cụ dùng component chung `ToolLibrary` (trên `ManagePage`), nhóm theo **nguồn**
+  (`provider` ở `GET /v1/tools`: facet "Nguồn" = "Tích hợp sẵn" hôm nay; công cụ MCP chiều ra là nguồn riêng khi
+  wire-into-agent Part A lên) kèm facet mức quyền; panel chi tiết nêu nguồn, checkpoint mặc định và agent đang dùng
+  (đọc từng agent khi panel mở, chưa có route tổng hợp). Cùng component có chế độ `pick` cho dialog chọn công cụ của
+  builder (§trên). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang thử, bản thay thế; trang
+  phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
 - **Agent → Agent** (`OrchestrationPage`): danh sách lượt có con (`GET /v1/runs?has_children`), cây nhiệm vụ,
   huỷ, chạy lại (ẩn khi đã có nhánh chạy lại sau), sửa kế hoạch lượt dẫn. Sự kiện của lượt dẫn đọc bằng polling
   5 giây cho `steward`, dừng khi `done`. Quy ước `agent_call` và nghỉ hưu: [agent](agent.md) §17.
 - **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
 - **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
-  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Mẫu đọc từ `GET /v1/agent-templates` (cùng nguồn
-  với onboarding), gửi `template_ref` là id mẫu.
+  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo". Ô **Loại agent** (`Select`, nhãn từ
+  `features/agents/agentKind.ts`) chọn `kind` lúc tạo, mặc định theo draft/mẫu, gửi kèm `AgentCreate.kind`; cố định
+  sau khi tạo (đổi loại có thể phạm `restricted_agent_kinds` của công cụ đã gắn). Mẫu đọc từ `GET /v1/agent-templates`
+  (cùng nguồn với onboarding), gửi `template_ref` là id mẫu.
 - **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
   /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
 - **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ. `steward` tạo thực thể
   ("Tạo thực thể": mã, tên, mô tả, bảng từ `GET /v1/datasets`, cột khoá chọn từ `GET /v1/datasets/{id}`), sửa
   ("Sửa", chỉ gửi trường đổi; bảng và khoá tắt kèm lý do khi đã có chiều, measure hay chỉ số dùng) và ngừng dùng
-  (bắt buộc lý do), mọi thay đổi chờ duyệt ([api](api.md) §8.1). Thực thể `draft` vẽ viền đứt, nhãn "nháp · chờ
-  duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi duyệt lại"; `retired` không vẽ. Khi
-  có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể (`SubjectRequests`), hai nút tắt;
+  (bắt buộc lý do; bản nháp ngừng dùng ngay, thực thể `active` chờ duyệt), mọi thay đổi khác chờ duyệt
+  ([api](api.md) §8.1); lý do không ngừng dùng được hiện thành chữ. Thực thể mới tạo được chọn ngay. Thực thể
+  `draft` vẽ viền đứt, nhãn "nháp · chờ duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi
+  duyệt lại", thực thể `active` có lần kiểm sau lần đổi cuối trượt hiện "Thay đổi gần nhất không được gửi duyệt:
+  <lý do>"; `retired` không vẽ. Khi có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể
+  (`SubjectRequests`), hai nút tắt;
   `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
   quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
   `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,

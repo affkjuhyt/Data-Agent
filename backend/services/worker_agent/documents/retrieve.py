@@ -11,8 +11,10 @@
    way (public.da_fold, header included), so "lai suat cho vay" finds "lãi suất cho vay". The
    question's words are widened with the Data Space's synonyms: a phrase it holds brings the
    other phrases of the same target (at most five, `expanded` in the log).
-3. The TEI reranker, when configured, orders the fused pool and decides relevance; without it a
-   passage is relevant when it shares most of the question's words or is a close neighbour.
+3. The TEI reranker, when configured, orders the fused pool and decides relevance; the pool is
+   over-fetched wide for it (DI-29) so it sees far more than the 40 the two halves rank highest.
+   Without a reranker a passage is relevant when it shares most of the question's words or is a
+   close neighbour, and the pool stays narrow.
 4. Passages flagged injection_suspected never reach the model (tab 5: citable only once reviewed).
 
 What comes back is at most ``limit`` passages, each above the relevance bar: an empty list is the
@@ -41,6 +43,11 @@ from libs.language.rank import RRF_K, choose, coverage, merge
 from services.worker_agent.documents.search import SearchServices, Target
 
 POOL = 40
+# DI-29 (after qKnow's hybrid RAG): when a reranker is configured, over-fetch a wider pool so the
+# cross-encoder orders many more candidates, not just the 40 the lexical and dense halves rank
+# highest — a passage the keyword/dense score buries at rank 80 can still rerank to the top. Without
+# a reranker a wider pool only adds noise (the fused order is final), so the pool stays POOL there.
+RERANK_POOL = int(os.getenv("DOCUMENT_RERANK_POOL", "200"))
 # RES-12, after ragflow's retrieval: the reranked pool is ordered by its relevance blended with how
 # much of the question the passage covers, title and section header counting double. ragflow also
 # lowers the bar once before "not found"; measured on DS-AW (make eval-retrieval, 03/11/2026) that
@@ -95,6 +102,12 @@ async def _synonyms(
     return [(r.phrase, (r.target_kind, str(r.target_id), r.target_value)) for r in rows]
 
 
+def _fetch_size(reranks: bool) -> int:
+    """How wide a pool each half fetches and the fuse keeps: wide when a reranker will order it
+    (DI-29), the default otherwise."""
+    return RERANK_POOL if reranks else POOL
+
+
 async def retrieve(
     session: AsyncSession,
     services: SearchServices,
@@ -112,6 +125,7 @@ async def retrieve(
     collections = list((await session.scalars(query)).all())
     if not collections:
         return []
+    fetch = _fetch_size(services.reranks)
     starts = func.coalesce(c.effective_from, d.effective_from)
     ends = func.coalesce(c.effective_to, d.effective_to)
     unusable_page = exists().where(
@@ -150,14 +164,14 @@ async def retrieve(
                 await session.execute(
                     base.where(or_(tsvector.op("@@")(tsquery), _FOLDED.op("@@")(folded_query)))
                     .order_by(first.desc(), then.desc(), c.id)
-                    .limit(POOL)
+                    .limit(fetch)
                 )
             ).all()
         )
         if expanded:
             log.info("document search expanded=%s", expanded)
     neighbours = await services.dense(
-        [Target(x.qdrant_collection, x.embed_model) for x in collections], question, POOL
+        [Target(x.qdrant_collection, x.embed_model) for x in collections], question, fetch
     )
     dense_score = dict(neighbours)
     semantic: list[Any] = []
@@ -176,7 +190,7 @@ async def retrieve(
 
     rows = {r[0].id: r for ranked in (keyword, semantic) for r in ranked}
     fused = merge([[r[0].id for r in keyword], [r[0].id for r in semantic]], RRF_K)
-    pool = sorted(fused, key=lambda i: (-fused[i], str(i)))[:POOL]
+    pool = sorted(fused, key=lambda i: (-fused[i], str(i)))[:fetch]
     if not pool:
         return []
 

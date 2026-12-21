@@ -16,7 +16,7 @@ Skills dựng trên `com.alibaba.cloud.ai.graph.skills` (SkillRegistry/SkillScan
 | **Agent-as-tool có chặn vòng** (`AgentCallableBotToolFactory`: `workflow_<id>`/`agent_<id>`, cờ `allowAgentCallables`) | **Lấy (ý tưởng, có guard)** | Phơi workflow/sub-agent thành `ToolCallback`, chặn A→B→A bằng cách sub-agent cấp 1 không được đăng ký agent-tool, và chỉ gọi bot *cùng workspace, còn hữu hiệu*. Ta *không làm swarm* (§5.2) nên chỉ lấy **mẫu guard delegation**, không lấy đệ quy tự do. |
 | **Hai lớp SkillRegistry: lọc + nạp đúng mục** (`FilteredSkillRegistry` chỉ phơi skill gán cho agent; `TargetedSkillRegistry` chỉ scan thư mục cần) | **Lấy (ý tưởng)** | Tách "skill tồn tại" khỏi "skill agent này được dùng" (allow-list) và tránh quét toàn bộ — mẫu phạm vi hoá năng lực theo agent, trùng tinh thần "phạm vi của lượt eval" (§8.4) và quyền trước sinh. |
 | **Agent config khai báo gom tham chiếu năng lực** (`KbAgentConfigDO`: `knowledgeIds`/`graphIds`/`toolMethodIds`/`skillIds`/`mcpConfigIds`/`callableBotIds`) | **Tham chiếu** | Một bản ghi cấu hình = agent; mỗi loại năng lực là danh sách id, scope theo `workspaceId`. Đối chiếu agent-builder của ta (F13); phần lớn ta đã có, lấy *cách gom gọn*. |
-| **Registry công cụ có nhóm** (`KbTool` + nhiều `KbToolMethod`, `KbToolCategory`, `tags`, `status`, `paramSchema`, `source`, `type`) | **Tham chiếu** | Công cụ gom theo category + tags + trạng thái, mỗi method có schema tham số riêng — khớp spec `tool-library-grouping` đang mở của ta. Lấy *mô hình phân nhóm*, không lấy mã. |
+| **Registry công cụ có nhóm** (`KbTool` + nhiều `KbToolMethod`, `KbToolCategory`, `tags`, `status`, `paramSchema`, `source`, `type`) | **Tham chiếu** | Công cụ gom theo category + tags + trạng thái, mỗi method có schema tham số riêng — khớp phần Tool Library gom nhóm theo nguồn ta đã làm (`ui.md` §4.5). Lấy *mô hình phân nhóm*, không lấy mã. |
 | **MCP đa kiểu truyền tải** (`KbMcpConfigDO`: `type`, `url`+`urlHeader` cho HTTP/SSE, `command` cho stdio; `KbMcpToolDO` liệt kê tool mỗi server) | **Tham chiếu** | Ta đã có bộ chuyển MCP (`agent.md` §8.8); cách họ lưu cấu hình server + liệt kê tool đã khám phá (`toolNum`) là mẫu dữ liệu đáng đối chiếu. |
 | **Chèn hướng dẫn prompt theo năng lực** (`enhanceKnowledgeSystemPrompt`/`enhanceCallableBotSystemPrompt`) | **Lấy (ý tưởng)** | Khi agent có KB/sub-agent thì nối đoạn hướng dẫn tương ứng vào system prompt — lắp prompt động theo năng lực đang bật. |
 | **Bot publish thành app bằng apikey theo workspace** (`KbBotApikeyDO`: `apiKey`+`botId`+`workspaceId`, endpoint `/kb/apikey` generate) | **Bỏ / Ngoài phạm vi** | Đây là cổng "mở bot ra ngoài qua API key" cho tích hợp bên thứ ba. Ta đi qua Kong + Keycloak + mô hình quyền A2, không dùng apikey tự sinh per-bot. Chỉ ghi nhận ý "agent có danh tính và scope theo không gian làm việc". |
@@ -107,8 +107,8 @@ Khi chạy agent, service gom danh sách `ToolCallback`:
   chặn vòng + giới hạn độ sâu), không phải đàn agent tự sinh.
 - **Allow-list năng lực theo agent** (`FilteredSkillRegistry`, scope `workspaceId`) → trùng tinh thần "quyền trước
   sinh" (bất biến 13) và "phạm vi của lượt eval" (§8.4): agent chỉ thấy đúng năng lực được cấp.
-- **Registry công cụ có nhóm** (`KbTool`/`KbToolMethod`/`category`/`tags`/`status`/`paramSchema`) → khớp spec
-  `tool-library-grouping` đang mở; lấy *mô hình phân nhóm + schema per-method*, không lấy mã.
+- **Registry công cụ có nhóm** (`KbTool`/`KbToolMethod`/`category`/`tags`/`status`/`paramSchema`) → khớp Tool
+  Library gom nhóm theo nguồn ta đã làm (`ui.md` §4.5); lấy *mô hình phân nhóm + schema per-method*, không lấy mã.
 - **MCP config** → đối chiếu bộ chuyển MCP của ta (§8.8): cách lưu `type`/`url`/`command` + liệt kê tool khám phá.
 - **Model market / bot apikey** → bỏ: ta dùng LiteLLM + Kong/Keycloak + A2, không trùng.
 

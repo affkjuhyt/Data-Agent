@@ -10,6 +10,11 @@ Bản này **audit** 5 mảng chủ sản phẩm nêu so với bản tham chiế
 **quyết định** cần chốt. Nó không tự quyết các ngã rẽ chiến lược (§8) và không sửa mã trước khi được duyệt
 (README §2 mục 5). Spec triển khai từng mảng viết sau khi chủ sản phẩm nhận xét bản này.
 
+**Tiến độ 21/12/2026:** mục #2 (Agent Builder lộ công cụ/kỹ năng/loại) và #4 (Tool Library gom nhóm theo nguồn)
+đã làm xong và gộp vào [ui.md](../design/ui.md) §4.5 (spec triển khai đã xoá, lịch sử ở git). Còn lại: #1 Agent
+chat, #3 MCP (Part A ở [wire-into-agent](2026-12-19-wire-into-agent.md)) + Skill chín-hoá, #5 kho tài liệu tạm
+(chờ D3), #6 màn Schedules.
+
 ## 1. Khung đánh giá
 
 ClickHouse Agent là **nền tảng agent tổng quát**: người dùng tự dựng agent, cắm MCP/skill/tool tuỳ ý, tìm

@@ -35,6 +35,7 @@ from services.api.modules.context.common import (
     ROLE,
     ContextPage,
     accepted,
+    audit,
     emit,
     field_error,
     jsonable,
@@ -42,6 +43,7 @@ from services.api.modules.context.common import (
     normalize,
     now,
     require_active_users,
+    waiting_change,
 )
 from services.api.modules.context.schemas import (
     Accepted,
@@ -782,6 +784,8 @@ async def _entity_views(
     views = []
     for row in rows:
         view = EntityView.model_validate(row)
+        if waiting_change(row.pending_change) is None:
+            view.pending_change = None
         table = datasets.get(row.primary_dataset_id)
         view.primary_dataset = DatasetRef(id=table.id, name=_dataset_name(table)) if table else None
         view.relationships = [
@@ -1003,7 +1007,7 @@ async def _refuse_in_use(session: AsyncSession, row: context.SemanticEntity, wha
 
 
 def _refuse_pending(row: context.SemanticEntity) -> None:
-    if row.pending_change is not None:
+    if waiting_change(row.pending_change) is not None:
         raise Problem(409, "pending_change", "The entity already has a change waiting for review.")
 
 
@@ -1016,13 +1020,16 @@ def _propose(
     fields: dict[str, Any],
     **payload: Any,
 ) -> None:
-    """The pending change on the row and its event, in one transaction; updated_at stays, so the
-    accepted change can still tell whether the row moved under it."""
+    """The pending change on the row and its event, in one transaction, named by one request_id
+    (the worker acts only on the change it names); updated_at stays, so the accepted change can
+    still tell whether the row moved under it."""
+    request_id = str(uuid7())
     row.pending_change = {
         "action": action,
         "fields": jsonable(fields),
         "requested_by": str(principal.user_id),
         "requested_at": now().isoformat(),
+        "request_id": request_id,
     }
     emit(
         session,
@@ -1032,6 +1039,7 @@ def _propose(
         event,
         entity_id=row.id,
         data_space_id=row.data_space_id,
+        request_id=request_id,
         **payload,
     )
 
@@ -1080,7 +1088,12 @@ async def create_entity(
     "/v1/entities/{key}",
     status_code=202,
     response_model=EntityView,
-    **endpoint("PATCH", "/v1/entities/{key}", operation_id="updateEntity"),
+    **endpoint(
+        "PATCH",
+        "/v1/entities/{key}",
+        operation_id="updateEntity",
+        answers={200: {"model": EntityView, "description": "A draft, edited and sent again"}},
+    ),
 )
 async def update_entity(
     body: EntityPatch,
@@ -1161,22 +1174,41 @@ async def submit_entity(
     "/v1/entities/{key}:retire",
     status_code=202,
     response_model=EntityView,
-    **endpoint("POST", "/v1/entities/{key}:retire", operation_id="retireEntity"),
+    **endpoint(
+        "POST",
+        "/v1/entities/{key}:retire",
+        operation_id="retireEntity",
+        answers={200: {"model": EntityView, "description": "A draft, retired at once"}},
+    ),
 )
 async def retire_entity(
     body: EntityRetire,
     key: Annotated[str, Path(max_length=200)],
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
+    response: Response,
 ) -> EntityView:
-    """Asked for, decided by someone else; the entity stays active until then."""
+    """An active entity: asked for, decided by someone else, active until then (202). A draft
+    never reached the agent, so nothing it changes can break: retired at once, its table freed
+    (200)."""
     async with transaction(ROLE, principal) as session:
         row = await _entity(session, principal, data_space, key, lock=True)
-        if row.status != "active":
-            raise Problem(
-                409, "invalid_state", f"The entity is {row.status}; only an active one is retired."
-            )
+        if row.status == "retired":
+            raise Problem(409, "invalid_state", "The entity is already retired.")
         _refuse_pending(row)
+        if row.status == "draft":
+            row.status, row.pending_change = "retired", None
+            row.updated_by, row.updated_at = principal.user_id, now()
+            audit(
+                session,
+                principal,
+                action="entity.retire",
+                object_kind="semantic_entity",
+                object_id=row.id,
+                after={"status": "retired", "reason": body.reason},
+            )
+            response.status_code = 200
+            return await _entity_view(session, row)
         await _refuse_in_use(session, row, "The entity cannot be retired")
         _propose(
             session,

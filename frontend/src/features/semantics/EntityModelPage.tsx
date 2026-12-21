@@ -214,7 +214,9 @@ function ModelBody({ model, routeId }: { model: EntityModel; routeId?: string })
         </div>
         {(caps.has('admin_data') || caps.has('steward')) && <EntityLinks />}
       </div>
-      {creatingEntity && <EntityDialog mode="create" onClose={() => setCreatingEntity(false)} />}
+      {creatingEntity && (
+        <EntityDialog mode="create" onCreated={setFocus} onClose={() => setCreatingEntity(false)} />
+      )}
       {creating && (
         <CreateRelationshipDialog
           entities={model.entities}

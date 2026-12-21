@@ -52,7 +52,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-33 | Điểm tin cậy theo nguồn chảy vào receipt + tie-break đa nguồn | data | | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/ingest-and-distribution.md`: IngestSourceDO.trustScore, CREDIBILITY_PRIORITY) |
 | DF-34 | Màn duyệt writeback tách máy-gợi-ý khỏi người-chốt, ghi nguồn từng ô (recommended/final per field) | data | | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/merge-golden-record.md`: MergePendingMasterFieldDO); correction gate F11, `design/data.md` §12 |
 | DF-35 | Cột output flag theo field + log truy cập có trace cho Data API đã publish | data | DF-32 | todo | Tham chiếu qData-mdm (`docs/research/qdata-mdm/ingest-and-distribution.md`: DistServiceFieldDO.queryable/outputFlag, DistServiceCallLogDO) |
-| DF-36c | Màn FE quản lý data element trên Semantic models (DF-36/36b đã có bảng, YAML, planner đọc, FK measure/dimension, REST CRUD `/v1/data-elements`, retire guard) | ui | | todo | Tiếp ([analytics](design/analytics.md) §3.2); dùng `/v1/data-elements` đã có; tham chiếu qOntology (`docs/research/qontology/object-model-and-rules.md`: OmDataType) |
 | DF-37 | Metadata binding ngữ nghĩa→vật lý giàu hơn: cột-nhãn, cột-thời-gian, khoá; khai báo, duyệt được, kiểm tĩnh | data | | todo | Tham chiếu qOntology (`docs/research/qontology/data-binding.md`: AppSchemaMapping/AppAttributeMapping/AppRelationMapping) — KHÔNG lấy materialize Neo4j |
 | DF-22 | Job xoá bảng phiên bản quá `retained_until`, sau khi kiểm snapshot Parquet | data | | todo | `versioning.py` chỉ đánh dấu |
 | DF-23 | Hợp đồng dataset thành `broken` khi luật mức cao lỗi lặp lại | data | | todo | Hiện chỉ lệch schema làm `broken` |
@@ -62,7 +61,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
 | DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
-| DF-28 | Hạn định nghiệp vụ — pha 2: REST CRUD + màn dựng cây (ManagePage, UI-19); chuyển filter Actual/Budget của DS-AW sang hạn định có tên; `business_condition_version_id[]` trên receipt | data | | todo | Lõi đã xong: bảng `context.business_condition(_version)`, compiler cây AND/OR/NOT + metric trỏ mã, loader nạp bản certified (fail-closed khi chiều bị che), nhập/xuất YAML. Spec `docs/specs/2026-12-21-df-28-business-conditions.md`; lồng hạn định + segment theo ngày đã hoãn (Đ1, Đ2) |
+| DF-28 | Hạn định nghiệp vụ — pha 2B (FE): màn quản lý (`ManagePage`) + bộ dựng cây điều kiện (lá định kiểu + AND/OR/NOT, không SQL thô) + ô chọn hạn định trên trình sửa chỉ số | ui | | todo | Backend 2A + dogfood DS-AW đã xong (REST `/v1/business-conditions`, chứng nhận qua inbox, receipt `business_condition_version_ids`, Actual/Budget của DS-AW qua hạn định có tên). Spec `docs/specs/2026-12-21-df-28-pha-2-business-conditions.md`; lồng hạn định + segment theo ngày hoãn (Đ1, Đ2) |
 | DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
 | DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
 | DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |
@@ -97,7 +96,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | DI-28 | Guard index-ready theo embedding model: từ chối rõ khi vector index chưa rebuild đúng model, thay vì trả âm thầm sai | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`: OmQaVectorReindexService) |
-| DI-29 | RAG over-fetch rồi rerank: topK lớn khi bật rerank, hợp nhất weighted_score vs reranking_model | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6.3 |
 | DI-30 | Quan sát truy hồi: recall log mỗi query + segment enable (tắt một chunk) + hitCount | documents | | todo | Tham chiếu qKnow (`docs/research/qknow/knowledge-base-rag.md`); `design/documents.md` §6 |
 | KB-05 | Xung đột giữa hai tài liệu tự giải theo `resolution_rule` và thẩm quyền nguồn | documents | | todo | Hiện steward chọn; xung đột lúc trả lời đã tự giải |
 | AUD-10 | Claim đọc từ element của tài liệu, không từ 64 chunk × 2 000 ký tự | documents | | todo | `documents/claims.py` |

@@ -210,6 +210,14 @@ relationships:
   - {from: public.fact_finance, from_columns: [scenario_key], to: public.dim_scenario, to_columns: [scenario_key], cardinality: many_to_one}
   - {from: public.fact_finance, from_columns: [account_key], to: public.dim_account, to_columns: [account_key], cardinality: many_to_one}
   - {from: public.fact_finance, from_columns: [department_group_key], to: public.dim_department_group, to_columns: [department_group_key], cardinality: many_to_one}
+# Named business conditions (DF-28): the finance scenario filters, reused by the metrics below.
+business_conditions:
+  - code: KICH_BAN_THUC_TE
+    label: "Kịch bản: Thực tế"
+    tree: {op: leaf, leaf: {dimension: kich_ban_tai_chinh, op: "=", values: [Actual]}}
+  - code: KICH_BAN_NGAN_SACH
+    label: "Kịch bản: Ngân sách"
+    tree: {op: leaf, leaf: {dimension: kich_ban_tai_chinh, op: "=", values: [Budget]}}
 metrics:
   # Sales: flows summed over the period, by order date.
   - name: DOANH_THU
@@ -389,7 +397,7 @@ metrics:
     unit: USD
     decimals: 0
     dimensions: [tai_khoan_ke_toan, loai_tai_khoan, nhom_phong_ban]
-    filters: [{dimension: kich_ban_tai_chinh, op: "=", values: [Actual]}]
+    business_conditions: [KICH_BAN_THUC_TE]
   - name: TAI_CHINH_NGAN_SACH
     label: Số tài chính ngân sách
     description: Số tiền kịch bản Budget. Chỉ có nghĩa khi tách theo tài khoản.
@@ -399,7 +407,7 @@ metrics:
     unit: USD
     decimals: 0
     dimensions: [tai_khoan_ke_toan, loai_tai_khoan, nhom_phong_ban]
-    filters: [{dimension: kich_ban_tai_chinh, op: "=", values: [Budget]}]
+    business_conditions: [KICH_BAN_NGAN_SACH]
 
 # Other ways people ask (GEN demo context): the metrics and cuts in Vietnamese and English, and the
 # Vietnamese names of AdventureWorks' English values. Imported pending_review, each a proposal a

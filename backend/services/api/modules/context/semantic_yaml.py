@@ -88,7 +88,14 @@ from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import org as org_models
 from libs.sql_guard import expression_columns, has_aggregate
 from services.api.kernel.auth import Principal
-from services.api.modules.context.common import ROLE, audit, emit, normalize, now
+from services.api.modules.context.common import (
+    ROLE,
+    audit,
+    emit,
+    normalize,
+    now,
+    waiting_change,
+)
 
 FORMAT_VERSION = 1
 _CODE = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
@@ -901,10 +908,12 @@ async def import_model(
     for sm in file.semantic_models:
         dataset = datasets[sm.model]
         entity = await by_code(context.SemanticEntity, sm.name)
-        if entity is not None and entity.pending_change is not None:
+        if entity is not None and waiting_change(entity.pending_change) is not None:
             report.count("semantic_model", "skipped_pending")
             report.pending_entities.append(sm.name)
             continue
+        if entity is not None:
+            entity.pending_change = None
         values = {
             "name": sm.label or sm.name,
             "description": sm.description,
@@ -1063,6 +1072,7 @@ async def import_model(
                 display_name=cond.label,
                 tree=cond.tree,
                 status="draft",
+                created_by=principal.user_id,
             )
             session.add(first)
             emit(
@@ -1104,6 +1114,7 @@ async def import_model(
             display_name=cond.label,
             tree=cond.tree,
             status="draft",
+            created_by=principal.user_id,
         )
         session.add(bc_version)
         row.updated_by, row.updated_at = principal.user_id, now()

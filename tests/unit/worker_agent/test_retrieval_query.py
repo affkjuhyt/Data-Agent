@@ -125,3 +125,12 @@ async def test_search_documents_retrieves_the_rewritten_sentence(
     assert "Người dùng: lãi suất cho vay" in model.user
     assert result.ok is False
     assert ctx.models == [{"task": "retrieval_query", "model_name": "planner", "tokens": 4}]
+
+
+def test_the_pool_widens_only_when_a_reranker_will_order_it() -> None:
+    # DI-29: a wide over-fetch is worth it only when the cross-encoder reranks the pool.
+    from services.worker_agent.documents.retrieve import POOL, RERANK_POOL, _fetch_size
+
+    assert RERANK_POOL > POOL
+    assert _fetch_size(reranks=True) == RERANK_POOL
+    assert _fetch_size(reranks=False) == POOL

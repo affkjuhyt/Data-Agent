@@ -1619,8 +1619,8 @@ COMMENT ON TABLE context.semantic_entity IS 'Thực thể trong mô hình ngữ 
 COMMENT ON COLUMN context.semantic_entity.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.semantic_entity.primary_dataset_id IS 'logic → catalog.dataset';
 COMMENT ON COLUMN context.semantic_entity.status IS 'draft, active, retired';
-COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: ok, reason, checked_at; null khi chưa kiểm';
-COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at; null khi không có';
+COMMENT ON COLUMN context.semantic_entity.check_result IS 'kết quả kiểm khoá và bảng lần gửi duyệt gần nhất: passed, reason, checked_at; null khi chưa kiểm';
+COMMENT ON COLUMN context.semantic_entity.pending_change IS 'thay đổi đang chờ duyệt: action, fields, requested_by, requested_at, request_id, proposal_id; null khi không có';
 
 CREATE TABLE context.semantic_dimension (
   id uuid NOT NULL,
@@ -1798,6 +1798,7 @@ CREATE TABLE context.business_condition_version (
   valid_to timestamptz,
   proposal_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
   CONSTRAINT business_condition_version_pkey PRIMARY KEY (id),
   UNIQUE (business_condition_id, version),
   CHECK (status IN ('draft','testing','pending_review','certified','superseded','broken')),
@@ -2761,6 +2762,7 @@ CREATE TABLE qa.answer_receipt (
   models jsonb NOT NULL DEFAULT '[]',
   frontier_used boolean NOT NULL DEFAULT false,
   freshness jsonb NOT NULL DEFAULT '[]',
+  business_condition_version_ids uuid[] NOT NULL DEFAULT '{}',
   figure_count integer NOT NULL DEFAULT 0,
   masked_count integer NOT NULL DEFAULT 0,
   receipt_sha256 text,
@@ -3787,7 +3789,7 @@ CREATE TABLE inbox.proposal (
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
   CONSTRAINT proposal_pkey PRIMARY KEY (id),
-  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity')),
+  CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity','business_condition')),
   CHECK (impact_level IN ('low','medium','high')),
   CHECK (status IN ('open','evaluating','pending_review','accepted','applied','apply_failed','rejected','expired','withdrawn'))
 );
@@ -9549,7 +9551,7 @@ CREATE POLICY answer_receipt_answer_visible ON qa.answer_receipt AS RESTRICTIVE 
 CREATE FUNCTION qa.receipt_digest(r qa.answer_receipt) RETURNS text
 LANGUAGE sql STABLE SET TimeZone = 'UTC' AS $$
   SELECT encode(sha256(convert_to(jsonb_build_object(
-    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at'],
+    'receipt', to_jsonb(r) - ARRAY['receipt_sha256', 'sealed_at', 'retain_until', 'created_at', 'business_condition_version_ids'],
     'figures', coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY f.figure_key)
                          FROM qa.answer_receipt_figure f WHERE f.receipt_id = r.id), '[]'::jsonb)
   )::text, 'UTF8')), 'hex')

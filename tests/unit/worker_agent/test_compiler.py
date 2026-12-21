@@ -309,3 +309,26 @@ def test_a_named_condition_matches_the_same_inline_filter() -> None:
     )
     assert named.sql == inline.sql
     assert named.sql_sha256 == inline.sql_sha256
+
+
+def test_compile_reports_the_applied_business_condition_version() -> None:
+    # DF-28 pha 2: the compiled reading names the version of each condition it applied, for the receipt.
+    vid = uuid.uuid4()
+    layer = dataclasses.replace(
+        LAYER,
+        business_conditions={
+            "chi_tieu": condition_of(
+                {"op": "leaf", "leaf": {"dimension": "san_pham", "op": "=", "values": ["TIEU"]}}
+            )
+        },
+        business_condition_version_ids={"chi_tieu": vid},
+    )
+    out = compile_metric(
+        Request(
+            metric(filters=(), business_condition_codes=("chi_tieu",)),
+            period=Period(datetime.date(2026, 9, 1), datetime.date(2026, 10, 1)),
+        ),
+        layer,
+        dialect="postgres",
+    )
+    assert out.business_condition_version_ids == (vid,)

@@ -150,12 +150,18 @@ async def load(
     history = await _history(session, [t.dataset_id for t in tables.values()])
     measures = (
         await session.scalars(
-            select(ctx.SemanticMeasure).where(ctx.SemanticMeasure.data_space_id == space_id)
+            select(ctx.SemanticMeasure).where(
+                ctx.SemanticMeasure.data_space_id == space_id,
+                ctx.SemanticMeasure.entity_id.in_([e.id for e in entities]),
+            )
         )
     ).all()
     dims = (
         await session.scalars(
-            select(ctx.SemanticDimension).where(ctx.SemanticDimension.data_space_id == space_id)
+            select(ctx.SemanticDimension).where(
+                ctx.SemanticDimension.data_space_id == space_id,
+                ctx.SemanticDimension.entity_id.in_([e.id for e in entities]),
+            )
         )
     ).all()
     joins = (
@@ -412,6 +418,7 @@ async def load(
         )
     ).all()
     business_conditions: dict[str, c.ConditionNode] = {}
+    business_condition_version_ids: dict[str, uuid.UUID] = {}
     dim_by_code = {d.code: d for d in dims}
     for bc in conditions:
         in_force = (
@@ -440,6 +447,7 @@ async def load(
         ):
             continue
         business_conditions[bc.code] = node
+        business_condition_version_ids[bc.code] = in_force.id
     layer = c.Layer(
         measures={
             m.code: c.Measure(m.code, m.expression, m.entity_id, m.additivity) for m in measures
@@ -464,6 +472,7 @@ async def load(
         calendar=calendar,
         history=history,
         business_conditions=business_conditions,
+        business_condition_version_ids=business_condition_version_ids,
     )
     table_names = tuple(
         dict.fromkeys(

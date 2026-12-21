@@ -244,6 +244,7 @@ async def persist(s: State) -> None:
                     knowledge_at=question.knowledge_at,
                     models=turn_trace.models_called(),
                     product=scope.product,
+                    business_condition_version_ids=sorted(ctx.ws.business_condition_version_ids),
                 ),
                 sealed,
             )

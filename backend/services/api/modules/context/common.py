@@ -62,6 +62,21 @@ def now() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC)
 
 
+# A change the worker opened no proposal for in this time lost its event: it no longer blocks.
+UNANSWERED_CHANGE = datetime.timedelta(hours=1)
+
+
+def waiting_change(pending: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An entity's pending_change while it still waits; one opened as a proposal ends with it."""
+    if (
+        pending
+        and not pending.get("proposal_id")
+        and now() - datetime.datetime.fromisoformat(pending["requested_at"]) > UNANSWERED_CHANGE
+    ):
+        return None
+    return pending
+
+
 def jsonable(payload: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = json.loads(json.dumps(payload, default=str))
     return out

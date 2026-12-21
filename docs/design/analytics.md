@@ -70,7 +70,13 @@ chỉ số nêu các hạn định nó áp trong `metric_version.business_condit
 cạnh bộ lọc mặc định và bộ lọc câu hỏi. Hạn định có vòng đời như metric (bản nháp → chứng nhận qua maker-checker,
 OCC): `loader` chỉ nạp bản **certified**, nên chỉ số trỏ một hạn định chưa chứng nhận, hoặc có chiều người hỏi bị
 che (bảng ẩn/cột mask), sẽ **gãy biên dịch** `CONTRACT_MISMATCH` thay vì đọc nhầm phạm vi. Khai báo qua YAML
-semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`).
+semantic model (`business_conditions:` + `metric.business_conditions`, `make semantic-import`) hoặc REST
+(`/v1/business-conditions`, OCC If-Match, bảo vệ phụ thuộc: không ngừng một hạn định đang được chỉ số dùng).
+
+Chứng nhận nhẹ như relationship (UC-07-03): gửi duyệt (`:submit`) đưa bản nháp sang `pending_review` và
+`semantic_review` mở một proposal; người thứ hai chấp nhận qua inbox (BR-100) thì bản thành `certified`
+(bản cũ `superseded`), không chạy eval set vì hạn định chưa tác động cho tới khi một chỉ số trỏ nó. Số áp
+hạn định mang `qa.answer_receipt.business_condition_version_ids` — truy về đúng phiên bản định nghĩa.
 
 ### 3.2 Chuẩn kiểu dữ liệu nghiệp vụ (DF-36)
 
@@ -93,7 +99,8 @@ thành code; FK không vào đường biên dịch (chỉ metadata agent/FE đ�
 Steward cũng quản qua REST (nhóm "Lớp ngữ cảnh", capability `steward`/`ask`): `GET/POST /v1/data-elements`,
 `GET/PATCH /v1/data-elements/{id}`, `POST /v1/data-elements/{id}:retire`. Tạo ghi thẳng `active` (viết như đọc);
 `:retire` bị từ chối `409 in_use` khi còn measure/dimension `data_element_id` trỏ tới (guard tham chiếu, soi theo
-`ConstraintReferenceGuard` của qOntology). Màn quản lý trên Semantic models là DF-36c (còn mở).
+`ConstraintReferenceGuard` của qOntology). Màn quản lý ở `frontend/src/features/semantics/DataElementsPage.tsx`
+(điều hướng Dữ liệu › Ngữ nghĩa › Chuẩn kiểu dữ liệu): bảng có tìm/lọc/trang, hộp thoại tạo·sửa, ngừng dùng.
 
 ## 4. Tool `insights`
 

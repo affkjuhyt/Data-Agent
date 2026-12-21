@@ -382,6 +382,7 @@ class QueryMetric(Tool):
         outside = await scope_refusal(ctx, compiled.dataset_ids)
         if outside is not None:
             return outside
+        ctx.ws.business_condition_version_ids.update(compiled.business_condition_version_ids)
         outcome = await run_query(
             org_id=ctx.org_id,
             data_space_id=ctx.space_id,
