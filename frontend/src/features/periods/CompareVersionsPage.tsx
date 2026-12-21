@@ -9,6 +9,7 @@ import { csvCell } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import { comparePeriodVersions, type PeriodComparison } from '../../lib/v1/periods';
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P10 · So sánh hai bản" (2304:19616, UC-10-05): two versions of a period side by side, figure
@@ -111,7 +112,7 @@ function ComparisonTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm chỉ số…" searchLabel="Tìm chỉ số" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="metric" className="px-da-lg py-da-md font-normal">
@@ -166,11 +167,12 @@ function ComparisonTable({
                 // Only the first row of a retro change links to it; the rest say "như trên".
                 rows.find((x) => x.retro_change_id === row.retro_change_id) === row ? (
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     type="button"
                     onClick={() => onRetro(row.retro_change_id ?? '')}
-                    className="text-left text-primary hover:underline"
+                    className="text-primary hover:underline"
                   >
                     {row.reason}
                   </Button>
@@ -181,7 +183,7 @@ function ComparisonTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

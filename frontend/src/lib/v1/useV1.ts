@@ -38,6 +38,8 @@ interface V1Options<T> {
   refetchInterval?: number | ((data: T | undefined) => number | false);
   /** false: a new key starts empty instead of showing the previous key's answer meanwhile. */
   keepPrevious?: boolean;
+  /** ms the answer stays fresh, over the client's default: for costly, slow-changing reads. */
+  freshFor?: number;
 }
 
 export function useV1<T>(
@@ -51,6 +53,7 @@ export function useV1<T>(
       queryFn: load ?? skipToken,
       ...(options.keepPrevious === false ? {} : { placeholderData: keepPreviousData }),
       ...(options.cache === false ? { gcTime: 0 } : {}),
+      ...(options.freshFor === undefined ? {} : { staleTime: options.freshFor }),
       ...(options.refetchInterval === undefined
         ? {}
         : {

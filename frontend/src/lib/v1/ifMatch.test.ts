@@ -31,6 +31,22 @@ const server = setupServer(
     sent.push({ method: 'PATCH', path: '/feedback', ifMatch: request.headers.get('If-Match') });
     return HttpResponse.json({});
   }),
+  http.get('*/v1/business-conditions/:id', ({ params, request }) => {
+    sent.push({
+      method: 'GET',
+      path: `/business-conditions/${params.id}`,
+      ifMatch: request.headers.get('If-Match'),
+    });
+    return HttpResponse.json({ id: params.id }, { headers: { ETag: 'W/"bc-1"' } });
+  }),
+  http.patch('*/v1/business-conditions/:id', ({ params, request }) => {
+    sent.push({
+      method: 'PATCH',
+      path: `/business-conditions/${params.id}`,
+      ifMatch: request.headers.get('If-Match'),
+    });
+    return HttpResponse.json({ id: params.id });
+  }),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
@@ -60,5 +76,13 @@ describe('If-Match on a context asset', () => {
     ]);
     await v1Send('PATCH', '/feedback/f-1', { note: 'ok' });
     expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/feedback', ifMatch: null });
+  });
+
+  it('reads a business condition before patching it (DF-28, mirrors backend REQUIRED)', async () => {
+    await v1Send('PATCH', '/business-conditions/bc-1', { display_name: 'Thực tế' });
+    expect(sent).toEqual([
+      { method: 'GET', path: '/business-conditions/bc-1', ifMatch: null },
+      { method: 'PATCH', path: '/business-conditions/bc-1', ifMatch: 'W/"bc-1"' },
+    ]);
   });
 });

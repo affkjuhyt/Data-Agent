@@ -23,6 +23,7 @@ import {
   type UploadLayoutChoice,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 const TYPES: { value: UploadColumnType; label: string }[] = [
   { value: 'string', label: 'Chuỗi' },
@@ -147,7 +148,7 @@ export function UploadReview({
           )}
           <h2 className="text-foreground da-heading-3">Cột trong tệp</h2>
           <TableToolbar view={columnsView} placeholder="Tìm cột…" searchLabel="Tìm cột" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh
@@ -245,7 +246,7 @@ export function UploadReview({
                 );
               })}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={columnsView} />
           {analysis.issue_note && <p className="text-warning da-caption">{analysis.issue_note}</p>}
         </div>
@@ -384,8 +385,8 @@ function LayoutReview({
           <span className="text-muted-foreground da-caption">
             Xem trước các dòng đầu, như sẽ nạp
           </span>
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full border-collapse">
+          <div className="overflow-hidden rounded-md border border-border">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   {preview.data.columns.map((column) => (
@@ -406,7 +407,7 @@ function LayoutReview({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </div>
       )}

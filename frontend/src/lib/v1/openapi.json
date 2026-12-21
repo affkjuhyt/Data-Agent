@@ -9973,22 +9973,112 @@
     "title": "ConnectionView",
     "type": "object"
    },
-   "ConnectorForm": {
+   "ConnectorField": {
+    "description": "One box of the connection form (libs/source_drivers/registry.py FormField).",
     "properties": {
-     "database_label": {
-      "title": "Database Label",
+     "default": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default"
+     },
+     "hint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hint"
+     },
+     "label": {
+      "title": "Label",
       "type": "string"
      },
-     "default_port": {
-      "title": "Default Port",
-      "type": "integer"
+     "name": {
+      "enum": [
+       "host",
+       "port",
+       "database_name",
+       "username",
+       "secret",
+       "sslmode"
+      ],
+      "title": "Name",
+      "type": "string"
+     },
+     "options": {
+      "items": {
+       "$ref": "#/components/schemas/ConnectorOption"
+      },
+      "title": "Options",
+      "type": "array"
+     },
+     "placeholder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Placeholder"
+     },
+     "required": {
+      "title": "Required",
+      "type": "boolean"
+     },
+     "type": {
+      "enum": [
+       "text",
+       "number",
+       "secret",
+       "select"
+      ],
+      "title": "Type",
+      "type": "string"
      }
     },
     "required": [
-     "database_label",
-     "default_port"
+     "name",
+     "label",
+     "type",
+     "required",
+     "default",
+     "hint",
+     "placeholder",
+     "options"
     ],
-    "title": "ConnectorForm",
+    "title": "ConnectorField",
+    "type": "object"
+   },
+   "ConnectorOption": {
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "value",
+     "label"
+    ],
+    "title": "ConnectorOption",
     "type": "object"
    },
    "ConnectorView": {
@@ -10032,12 +10122,16 @@
      "form": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/ConnectorForm"
+        "items": {
+         "$ref": "#/components/schemas/ConnectorField"
+        },
+        "type": "array"
        },
        {
         "type": "null"
        }
-      ]
+      ],
+      "title": "Form"
      },
      "name": {
       "title": "Name",
@@ -10060,6 +10154,11 @@
        }
       ],
       "title": "Sample Sql"
+     },
+     "schemas": {
+      "default": false,
+      "title": "Schemas",
+      "type": "boolean"
      },
      "subtitle": {
       "anyOf": [
@@ -31277,6 +31376,20 @@
       ],
       "title": "Allowed Dimensions"
      },
+     "business_condition_codes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Condition Codes"
+     },
      "change_note": {
       "anyOf": [
        {
@@ -31464,6 +31577,20 @@
        }
       ],
       "title": "Allowed Dimensions"
+     },
+     "business_condition_codes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Condition Codes"
      },
      "change_note": {
       "anyOf": [
@@ -31710,6 +31837,13 @@
       "title": "Allowed Dimensions",
       "type": "array"
      },
+     "business_condition_codes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Business Condition Codes",
+      "type": "array"
+     },
      "certified_at": {
       "anyOf": [
        {
@@ -31895,6 +32029,7 @@
      "additivity",
      "legal_basis",
      "change_note",
+     "business_condition_codes",
      "status",
      "certified_by",
      "certified_at",

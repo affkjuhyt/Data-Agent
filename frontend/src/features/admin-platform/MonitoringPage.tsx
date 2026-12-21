@@ -22,6 +22,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { formatLatency, formatTokens, pct } from './format';
 import { MiniKpi, SectionTitle } from './parts';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Quản trị · Giám sát hệ thống" (2237:15149, UC-11-04): four small KPIs, the service
@@ -182,7 +183,7 @@ function HealthBody({ data }: { data: SystemHealth }) {
       <div className="flex flex-col gap-da-lg">
         <TableToolbar view={services} placeholder="Tìm dịch vụ…" searchLabel="Tìm dịch vụ" />
         <div className="overflow-hidden rounded-md border border-border bg-card">
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="bg-subtle text-left">
                 <SortableTh
@@ -253,7 +254,7 @@ function HealthBody({ data }: { data: SystemHealth }) {
               })}
               {services.total === 0 && tableEmptyRow(serviceColumns)}
             </tbody>
-          </table>
+          </Table>
         </div>
         <TablePager view={services} />
       </div>
@@ -270,7 +271,7 @@ function ModelLoadTable({ view: models }: { view: ReturnType<typeof useTableView
       <div className="flex flex-col gap-da-lg">
         <TableToolbar view={models} placeholder="Tìm mô hình…" searchLabel="Tìm mô hình" />
         <div className="overflow-hidden rounded-md border border-border bg-card">
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="bg-subtle text-left">
                 <SortableTh
@@ -328,7 +329,7 @@ function ModelLoadTable({ view: models }: { view: ReturnType<typeof useTableView
               ))}
               {models.total === 0 && tableEmptyRow(5)}
             </tbody>
-          </table>
+          </Table>
         </div>
         <TablePager view={models} />
       </div>

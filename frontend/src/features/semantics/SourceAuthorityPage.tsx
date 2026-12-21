@@ -14,6 +14,7 @@ import {
   type SourceAuthority,
 } from '../../lib/v1/authorities';
 import { useV1 } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Thẩm quyền nguồn" (2302:19178, UC-07-05): for each kind of data, the order in which
@@ -113,7 +114,7 @@ export default function SourceAuthorityPage() {
                 placeholder="Tìm loại dữ liệu…"
                 searchLabel="Tìm loại dữ liệu"
               />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -156,6 +157,7 @@ export default function SourceAuthorityPage() {
                         <tr className="border-b border-border">
                           <td className="px-da-lg py-da-md">
                             <Button
+                              wrap
                               kind="ghost"
                               size="sm"
                               type="button"
@@ -205,7 +207,7 @@ export default function SourceAuthorityPage() {
                     );
                   })}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </>
           )}

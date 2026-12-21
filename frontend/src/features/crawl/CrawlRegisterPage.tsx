@@ -18,6 +18,7 @@ import {
   type SuggestProgress,
 } from '../../lib/v1/crawl';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P14 · Nguồn thu thập · Đăng ký" (2389:14708, UC-14-01): describe the data to collect; the
@@ -246,7 +247,7 @@ export default function CrawlRegisterPage() {
             <Card
               title={`2 · Nguồn agent đề xuất · ${suggestion.sources.length + (suggestion.more?.count ?? 0)} nguồn`}
             >
-              <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border">
+              <Table className="w-full border-collapse overflow-hidden rounded-md border border-border">
                 <thead>
                   <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                     <th className="w-[200px] px-da-lg py-da-md font-normal">Nguồn</th>
@@ -269,7 +270,7 @@ export default function CrawlRegisterPage() {
                           {s.label}
                         </Checkbox>
                       </td>
-                      <td className="truncate px-da-lg py-[10px] text-foreground">{s.seed_url}</td>
+                      <td className="px-da-lg py-[10px] text-foreground">{s.seed_url}</td>
                       <td className="px-da-lg py-[10px] text-foreground">{s.format_label}</td>
                       <td className="px-da-lg py-[10px]">
                         <StatusChip tone={s.robots === 'allowed' ? 'success' : 'error'}>
@@ -296,7 +297,7 @@ export default function CrawlRegisterPage() {
                     </tr>
                   )}
                 </tbody>
-              </table>
+              </Table>
               {forbidden.map((s) => (
                 <p key={s.key} className="text-error da-caption">
                   {s.label} cấm thu thập tự động trong điều khoản: không thêm, gợi ý xin dữ liệu qua

@@ -128,11 +128,12 @@ export default function SkillLibraryPage() {
                 cell: (s) => (
                   <div className="flex min-w-0 flex-col items-start gap-da-xs">
                     <Button
+                      wrap
                       kind="ghost"
                       size="sm"
                       type="button"
                       onClick={() => navigate('agents', 'SKILL_RUN', s.id)}
-                      className="h-auto text-left text-foreground da-body-strong hover:underline"
+                      className="text-foreground da-body-strong hover:underline"
                     >
                       {s.name}
                     </Button>

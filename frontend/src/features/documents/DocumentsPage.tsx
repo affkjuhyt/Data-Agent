@@ -225,7 +225,7 @@ export default function DocumentsPage() {
             />
           ) : undefined
         }
-        facetsTop={
+        nav={
           <CollectionNav
             collections={allCollections}
             documents={all}

@@ -124,11 +124,12 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
     skill.runs_30d === null ? 'chưa chạy trong 30 ngày' : `${formatNumber(skill.runs_30d)} lần`;
   return (
     <Button
+      wrap
       kind="secondary"
       size="sm"
       type="button"
       onClick={onOpen}
-      className="h-auto flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
+      className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-lg hover:border-border-strong"
     >
       <span className="flex w-full items-center gap-da-sm">
         <span className="min-w-0 flex-1 text-foreground da-heading-3">{skill.name}</span>

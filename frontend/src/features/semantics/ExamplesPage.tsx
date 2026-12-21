@@ -18,6 +18,7 @@ import {
   type ExampleQuery,
 } from '../../lib/v1/examples';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Câu hỏi mẫu & đồng nghĩa" (2301:19194, UC-07-02): the example questions the agent
@@ -98,7 +99,7 @@ export default function ExamplesPage() {
                   placeholder="Tìm câu hỏi…"
                   searchLabel="Tìm câu hỏi mẫu"
                 />
-                <table className="w-full table-fixed border-collapse">
+                <Table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground da-caption">
                       <SortableTh
@@ -144,11 +145,12 @@ export default function ExamplesPage() {
                       >
                         <td className="px-da-lg py-da-md">
                           <Button
+                            wrap
                             kind="ghost"
                             size="sm"
                             type="button"
                             onClick={() => setSelectedId(e.id)}
-                            className="text-left text-foreground da-body-strong"
+                            className="text-foreground da-body-strong"
                           >
                             {e.question}
                           </Button>
@@ -167,7 +169,7 @@ export default function ExamplesPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 <TablePager view={exampleView} />
               </>
             )}
@@ -182,7 +184,7 @@ export default function ExamplesPage() {
                   placeholder="Tìm cách gọi…"
                   searchLabel="Tìm cách gọi"
                 />
-                <table className="w-full table-fixed border-collapse">
+                <Table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground da-caption">
                       <SortableTh
@@ -223,7 +225,7 @@ export default function ExamplesPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 <TablePager view={synonymView} />
               </>
             )}

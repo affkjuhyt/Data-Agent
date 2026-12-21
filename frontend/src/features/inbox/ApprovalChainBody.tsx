@@ -238,6 +238,7 @@ function ChainBody({
           {matches.map((p) => (
             <li key={p.id}>
               <Button
+                wrap
                 kind="ghost"
                 size="sm"
                 aria-pressed={assignee?.id === p.id}

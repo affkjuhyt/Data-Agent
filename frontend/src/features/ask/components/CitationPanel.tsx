@@ -41,11 +41,12 @@ export function CitationPanel({
                 <div className="flex flex-wrap items-baseline gap-da-sm">
                   {onOpen && c.type === 'document' && c.doc_id ? (
                     <Button
+                      wrap
                       kind="ghost"
                       size="sm"
                       title="Mở đoạn gốc"
                       onClick={() => onOpen(c)}
-                      className="h-auto cursor-pointer px-0 py-0 text-left text-primary da-body-strong underline-offset-2 hover:underline"
+                      className="cursor-pointer px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
                     >
                       {c.source}
                     </Button>

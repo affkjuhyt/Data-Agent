@@ -13,12 +13,13 @@ export function CaveatsBlock({ items }: { items: string[] }) {
       className="flex flex-col gap-da-xs rounded-md border border-warning/30 bg-warning-subtle px-da-md py-da-sm"
     >
       <Button
+        wrap
         kind="ghost"
         size="sm"
         icon="alert"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-foreground da-label"
+        className="gap-da-xs px-0 py-0 text-foreground da-label"
       >
         Lưu ý ({items.length})
         <Icon

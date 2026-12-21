@@ -29,6 +29,7 @@ import {
   type ProductStatus,
 } from '../../lib/v1/answerProducts';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P07 · Data product" (2418:14958, SCR-67, UC-07-13): the data products of the Data Space — the
@@ -137,6 +138,7 @@ function ProductCard({
   return (
     <li>
       <Button
+        wrap
         kind="ghost"
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
@@ -478,7 +480,7 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
           ))}
         </ul>
         <TableToolbar view={samples} placeholder="Tìm câu hỏi…" searchLabel="Tìm câu hỏi mẫu" />
-        <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+        <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
           <thead>
             <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
               <SortableTh
@@ -518,7 +520,7 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         <TablePager view={samples} />
         {product.sample_total > product.sample_questions.length && (
           <p className="text-muted-foreground da-caption">
@@ -605,7 +607,7 @@ function MembersTab({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm thành phần…" searchLabel="Tìm thành phần" />
-      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+      <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
         <thead>
           <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="ref" className="px-da-md py-da-sm font-normal">
@@ -647,7 +649,7 @@ function MembersTab({
             );
             return (
               <tr key={m.id} className="border-b border-border text-foreground last:border-b-0">
-                <td className="truncate px-da-md py-[9px] da-mono">{m.ref}</td>
+                <td className="px-da-md py-[9px] da-mono">{m.ref}</td>
                 <td className="px-da-md py-[9px]">{KIND_LABEL[m.member_kind]}</td>
                 <td className="px-da-md py-[9px] text-muted-foreground">{m.detail}</td>
                 <td className="px-da-md py-[9px]">
@@ -666,7 +668,7 @@ function MembersTab({
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
@@ -800,7 +802,7 @@ function MonitoringTab({
     <section className="flex flex-col gap-da-sm rounded-md border border-border bg-card p-da-lg">
       <h2 className="text-foreground da-heading-3">{m.questions_30d} câu hỏi trong 30 ngày</h2>
       <TableToolbar view={weeks} placeholder="Tìm tuần…" searchLabel="Tìm tuần" />
-      <table className="w-full border-collapse da-body-small">
+      <Table className="w-full border-collapse da-body-small">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={weeks} column="week" className="py-da-sm font-normal">
@@ -829,7 +831,7 @@ function MonitoringTab({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={weeks} />
     </section>
   );

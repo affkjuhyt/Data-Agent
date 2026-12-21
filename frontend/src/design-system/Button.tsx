@@ -46,7 +46,11 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'md' | 'sm';
   icon?: IconName;
   loading?: boolean;
+  /** Text that may be long (a name, a question): wraps and grows instead of running out. */
+  wrap?: boolean;
 }
+
+const WRAPS = 'h-auto shrink justify-start whitespace-normal py-1 text-left';
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -55,6 +59,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       size = 'md',
       icon,
       loading = false,
+      wrap = false,
       disabled,
       className,
       children,
@@ -77,7 +82,12 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-busy={busy || undefined}
         aria-busy={busy || undefined}
         onClick={inactive ? (event) => event.preventDefault() : onClick}
-        className={cn(variants({ kind, size }), className)}
+        className={cn(
+          variants({ kind, size }),
+          wrap && WRAPS,
+          wrap && (size === 'sm' ? 'min-h-7' : 'min-h-8'),
+          className,
+        )}
         {...rest}
       >
         {loading ? (

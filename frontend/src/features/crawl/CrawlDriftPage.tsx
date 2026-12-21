@@ -13,6 +13,7 @@ import { cn } from '../../lib/utils';
 import { getSchemaDrift, resolveSchemaDrift, type SchemaDrift } from '../../lib/v1/crawl';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P14 · Thay đổi cấu trúc · Hoàn tác" (2389:15400, UC-14-03): a heavy structure drift stopped a
@@ -163,7 +164,7 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
             className="min-w-0 flex-1"
           >
             <TableToolbar view={signals} placeholder="Tìm tín hiệu…" searchLabel="Tìm tín hiệu" />
-            <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+            <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
               <thead>
                 <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -248,7 +249,7 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={signals} />
           </Card>
           {drift.impact.length > 0 && (
@@ -272,7 +273,7 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
               placeholder="Tìm trường…"
               searchLabel="Tìm thay đổi schema"
             />
-            <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+            <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
               <thead>
                 <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -328,7 +329,7 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={changes} />
           </Card>
         )}

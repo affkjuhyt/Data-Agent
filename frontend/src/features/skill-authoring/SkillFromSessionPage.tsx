@@ -18,6 +18,7 @@ import {
 } from '../../lib/v1/skillAuthoring';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P03 · Tạo kỹ năng từ phiên" (2294:18171, UC-03-03), opened from "Biến phiên thành agent" →
@@ -180,7 +181,7 @@ function ParamTable({ params }: { params: SessionSkillDraft['params'] }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm tham số…" searchLabel="Tìm tham số" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh
@@ -213,7 +214,7 @@ function ParamTable({ params }: { params: SessionSkillDraft['params'] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

@@ -165,9 +165,10 @@ export function ShareDialog({
             {available.map((p) => (
               <li key={p.id} role="option" aria-selected={false}>
                 <Button
+                  wrap
                   kind="ghost"
                   onClick={() => add(p)}
-                  className="h-auto w-full flex-col rounded-sm px-da-md py-da-sm text-left hover:bg-subtle"
+                  className="w-full flex-col rounded-sm px-da-md py-da-sm hover:bg-subtle"
                 >
                   <span className="text-foreground da-body-strong">{p.name}</span>
                   <span className="text-muted-foreground da-caption">{p.detail}</span>

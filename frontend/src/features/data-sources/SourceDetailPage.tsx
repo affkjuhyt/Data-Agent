@@ -22,6 +22,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { ResumeConnectButton } from './ResumeConnectButton';
 import { LinkButton } from '../../components/shell/AppLink';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * One source (/data/source/<id>): what it is, its health, and its tables; a table opens
@@ -134,7 +135,7 @@ function SourceView({ source }: { source: SourceDetail }) {
         ) : (
           <>
             <TableToolbar view={view} placeholder="Tìm bảng…" searchLabel="Tìm bảng" />
-            <table className="w-full table-fixed border-collapse">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -203,7 +204,7 @@ function SourceView({ source }: { source: SourceDetail }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             <TablePager view={view} />
           </>
         )}

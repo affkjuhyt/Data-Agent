@@ -337,7 +337,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
             <Button
               kind="secondary"
               onClick={openAsk}
-              className="h-auto min-w-0 flex-1 justify-start gap-da-md px-da-md py-da-sm text-left text-muted-foreground da-body-small"
+              className="min-w-0 flex-1 justify-start gap-da-md px-da-md py-da-sm text-muted-foreground da-body-small"
             >
               <Icon name="agent" className="text-foreground" />
               <span className="truncate">hoặc hỏi: “{sample}”</span>

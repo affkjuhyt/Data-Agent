@@ -31,7 +31,7 @@ hiệu của họ.
 | Toast | `sonner` (`design-system/Toast.tsx`): thẻ sáng góc dưới phải, 2,5 giây, 5 giây khi có "Hoàn tác" |
 | Form | `react-hook-form` + `zod` (`design-system/Form.tsx`, §4.3) |
 | Biểu đồ | `recharts` |
-| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`) |
+| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`): một câu trả lời còn mới 30 giây (mở lại màn trong khoảng đó không gọi API), mọi lần ghi thành công đánh dấu cả cache là cũ và đọc lại câu đang tải dở (`onWrite`, `lib/v1/queryClient.ts`); một POST chỉ đọc (`/query-runs`, `/explore/queries`, `…:preview`) không tính là ghi (`READ_POSTS`, `lib/v1/client.ts`); số đếm trên sidebar mới 5 phút |
 
 Không có UI kit nào khác (HeroUI đã gỡ).
 
@@ -43,7 +43,7 @@ biến chúng thành lớp Tailwind (`bg-card`, `text-muted-foreground`, `p-da-x
 | Vai | Token |
 | --- | --- |
 | Nền trang, bảng, lớp nổi | `--background`, `--card`, `--popover` (trắng) |
-| Nền phụ: panel lọc, thanh công cụ, hàng đang rê, sidebar | `--muted`, `--accent` |
+| Nền phụ: thanh công cụ, bảng chọn của nút lọc, hàng đang rê, sidebar | `--muted`, `--accent` |
 | Cột icon | `--shell`, `--shell-foreground`, `--shell-muted`, `--shell-hover` |
 | Chữ, chữ phụ | `--foreground`, `--muted-foreground` |
 | Đường kẻ, ô nhập | `--border`, `--border-strong`, `--input` |
@@ -89,6 +89,13 @@ Màn dùng `<Icon name>` (`design-system/Icon.tsx`): bộ SVG trong `design-syst
 - Chuỗi meta nối bằng dấu chấm giữa; emoji làm icon; thẻ trong thẻ; gradient.
 - Số liệu bịa, chỗ giữ chỗ giả làm dữ liệu.
 - Mã màu trong component (§2.2); import kit ngoài `design-system/` từ một màn.
+- Chữ chạy ra ngoài khung. Bảng là `Table` của `design-system/` (kiểu shadcn: khung `overflow-x-auto`
+  quanh `<table>`), tự tính độ rộng cột, không `table-fixed`: một cột không bao giờ hẹp hơn từ dài nhất của
+  nó, bảng rộng hơn cột chứa thì cuộn ngang, nên ô bảng không `truncate` (chữ xuống dòng ở khoảng trắng);
+  tiêu đề cột và `StatusChip` cắt bằng "…". Một `Button` mang chữ có thể dài (tên, câu hỏi, cả một thẻ) dùng
+  `wrap`: xuống dòng và cao theo chữ thay vì cao cố định 28–32px. Một chữ trong flex có `min-w-0` và
+  `break-words` hoặc `truncate`. Kiểm bằng cách quét các trang ở 1024, 1280 và 1440px: không phần tử chữ nào
+  rộng hơn khung của nó.
 
 ### 2.6 Bốn trạng thái của một vùng dữ liệu
 
@@ -180,8 +187,10 @@ nằm trong `features/notifications/backendLinks.json`: `tests/unit/repo/test_no
   chờ bạn (yêu cầu HITL đang mở), nút Agent, tài khoản (Hồ sơ, Thông báo, Phím tắt, Đăng xuất). Chưa có nút
   trợ giúp.
 - **Sidebar của app** (`AreaSidebar`, 220px, nền `--muted`): tên app, chọn Data Space, rồi các nhóm của
-  `AREA_RAILS`, mỗi mục một icon và số đếm. Trang con (`DOOR_LINKS`) thụt vào dưới trang cha; trang chi
-  tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
+  `AREA_RAILS`, mỗi mục một icon và số đếm. App có từ hai nhóm trở lên thì mỗi nhóm gập lại dưới tiêu đề
+  của nó (nút có mũi tên, `aria-expanded`): nhóm chứa trang đang mở tự mở, nhóm người dùng mở thì giữ mở
+  qua các lần vào (`localStorage` `da.sidebar.open.<app>`). Trang con (`DOOR_LINKS`) thụt vào dưới trang
+  cha và chỉ hiện khi trang cha hoặc một trang con đang mở; trang chi tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
   Người chỉ hỏi không thấy các trang chuẩn bị dữ liệu (`ASKER_*_HIDDEN`). Thu gọn là ẩn hẳn, nhớ trong
   `localStorage`. Trang chủ (`AREA_LANDING`) không có sidebar; khi đó, hoặc khi sidebar thu
   gọn, menu Data Space nằm ở cột icon.
@@ -192,7 +201,8 @@ nằm trong `features/notifications/backendLinks.json`: `tests/unit/repo/test_no
 
 `AgentPanel`, 360px bên phải; dưới 1024px nổi trên nội dung, dưới 768px rộng hết màn. Bật bằng nút ở cột
 icon hoặc phím `.`, Esc đóng, chỉ mở khi Data Space đã sẵn sàng. Hỏi qua cùng `POST /v1/questions` và
-`useQuestionStream` của Hỏi đáp; "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
+`useQuestionStream` của Hỏi đáp, trên cùng khuôn chat của §5.1 (bong bóng, `PromptBox`, pill gợi ý, bám đáy, câu
+trả lời vẽ markdown); "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
 đang mở được hiện, chưa gửi kèm câu hỏi (AN-02). Đây là chữ ký của sản phẩm: agent ở cạnh mọi màn.
 
 ### 3.5 Điện thoại
@@ -234,7 +244,7 @@ Mỗi màn chọn một mẫu; không tự chế mẫu mới khi một mẫu dư
 
 | Mẫu | Bố cục | Dùng cho |
 | --- | --- | --- |
-| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
+| **A. Danh mục quản lý** | thanh "Tìm thấy X / Y", ô tìm, nút lọc theo nhóm có số đếm cạnh ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Kết nối, Lượt nạp, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
 | **B. Bàn làm việc** | trái: danh sách bước hoặc đối tượng · giữa: trình soạn (SQL, công thức) · dưới hoặc phải: lưới kết quả có kiểu cột, số dòng, nút Chạy; tab Kết quả · Vết · Log | SQL, Chuẩn bị dữ liệu, bước của Pipeline, Kỹ năng |
 | **C. Dựng biểu đồ** | trái: trường dữ liệu · trên: kệ "Hiển thị" và "Theo" · phải: tuỳ chọn dạng accordion · giữa: biểu đồ, xuất | Khám phá |
 | **D. Đồ thị** | canvas nút-cạnh, phóng to, tìm nút · chọn nút mở panel chi tiết với thao tác | Lineage, luồng Pipeline, Semantic models |
@@ -252,9 +262,13 @@ Bắt buộc cho mọi danh sách bản ghi: **tạo, xem, sửa, xoá** (xoá c
 theo cursor của API, **lọc**, **tìm kiếm**. Thiếu một thì trang chưa xong; API chưa hỗ trợ thì màn ghi rõ
 và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
 
-- `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: panel lọc, "Tìm thấy
-  X / Y", ô tìm, ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6), panel chi
-  tiết (`detail`, `openKey`). Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage` chỉ đặt chỗ.
+- `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: "Tìm thấy X / Y", ô tìm và
+  ngay cạnh nó một nút lọc cho mỗi facet (`FacetFilter`, kiểu faceted filter của bảng shadcn: nút viền đứt
+  ghi tên facet và giá trị đã chọn, bấm mở danh sách ô chọn kèm số hàng mỗi giá trị còn lại, có ô tìm khi quá
+  8 giá trị), "Bỏ lọc (n)", ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6),
+  panel chi tiết (`detail`, `openKey`). Cột bên trái chỉ còn cho điều hướng riêng của trang (`nav`, vd.
+  danh sách bộ sưu tập), không cho bộ lọc. Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage`
+  chỉ đặt chỗ.
 - Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở
   hay đổi tiêu đề lúc người dùng đang gõ trong một ô chữ (textarea, input chữ) thì focus ở lại ô đó.
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
@@ -361,7 +375,13 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   `draft` vẽ viền đứt, nhãn "nháp · chờ duyệt" hoặc "nháp"; bản nháp có lần kiểm khoá trượt hiện lý do và nút "Gửi
   duyệt lại", thực thể `active` có lần kiểm sau lần đổi cuối trượt hiện "Thay đổi gần nhất không được gửi duyệt:
   <lý do>"; `retired` không vẽ. Khi có thay đổi chờ, aside hiện "Đang chờ duyệt: <trường>" và yêu cầu của thực thể
-  (`SubjectRequests`), hai nút tắt;
+  (`SubjectRequests`), hai nút tắt. Chiều và measure (`EntityParts`): `steward` thêm, sửa (chỉ gửi trường đổi,
+  kèm `before`), bỏ trên từng dòng; các op gom vào khay "Thay đổi chưa gửi" (hoàn tác từng op) và đi một lần
+  qua `POST /v1/entities/{key}/parts` với `If-Match` của thực thể: bản nháp "Lưu" ghi ngay, thực thể `active`
+  "Gửi duyệt" chờ duyệt. Dòng chỉ số đã chứng nhận hay đang duyệt dùng mang nhãn "đang dùng", form khoá biểu thức
+  (measure: cả phép gộp, tính cộng) kèm "Chỉ số <mã> dùng measure này — tạo measure mới rồi phiên bản chỉ số
+  mới"; dòng có gì dùng thì "Bỏ" tắt và hiện "Không bỏ được: <lý do>". Khi thay đổi `parts` chờ, khung "Đang chờ
+  duyệt" liệt kê từng op và mọi nút tắt;
   `/data/entities/<id>` mở sẵn thực thể đó. `steward` cũng tạo quan hệ (cột chọn từ `GET /v1/datasets/{id}`,
   quan hệ vào `pending_review`), và `admin_data` hoặc `steward` quyết định entity link (xác nhận cần
   `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
@@ -402,8 +422,16 @@ và mở lại được.
     `:restore` xong rồi mở lại), không phải trang lỗi chung.
 - Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
-- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), hội thoại gần đây),
+- Giữa: `EmptyChat` khi chưa hỏi (lời chào và ô hỏi ở giữa màn, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), thành pill dưới ô hỏi, rồi hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
+- Khuôn chat chung (`design-system/Chat.tsx`, theo ChatGPT và Claude), dùng cho Hỏi đáp và `AgentPanel`: một cột
+  đọc ở giữa (`CHAT_COLUMN`, tối đa 768px) cho cả luồng và ô hỏi; câu của người hỏi là bong bóng bên phải
+  (`UserBubble`), câu của agent là chữ thường không khung; ô hỏi là `PromptBox` (thẻ bo tròn, chữ ở trên, hàng
+  công cụ dưới: "+", agent trả lời dạng `Select` `look="ghost"`, nút gửi tròn); câu gợi ý và "Hỏi tiếp" là
+  `SuggestionPills`. Luồng bám đáy (`useStickToBottom`): chữ mới kéo luồng xuống khi người đọc đang ở cuối, cuộn lên
+  đọc thì thôi và hiện nút tròn "Xuống tin mới nhất". Hàng thao tác dưới câu trả lời luôn hiện ở lượt cuối, ở
+  lượt trước hiện khi rê chuột hoặc focus. Con số vẫn đứng trước (E1): dòng "Cách làm" nằm dưới câu trả lời,
+  không lên trên như "Thought for" của ChatGPT.
 - Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn, các tệp. Từ 1280px trở lên
   khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
   trang mở khung trên lượt cuối, tab gần nhất, hoặc đóng nó.

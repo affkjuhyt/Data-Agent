@@ -58,6 +58,8 @@ class MetricVersionCreate(BaseModel):
     additivity: Literal["full", "semi", "none"] | None = None
     legal_basis: str | None = Field(default=None, max_length=1_000)
     change_note: str | None = Field(default=None, max_length=2_000)
+    # DF-28: codes of the named business conditions this version applies.
+    business_condition_codes: list[str] | None = None
 
 
 class MetricVersionPatch(BaseModel):
@@ -81,6 +83,7 @@ class MetricVersionPatch(BaseModel):
     additivity: Literal["full", "semi", "none"] | None = None
     legal_basis: str | None = Field(default=None, max_length=1_000)
     change_note: str | None = Field(default=None, max_length=2_000)
+    business_condition_codes: list[str] | None = None
 
 
 class MetricCreate(BaseModel):
@@ -119,6 +122,7 @@ class MetricVersionView(View):
     additivity: str
     legal_basis: str | None
     change_note: str | None
+    business_condition_codes: list[str]
     status: str
     certified_by: uuid.UUID | None
     certified_at: datetime.datetime | None

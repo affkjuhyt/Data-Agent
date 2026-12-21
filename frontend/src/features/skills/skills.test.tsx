@@ -13,6 +13,7 @@ import SkillLibraryPage from './SkillLibraryPage';
 import SkillSuggestionsPage from './SkillSuggestionsPage';
 import SkillsToolsPage from './SkillsToolsPage';
 import SkillVersionsPage from './SkillVersionsPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 let routeId = '';
@@ -204,11 +205,9 @@ describe('SkillsToolsPage', () => {
   it('offers a source facet and names the source in the detail panel', async () => {
     wrap(<SkillsToolsPage />);
     await screen.findByText('query.run');
-    // Facets start collapsed under matchMedia:false; open them to see the "Nguồn" group.
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const filters = screen.getByRole('complementary', { name: 'Bộ lọc' });
-    expect(within(filters).getByText('Nguồn')).toBeInTheDocument();
-    expect(within(filters).getByRole('checkbox', { name: /Tích hợp sẵn/ })).toBeInTheDocument();
+    const source = openFacet('Nguồn');
+    expect(within(source).getByRole('checkbox', { name: /Tích hợp sẵn/ })).toBeInTheDocument();
+    closeFacet();
 
     fireEvent.click(screen.getByRole('row', { name: 'Mở notify.send' }));
     const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });

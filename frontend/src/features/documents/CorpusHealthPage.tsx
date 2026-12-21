@@ -13,6 +13,7 @@ import { getDocumentHealth, ISSUE_KIND, type DocumentHealth } from '../../lib/v1
 import { DOCUMENT_STATUS, listCollections } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { HEAD_ROW, ROW } from './parts';
+import { Table } from '../../design-system/Table';
 
 /*
  * RG-09 "Sức khoẻ kho tài liệu" (docs/design/documents.md §9.3): the Data Space's documents
@@ -166,7 +167,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border bg-card">
-              <table className="w-full border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className={HEAD_ROW}>
                     <th className={HEAD}>Loại</th>
@@ -193,7 +194,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </section>
@@ -208,8 +209,8 @@ function Health({ health: h }: { health: DocumentHealth }) {
             Không tài liệu nào có vấn đề mở hay trang không dùng được.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <table className="w-full border-collapse">
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className={HEAD_ROW}>
                   <th className={HEAD}>Tài liệu</th>
@@ -260,7 +261,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </section>

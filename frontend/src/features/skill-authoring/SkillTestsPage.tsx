@@ -22,6 +22,7 @@ import {
 } from '../../lib/v1/skillAuthoring';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P03 · Kiểm định kỹ năng" (2294:18369, UC-03-04): the skill's test cases run on locked data
@@ -203,7 +204,7 @@ function Tests({ initial }: { initial: SkillTestRun }) {
         <section className="flex min-w-0 flex-1 flex-col gap-da-lg pl-da-3xl pr-da-2xl pt-da-xl">
           {error && <Notice tone="error">{error}</Notice>}
           <TableToolbar view={cases} placeholder="Tìm ca kiểm thử…" searchLabel="Tìm ca kiểm thử" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={cases} column="name" className="px-da-lg py-da-md font-normal">
@@ -257,12 +258,13 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                       c.name
                     ) : (
                       <Button
+                        wrap
                         kind="ghost"
                         size="sm"
                         type="button"
                         aria-pressed={c.id === failure?.case_id}
                         onClick={() => setSelected(c.id)}
-                        className="text-left hover:underline"
+                        className="hover:underline"
                       >
                         {c.name}
                       </Button>
@@ -294,7 +296,7 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={cases} />
         </section>
 

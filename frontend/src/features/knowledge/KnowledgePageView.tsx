@@ -30,6 +30,7 @@ import { KnowledgeLibraryPage } from './KnowledgeLibraryPage';
 import { KIND_LABEL, pageState } from './knowledgeLabels';
 import { RetirePageDialog } from './RetirePageDialog';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * Trang tri thức: KNOWLEDGE lists the pages, KNOWLEDGE/:id reads one (pattern G). The reader shows
@@ -342,7 +343,7 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
   return (
     <div className="flex flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm khẳng định…" searchLabel="Tìm khẳng định" />
-      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border">
+      <Table className="w-full border-collapse overflow-hidden rounded-md border border-border">
         <thead>
           <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="text" className="px-da-lg py-da-md font-normal">
@@ -392,7 +393,7 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );
@@ -478,10 +479,11 @@ function LinksCard({ page }: { page: KnowledgePage }) {
               </span>
               {l.page_id ? (
                 <Button
+                  wrap
                   kind="ghost"
                   size="sm"
                   onClick={() => navigate('data', 'KNOWLEDGE', l.page_id ?? undefined)}
-                  className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
+                  className="px-0 py-0 text-foreground underline-offset-2 hover:underline"
                 >
                   {l.title}
                 </Button>

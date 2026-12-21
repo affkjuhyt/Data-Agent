@@ -61,7 +61,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
 | DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
 | DF-27 | Khung chỉ tiêu nguyên tử/phái sinh: metric nguyên tử = hàm tổng hợp(cột) + caliber, phái sinh = nguyên tử + kỳ thống kê | data | | todo | Tham chiếu qData (`docs/research/qdata/warehouse-modeling.md`); làm giàu metric có phiên bản hiện có |
-| DF-28 | Hạn định nghiệp vụ — pha 2B (FE): màn quản lý (`ManagePage`) + bộ dựng cây điều kiện (lá định kiểu + AND/OR/NOT, không SQL thô) + ô chọn hạn định trên trình sửa chỉ số | ui | | todo | Backend 2A + dogfood DS-AW đã xong (REST `/v1/business-conditions`, chứng nhận qua inbox, receipt `business_condition_version_ids`, Actual/Budget của DS-AW qua hạn định có tên). Spec `docs/specs/2026-12-21-df-28-pha-2-business-conditions.md`; lồng hạn định + segment theo ngày hoãn (Đ1, Đ2) |
 | DF-30 | Quét nguồn ghi diff schema thành câu chữ và đếm theo từng lượt (instance-per-run) | data | | todo | Tham chiếu qData (`catalog-metadata.md`: McTableLog/McColumnLog); nay chỉ cập nhật trạng thái cột |
 | DF-31 | Khám phá dữ liệu theo pha "dò → hàng chờ → steward duyệt" trước khi bảng vào ngữ cảnh | data | | todo | Tham chiếu qData (`catalog-metadata.md` discovery); BR-102 nay bật bảng thủ công |
 | DF-32 | Publish bảng thành Data API: route động + hợp đồng tham số bind an toàn, hợp consumer P06 | data | | todo | Tham chiếu qData (`data-assets-api.md`: DsApi/SqlBuilderUtil); P06 là pha thiết kế, không phải ID |
@@ -158,7 +157,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
 | UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
 | UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
-| UI-36 | Tạo và sửa chiều, measure của thực thể | api, ui | | todo | Thực thể đã tạo, sửa, ngừng dùng qua duyệt (D111); chiều và measure vẫn chỉ nạp bằng YAML |
 
 ## 8. Đánh giá
 

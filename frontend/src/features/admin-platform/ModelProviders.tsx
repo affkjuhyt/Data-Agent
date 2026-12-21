@@ -33,6 +33,7 @@ import {
 } from '../../lib/v1/adminPlatform';
 import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
 import { formatHour, formatLatency, pct } from './format';
+import { Table } from '../../design-system/Table';
 
 type StatusTone = ComponentProps<typeof StatusChip>['tone'];
 
@@ -316,8 +317,8 @@ function ProviderTable({
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm provider…" searchLabel="Tìm provider" />
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full border-collapse">
+      <div className="overflow-hidden rounded-md border border-border">
+        <Table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border bg-subtle">
               <SortableTh view={view} column="name" className={TH}>
@@ -388,7 +389,7 @@ function ProviderTable({
             })}
             {view.total === 0 && tableEmptyRow(7)}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </div>
@@ -424,8 +425,8 @@ function RoutingTable({ entries, full = false }: { entries: RoutingLogEntry[]; f
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm tác vụ, lý do…" searchLabel="Tìm trong nhật ký" />
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full border-collapse">
+      <div className="overflow-hidden rounded-md border border-border">
+        <Table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border bg-subtle">
               <SortableTh view={view} column="at" className={TH}>
@@ -474,7 +475,7 @@ function RoutingTable({ entries, full = false }: { entries: RoutingLogEntry[]; f
             })}
             {view.total === 0 && tableEmptyRow(full ? 6 : 5)}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </div>

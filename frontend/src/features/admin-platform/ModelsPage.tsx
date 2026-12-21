@@ -40,6 +40,7 @@ import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
 import { formatHour, formatLatency, pct } from './format';
 import { Dialog } from '../../design-system/Dialog';
 import { AddProviderDialog, ProvidersTab, RoutingLogTab } from './ModelProviders';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P11 · Mô hình & chính sách AI" (UC-11-05 and UC-11-04) as four tabs (2436:15566): which
@@ -315,7 +316,7 @@ function PolicyEditor({ policy }: { policy: AiPolicy }) {
           Lưu chính sách
         </Button>
       </div>
-      <table className="w-full border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <th className="px-da-lg py-da-md font-normal">Quy định</th>
@@ -349,7 +350,7 @@ function PolicyEditor({ policy }: { policy: AiPolicy }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
@@ -386,7 +387,7 @@ function ModelRoutesTable({
       {() => (
         <div className="flex flex-col gap-da-lg">
           <TableToolbar view={view} placeholder="Tìm tác vụ, mô hình…" searchLabel="Tìm tác vụ" />
-          <table className="w-full border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={view} column="task" className="px-da-lg py-da-md font-normal">
@@ -451,7 +452,7 @@ function ModelRoutesTable({
               ))}
               {view.total === 0 && tableEmptyRow(6)}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </div>
       )}

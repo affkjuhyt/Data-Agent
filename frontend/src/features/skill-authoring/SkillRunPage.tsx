@@ -23,6 +23,7 @@ import { ExternalFactorsView } from './ExternalFactorsView';
 import { Waterfall } from './Waterfall';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * Running a skill directly (UC-03-01, UC-03-02). The skill's run form decides the screen:
@@ -241,7 +242,7 @@ function ContributionTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm đóng góp…" searchLabel="Tìm đóng góp" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="label" className="px-da-lg py-da-md font-normal">
@@ -272,7 +273,7 @@ function ContributionTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
@@ -292,7 +293,7 @@ function Outcome({ outcome }: { outcome: NonNullable<SkillRun['outcome']> }) {
         </p>
       )}
       {outcome.figures.length > 0 && (
-        <table className="w-full table-fixed border-collapse">
+        <Table className="w-full border-collapse">
           <tbody>
             {outcome.figures.map((f) => (
               <tr key={f.label} className="border-b border-border">
@@ -301,7 +302,7 @@ function Outcome({ outcome }: { outcome: NonNullable<SkillRun['outcome']> }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </>
   );

@@ -51,6 +51,7 @@ import { SuggestedQuestions } from './SuggestedQuestions';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * One agent, addressed /agents/agent/<id>, with the tabs of the P13 agent frames: "Cấu hình"
@@ -719,7 +720,7 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm lượt chạy…" searchLabel="Tìm lượt chạy" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh
@@ -749,11 +750,12 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
                 <td className="px-da-lg py-[9px] text-muted-foreground da-mono">{run.code}</td>
                 <td className="px-da-lg py-[9px]">
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     type="button"
                     onClick={() => onOpen(run.id)}
-                    className="text-left text-foreground hover:underline"
+                    className="text-foreground hover:underline"
                   >
                     {run.title}
                   </Button>
@@ -765,7 +767,7 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
@@ -793,7 +795,7 @@ function TriggerTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm trigger…" searchLabel="Tìm trigger" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="kind" className="px-da-lg py-da-md font-normal">
@@ -839,7 +841,7 @@ function TriggerTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

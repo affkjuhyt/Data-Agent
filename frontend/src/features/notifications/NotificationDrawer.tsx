@@ -237,6 +237,7 @@ function NotificationGroups({
               return (
                 <li key={item.id}>
                   <Button
+                    wrap
                     kind="ghost"
                     onClick={() => onOpen(item)}
                     className={cn(

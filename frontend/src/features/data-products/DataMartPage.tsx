@@ -538,12 +538,13 @@ function StarModel({
           ))}
         </svg>
         <Button
+          wrap
           kind="secondary"
           size="sm"
           type="button"
           aria-pressed={selected === 'fact'}
           aria-label={`Bảng sự kiện ${mart.fact.name}`}
-          className="h-auto absolute text-left"
+          className="absolute"
           style={layout.fact}
           onClick={() => onSelect('fact')}
         >
@@ -553,6 +554,7 @@ function StarModel({
           const suggested = dimension.suggested && mart.suggestion;
           return (
             <Button
+              wrap
               kind="secondary"
               size="sm"
               key={`${dimension.name}-${index}`}
@@ -561,7 +563,7 @@ function StarModel({
               aria-label={
                 suggested ? `${dimension.name}: chiều agent gợi ý, xem đề xuất` : dimension.name
               }
-              className="h-auto absolute text-left"
+              className="absolute"
               style={{ ...layout.slots[index], width: DIM_WIDTH }}
               onClick={() => (suggested ? onSuggestion() : onSelect(dimension.name))}
             >
@@ -608,7 +610,8 @@ function TableBox({
       {table.lines.map((line) => (
         <p
           key={line}
-          className="whitespace-nowrap px-[10px] py-[3px] text-muted-foreground da-caption"
+          title={line}
+          className="truncate px-[10px] py-[3px] text-muted-foreground da-caption"
         >
           {line}
         </p>

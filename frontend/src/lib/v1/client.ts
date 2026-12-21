@@ -152,13 +152,20 @@ async function failure(res: Response): Promise<V1Error> {
 /*
  * DF-18 (A1.5, AUD-09): the api refuses a PATCH of a context asset without If-Match (428) and one
  * over a version someone else changed (412). The ETag of the last GET of each path is kept, and a
- * PATCH of that path sends it; a write forgets it, so the next edit reads again. A PATCH of a
+ * PATCH of that path sends it (a POST to an entity's /parts sends the entity's); a write forgets it, so the next edit reads again. A PATCH of a
  * path this tab never read reads it first: the server's check then guards the edit from that read.
  */
 const etags = new Map<string, string>();
 // Paths below ROOT (which ends in /v1), as kernel/etag.py REQUIRED lists them.
 const IF_MATCH_REQUIRED =
-  /^\/(pipelines|data-products|datasets|metrics|entities|workspaces|sources|connections|collections|agents|agent-templates)\/[^/:]+$/;
+  /^\/(pipelines|data-products|datasets|metrics|entities|workspaces|sources|connections|collections|agents|agent-templates|business-conditions)\/[^/:]+$/;
+
+/** The path whose ETag a write is checked against: a PATCH's own, an entity's for its /parts. */
+function guardedPath(method: string, path: string): string | null {
+  if (method === 'PATCH') return path;
+  if (method === 'POST') return /^(\/entities\/[^/:]+)\/parts$/.exec(path)?.[1] ?? null;
+  return null;
+}
 
 async function readTag(request: Request, path: string): Promise<string | null> {
   const headers = new Headers({ Accept: 'application/json' });
@@ -169,6 +176,14 @@ async function readTag(request: Request, path: string): Promise<string | null> {
   const url = `${new URL(request.url).origin}${ROOT}${path}`;
   const res = await globalThis.fetch(new Request(url, { headers }));
   return res.ok ? res.headers.get('ETag') : null;
+}
+
+// Told of every successful write, so the query cache (queryClient.ts) never outlives one. These
+// POSTs only read (a query run, an explore query, a preview), and run on every shelf change.
+const READ_POSTS = /^\/(query-runs|explore\/queries)$|:preview$/;
+let written: () => void = () => undefined;
+export function onWrite(listener: () => void): void {
+  written = listener;
 }
 
 const v1Middleware: Middleware = {
@@ -183,8 +198,8 @@ const v1Middleware: Middleware = {
     if (dataSpace && !headers.has('X-Data-Space')) headers.set('X-Data-Space', dataSpace);
     if (request.method === 'POST' && !headers.has('Idempotency-Key'))
       headers.set('Idempotency-Key', crypto.randomUUID());
-    const path = pathname.slice(ROOT.length);
-    if (request.method === 'PATCH' && !headers.has('If-Match')) {
+    const path = guardedPath(request.method, pathname.slice(ROOT.length));
+    if (path && !headers.has('If-Match')) {
       const tag =
         etags.get(path) ?? (IF_MATCH_REQUIRED.test(path) ? await readTag(request, path) : null);
       if (tag) headers.set('If-Match', tag);
@@ -192,11 +207,15 @@ const v1Middleware: Middleware = {
     return request;
   },
   async onResponse({ request, response }) {
-    const path = new URL(request.url).pathname.slice(ROOT.length);
+    const requested = new URL(request.url).pathname.slice(ROOT.length);
+    const path = guardedPath(request.method, requested) ?? requested;
     if (response.ok) {
       const tag = response.headers.get('ETag');
       if (request.method === 'GET' && tag) etags.set(path, tag);
-      else if (request.method !== 'GET') etags.delete(path);
+      else if (request.method !== 'GET') {
+        etags.delete(path);
+        if (!READ_POSTS.test(path)) written();
+      }
       return undefined;
     }
     // A stale tag would refuse every retry: the next write reads the resource again.

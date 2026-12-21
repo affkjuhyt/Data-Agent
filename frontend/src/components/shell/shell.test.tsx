@@ -311,15 +311,38 @@ describe('AreaSidebar', () => {
     expect(screen.getByText('Toàn tổ chức')).toBeInTheDocument();
   });
 
-  it('lists the area pages with the pages that hang off them', () => {
-    render(sidebar());
+  it("opens the open page's section, folds the others, and remembers what was opened", () => {
+    window.localStorage.removeItem('da.sidebar.open.data');
+    const { unmount } = render(sidebar());
     expect(screen.getByRole('link', { name: 'SQL' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Pipelines' })).toHaveAttribute(
       'href',
       '/data/pipelines',
     );
-    expect(screen.getByRole('link', { name: 'Lineage' })).toHaveAttribute('href', '/data/lineage');
+    expect(screen.getByRole('button', { name: 'Chuẩn bị' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const sources = screen.getByRole('button', { name: 'Nguồn' });
+    expect(sources).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Lượt nạp' })).toBeNull();
+    fireEvent.click(sources);
     expect(screen.getByRole('link', { name: 'Lượt nạp' })).toBeInTheDocument();
+    unmount();
+    render(sidebar());
+    expect(screen.getByRole('link', { name: 'Lượt nạp' })).toBeInTheDocument();
+    window.localStorage.removeItem('da.sidebar.open.data');
+  });
+
+  it("shows a page's sub-pages only while it or one of them is open", () => {
+    const { rerender } = render(sidebar());
+    expect(screen.queryByRole('link', { name: 'Lệch cấu trúc' })).toBeNull();
+    rerender(sidebar({ page: 'DRIFT' }));
+    expect(screen.getByRole('link', { name: 'Lệch cấu trúc' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Bản ghi lỗi' })).toBeInTheDocument();
   });
 
   it('lights the page a detail screen belongs to', () => {
@@ -338,9 +361,13 @@ describe('AreaSidebar', () => {
 
   it('shows whoever prepares data every page of Agents, and someone who asks the short list', () => {
     const { unmount } = render(sidebar({ area: 'agents', page: 'TEAM' }));
+    for (const section of screen.getAllByRole('button', { expanded: false })) {
+      if (!section.textContent?.includes('AdventureWorks')) fireEvent.click(section);
+    }
     expect(screen.getByRole('link', { name: 'Agent → Agent' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Vận hành' })).toBeInTheDocument();
     unmount();
+    window.localStorage.removeItem('da.sidebar.open.agents');
     render(sidebar({ area: 'data', page: 'UPLOAD', surface: 'ask' }));
     expect(screen.queryByRole('link', { name: 'SQL' })).toBeNull();
   });

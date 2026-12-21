@@ -25,6 +25,7 @@ import {
   type ApiSourceConfig,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Dữ liệu · Kết nối API" (2083:6509, UC-04-01 for the REST connector): four steps —
@@ -236,6 +237,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
           {STEPS.map((s, i) => (
             <li key={s.value}>
               <Button
+                wrap
                 kind="secondary"
                 aria-current={step === s.value ? 'step' : undefined}
                 onClick={() => setStep(s.value)}
@@ -420,7 +422,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                   searchLabel="Tìm trường"
                 />
                 <div className="overflow-hidden rounded-md border border-border bg-card">
-                  <table className="w-full table-fixed border-collapse">
+                  <Table className="w-full border-collapse">
                     <thead>
                       <tr className="bg-subtle text-left text-muted-foreground da-label">
                         <SortableTh
@@ -456,9 +458,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                     <tbody>
                       {mappingView.rows.map((m) => (
                         <tr key={m.path} className="border-t border-border">
-                          <td className="truncate px-da-md py-da-sm text-foreground da-mono">
-                            {m.path}
-                          </td>
+                          <td className="px-da-md py-da-sm text-foreground da-mono">{m.path}</td>
                           <td className="px-da-md py-da-xs">
                             <Input
                               className="w-full"
@@ -482,7 +482,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Table>
                 </div>
                 <TablePager view={mappingView} />
               </>

@@ -113,6 +113,7 @@ function detailFixture(m: Fixture): Schemas['MetricDetail'] {
         expression: `${m.code} = …`,
         description: 'Định nghĩa đầy đủ ở trang Chỉ số · Định nghĩa.',
         change_note: 'Phiên bản hiện hành',
+        business_condition_codes: [],
         status: m.status === 'certified' ? 'certified' : 'draft',
         additivity: 'none',
         allowed_dimensions: [],

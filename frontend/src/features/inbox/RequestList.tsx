@@ -29,6 +29,7 @@ export function RequestList({
         const active = request.id === activeId || request.source_ref === activeId;
         return (
           <Button
+            wrap
             key={request.id}
             kind="ghost"
             aria-current={active ? 'page' : undefined}

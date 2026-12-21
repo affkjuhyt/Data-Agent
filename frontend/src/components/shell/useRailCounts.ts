@@ -37,6 +37,8 @@ import { listGlossary } from '../../lib/v1/semanticLayer';
  * only be refused, one 403 per visit.
  */
 type Counter = () => Promise<number>;
+// One read per list of the area: going back and forth between areas must not read them all again.
+const RAIL_COUNTS_FRESH_MS = 5 * 60_000;
 const count =
   <T>(load: () => Promise<{ items: T[] }>, keep: (item: T) => boolean = () => true): Counter =>
   async () =>
@@ -112,7 +114,7 @@ export function useRailCounts(
           return next;
         }
       : null,
-    { keepPrevious: false },
+    { keepPrevious: false, freshFor: RAIL_COUNTS_FRESH_MS },
   );
   const counts = counters && enabled ? (read.data ?? {}) : {};
   return counts;

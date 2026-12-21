@@ -46,6 +46,7 @@ function version(
     time_dimension_id: null,
     dimension_labels: ['vùng', 'chi nhánh', 'sản phẩm', 'phân khúc', 'kỳ'],
     change_note: note,
+    business_condition_codes: [],
     status,
     certified_at: status === 'certified' || status === 'superseded' ? at : null,
     certified_by_name: status === 'certified' ? 'Phạm Đức Long' : null,
@@ -94,6 +95,10 @@ export function createMetricHandlers() {
   return [
     // AN-07: no identity among the fixture's metrics.
     http.get('*/v1/metric-tree', () => HttpResponse.json({ identities: [] })),
+    // DF-28: the metric dialogs offer named business conditions (none in this fixture).
+    http.get('*/v1/business-conditions', () =>
+      HttpResponse.json({ items: [], next_page_token: '' }),
+    ),
     http.get('*/v1/metrics/:id', ({ params }) => {
       // "v3.1 · Trạng thái · Thiếu quyền" (2076:5267): a metric over a Data Space the user is not in.
       if (params.id === 'metric-cost-of-risk')

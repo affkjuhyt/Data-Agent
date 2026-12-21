@@ -16,6 +16,7 @@ import {
   updateDataElement,
 } from '../../lib/v1/semanticLayer';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * DF-36: chuẩn kiểu dữ liệu nghiệp vụ dùng lại ("data element") — khai một chỗ miền giá trị (kiểu,
@@ -183,7 +184,7 @@ export default function DataElementsPage() {
           {() => (
             <>
               <TableToolbar view={view} placeholder="Tìm mã, tên…" searchLabel="Tìm chuẩn kiểu" />
-              <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+              <Table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
                 <thead>
                   <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -223,16 +224,17 @@ export default function DataElementsPage() {
                     >
                       <td className="px-da-sm py-[7px]">
                         <Button
+                          wrap
                           kind="ghost"
                           size="sm"
                           type="button"
                           onClick={() => setPicked(d.id)}
-                          className="da-mono text-left hover:underline"
+                          className="da-mono hover:underline"
                         >
                           {d.code}
                         </Button>
                       </td>
-                      <td className="truncate px-da-sm py-[7px]">
+                      <td className="px-da-sm py-[7px]">
                         {d.name} <span className="text-muted-foreground">{domainText(d)}</span>
                       </td>
                       <td className="px-da-sm py-[7px] da-mono">{d.base_type}</td>
@@ -244,7 +246,7 @@ export default function DataElementsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </>
           )}

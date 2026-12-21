@@ -20,6 +20,7 @@ import {
   type NotificationPreferences,
 } from '../../lib/v1/adminPlatform';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P08 · Cài đặt · Thông báo" (2272:16341, UC-08-07): which events reach the user on which
@@ -68,7 +69,7 @@ function EventsTable({
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm loại sự kiện…" searchLabel="Tìm loại sự kiện" />
       <div className="overflow-hidden rounded-md border border-border">
-        <table className="w-full border-collapse">
+        <Table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-border bg-background text-muted-foreground da-caption">
               <SortableTh
@@ -120,7 +121,7 @@ function EventsTable({
             ))}
             {view.total === 0 && tableEmptyRow(1 + CHANNELS.length)}
           </tbody>
-        </table>
+        </Table>
       </div>
       <TablePager view={view} />
     </div>

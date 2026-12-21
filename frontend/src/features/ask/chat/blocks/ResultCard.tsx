@@ -11,6 +11,7 @@ import { DataGrid } from '../../components/DataGrid';
 import type { ReadingChip } from '../../interpretation';
 import { useOpenTurnPanel } from '../../hooks/useTurnPanel';
 import type { ChartSpec } from '../../types';
+import { Table } from '../../../../design-system/Table';
 
 /*
  * The answer's result as one card: the chart or its table (a toggle), and a toolbar —
@@ -44,8 +45,8 @@ function DocumentTable({
   );
   const align = (c: string) => (numeric[c] ? 'text-right da-mono' : 'text-left');
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse da-table">
+    <div>
+      <Table className="w-full border-collapse da-table">
         <thead>
           <tr>
             {columns.map((c) => (
@@ -72,7 +73,7 @@ function DocumentTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {rowCount != null && rowCount > rows.length && (
         <p className="m-0 mt-da-xs text-muted-foreground da-caption">
           {formatNumber(rows.length)} trong {formatNumber(rowCount)} dòng

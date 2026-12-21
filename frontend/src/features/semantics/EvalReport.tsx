@@ -2,6 +2,7 @@ import { Button } from '../../design-system/Button';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusChip } from '../../design-system/StatusChip';
 import type { ContextEval } from '../../lib/v1/semanticLayer';
+import { Table } from '../../design-system/Table';
 
 const RESULT = {
   published: { label: 'Được phát hành', tone: 'success' },
@@ -11,7 +12,7 @@ const RESULT = {
   failed: { label: 'Lỗi', tone: 'error' },
 } as const;
 const TABLE =
-  'w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small';
+  'w-full border-collapse overflow-hidden rounded-md border border-border da-body-small';
 const HEAD = 'border-b border-border bg-subtle text-left text-muted-foreground da-caption';
 const CELL = 'px-da-md py-[9px]';
 
@@ -60,7 +61,7 @@ export function EvalReport({
     <>
       <h2 className="text-foreground da-heading-3">Các lượt đánh giá</h2>
       <TableToolbar view={runs} placeholder="Tìm lượt đánh giá…" searchLabel="Tìm lượt đánh giá" />
-      <table aria-label="Các lượt đánh giá" className={TABLE}>
+      <Table aria-label="Các lượt đánh giá" className={TABLE}>
         <thead>
           <tr className={HEAD}>
             <SortableTh
@@ -121,7 +122,7 @@ export function EvalReport({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {evaluation.runs.length === 0 && (
         <p className="text-muted-foreground da-body-small">{noRuns}</p>
       )}
@@ -130,7 +131,7 @@ export function EvalReport({
         Câu trả lời sai ở lượt {evaluation.latest_run_label}
       </h2>
       <TableToolbar view={misses} placeholder="Tìm câu sai…" searchLabel="Tìm câu sai" />
-      <table aria-label="Câu sai" className={TABLE}>
+      <Table aria-label="Câu sai" className={TABLE}>
         <thead>
           <tr className={HEAD}>
             <SortableTh view={misses} column="question" className="px-da-md py-da-sm font-normal">
@@ -169,7 +170,7 @@ export function EvalReport({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={misses} />
     </>
   );

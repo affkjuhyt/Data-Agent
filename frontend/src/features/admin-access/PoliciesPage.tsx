@@ -92,7 +92,7 @@ function PolicyList() {
               />
               <RecordTable
                 view={view}
-                className="w-full table-fixed border-collapse"
+                className="w-full border-collapse"
                 rowClassName="border-b border-border align-middle hover:bg-subtle"
                 rowKey={(policy) => policy.id}
                 columns={[
@@ -101,10 +101,11 @@ function PolicyList() {
                     header: 'Chính sách',
                     cell: (policy) => (
                       <Button
+                        wrap
                         kind="ghost"
                         size="sm"
                         type="button"
-                        className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
+                        className="flex min-w-0 flex-col gap-[2px]"
                         onClick={() => navigate('admin', 'POLICIES', policy.id)}
                       >
                         <span className="truncate text-foreground da-body-strong">

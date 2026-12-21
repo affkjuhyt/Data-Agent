@@ -12,6 +12,7 @@ import { listRuns } from '../../lib/v1/api';
 import type { AgentRun } from '../../lib/v1/types';
 import { useV1 } from '../../lib/v1/useV1';
 import { matchesFilter, runDuration, runStatus, shortCost, type RunFilter } from './runStatus';
+import { Table } from '../../design-system/Table';
 
 /*
  * "v3.1 · Lượt chạy · danh sách" (2060:1627, UC-13-06): every run of every agent — who started
@@ -115,7 +116,7 @@ export default function RunsPage() {
       >
         {() => (
           <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <table className="w-full table-fixed border-collapse">
+            <Table className="w-full border-collapse">
               <thead>
                 <tr className="bg-subtle text-left text-muted-foreground da-label">
                   <SortableTh
@@ -190,14 +191,14 @@ export default function RunsPage() {
                       className="cursor-pointer border-t border-border hover:bg-subtle focus-visible:bg-subtle"
                     >
                       <td className="px-da-lg py-da-md text-foreground da-mono">{run.code}</td>
-                      <td className="truncate px-da-md py-da-md text-foreground da-body-small">
+                      <td className="px-da-md py-da-md text-foreground da-body-small">
                         {run.title}
                       </td>
                       <td className="px-da-md py-da-md">
                         <AgentChip name={run.agent_name} status={status.chip} />
                       </td>
                       {showInitiator && (
-                        <td className="truncate px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
+                        <td className="px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
                           {run.initiated_label}
                         </td>
                       )}
@@ -238,7 +239,7 @@ export default function RunsPage() {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
       </AsyncRegion>

@@ -31,6 +31,7 @@ import {
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { dayMonth, isoDay } from './format';
 import { DateField } from '../../design-system/DateField';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P11 · Kiểm toán" (2306:19586, UC-11-03): the append-only audit log and the security events.
@@ -196,7 +197,7 @@ function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
             placeholder="Tìm trong nhật ký…"
             searchLabel="Tìm trong nhật ký"
           />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh
@@ -260,7 +261,7 @@ function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
               ))}
               {view.total === 0 && tableEmptyRow(5)}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </div>
       )}
@@ -394,7 +395,7 @@ function SecurityEvents() {
       {() => (
         <div className="flex flex-col gap-da-lg">
           <TableToolbar view={view} placeholder="Tìm sự kiện…" searchLabel="Tìm sự kiện" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh
@@ -455,7 +456,7 @@ function SecurityEvents() {
               })}
               {view.total === 0 && tableEmptyRow(5)}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </div>
       )}

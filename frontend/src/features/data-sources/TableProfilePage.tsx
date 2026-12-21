@@ -22,6 +22,7 @@ import { ContractPanel } from '../data/ContractPanel';
 import { askInAnalyst } from '../ask/askInAnalyst';
 import { tableQuestion } from './tableQuestion';
 import { SubjectRequests } from '../inbox/SubjectRequests';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P04 · Nguồn · Hồ sơ bảng" (2280:16974, UC-04-02): the profile of one table — per column its
@@ -178,7 +179,7 @@ function ColumnsTable({ columns }: { columns: ColumnProfile[] }) {
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm cột…" searchLabel="Tìm cột" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh
@@ -224,8 +225,8 @@ function ColumnsTable({ columns }: { columns: ColumnProfile[] }) {
         <tbody>
           {view.rows.map((column) => (
             <tr key={column.name} className="border-b border-border">
-              <td className="truncate px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
-              <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+              <td className="px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
+              <td className="px-da-md py-[9px] text-muted-foreground da-mono">
                 {column.data_type}
               </td>
               <td
@@ -251,7 +252,7 @@ function ColumnsTable({ columns }: { columns: ColumnProfile[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

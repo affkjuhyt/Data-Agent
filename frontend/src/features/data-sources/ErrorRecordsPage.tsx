@@ -18,6 +18,7 @@ import {
   type ErrorRecordGroup,
 } from '../../lib/v1/sources';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P04 · Bản ghi lỗi" (2281:17467, UC-04-07): records a job could not load, grouped by cause.
@@ -177,7 +178,7 @@ function ErrorGroups({
         <div className="flex min-w-0 flex-1 flex-col gap-da-lg pl-da-3xl pr-da-2xl pt-da-xl">
           <h2 className="text-foreground da-heading-3">Gom theo nguyên nhân</h2>
           <TableToolbar view={view} placeholder="Tìm nguyên nhân…" searchLabel="Tìm nguyên nhân" />
-          <table className="w-full table-fixed border-collapse">
+          <Table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh view={view} className="w-[40px] py-da-md pl-da-lg font-normal">
@@ -214,10 +215,10 @@ function ErrorGroups({
                       <span className="sr-only">{group.cause}</span>
                     </Checkbox>
                   </td>
-                  <td className="truncate px-da-md py-[9px] text-foreground da-body-strong">
+                  <td className="px-da-md py-[9px] text-foreground da-body-strong">
                     {group.cause}
                   </td>
-                  <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+                  <td className="px-da-md py-[9px] text-muted-foreground da-mono">
                     {group.table_name}
                   </td>
                   <td className="px-da-md py-[9px] text-foreground da-mono">
@@ -226,7 +227,7 @@ function ErrorGroups({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </div>
         <aside

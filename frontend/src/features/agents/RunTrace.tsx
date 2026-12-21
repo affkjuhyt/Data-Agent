@@ -113,6 +113,7 @@ export function TraceWaterfall({
           return (
             <li key={step.seq}>
               <Button
+                wrap
                 kind="ghost"
                 size="sm"
                 type="button"

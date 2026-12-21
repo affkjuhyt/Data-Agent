@@ -78,6 +78,11 @@ Chứng nhận nhẹ như relationship (UC-07-03): gửi duyệt (`:submit`) đ�
 (bản cũ `superseded`), không chạy eval set vì hạn định chưa tác động cho tới khi một chỉ số trỏ nó. Số áp
 hạn định mang `qa.answer_receipt.business_condition_version_ids` — truy về đúng phiên bản định nghĩa.
 
+Màn **Hạn định** (`data/BUSINESS_CONDITIONS`, `features/semantics/BusinessConditionsPage`, mẫu A quản lý)
+dựng cây điều kiện bằng `ConditionTreeEditor` (lá `{dimension, op, values}` + nhánh `and`/`or`/`not`, không SQL
+thô), tạo bản nháp, gửi duyệt và ngừng dùng (lý do 409 hiện thành chữ); trình sửa chỉ số có ô chọn nhiều hạn
+định **certified** ghi vào `metric_version.business_condition_codes`.
+
 ### 3.2 Chuẩn kiểu dữ liệu nghiệp vụ (DF-36)
 
 Một **chuẩn kiểu dữ liệu nghiệp vụ** ("data element", `context.data_element`) khai **một chỗ** miền giá trị của

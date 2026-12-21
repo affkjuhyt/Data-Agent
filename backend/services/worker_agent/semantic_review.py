@@ -24,20 +24,24 @@ from __future__ import annotations
 
 import datetime
 import decimal
+import hashlib
+import json
 import logging
 import uuid
+from collections.abc import Iterator
 from typing import Any
 
-from sqlalchemy import ColumnElement, exists, select, update
+from sqlalchemy import ColumnElement, delete, exists, select, update
 
 from libs import clock
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.outbox_relay import Event, Handler
+from libs.sql_guard import dialect_of, expression_columns
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.eval_jobs.done import NO_SET, Done
-from services.worker_agent.query.executor import run_query
+from services.worker_agent.query.executor import QueryOutcome, run_query
 from services.worker_agent.semantic.loader import Overlay
 from services.worker_agent.sqlgen import verified
 from services.worker_agent.understand.text import find_period
@@ -439,6 +443,44 @@ async def _record_check(
         await session.execute(update(model).where(model.id == item_id).values(check_result=check))
 
 
+async def _readable(
+    event: Event, actor: uuid.UUID, dataset_id: uuid.UUID
+) -> tuple[catalog.Dataset, catalog.Source] | None:
+    """The dataset and the source it is read from, as `actor` sees them."""
+    from services.worker_agent.quality import _source
+
+    async with scoped_session("svc_catalog", event.org_id, actor) as session:
+        dataset = await session.get(catalog.Dataset, dataset_id)
+        source = await _source(session, dataset, event.org_id) if dataset else None
+        if source is not None:
+            session.expunge(source)
+    return (dataset, source) if dataset is not None and source is not None else None
+
+
+async def _read_one(
+    event: Event,
+    space_id: uuid.UUID,
+    actor: uuid.UUID,
+    dataset_id: uuid.UUID,
+    source: catalog.Source,
+    sql: str,
+) -> QueryOutcome:
+    """A read-only check query, run as `actor`: their column policies and masks apply."""
+    from services.worker_agent.questions import secrets
+
+    return await run_query(
+        org_id=event.org_id,
+        data_space_id=space_id,
+        principal_id=actor,
+        caller_kind="eval",
+        caller_id=dataset_id,
+        source=source,
+        sql=sql,
+        secrets=secrets(),
+        limit=1,
+    )
+
+
 async def _unique_keys(
     event: Event,
     space_id: uuid.UUID,
@@ -449,18 +491,11 @@ async def _unique_keys(
     would multiply the rows a join reads (fan-out). A side that cannot be read fails."""
     from sqlglot import exp
 
-    from libs.sql_guard import dialect_of
-    from services.worker_agent.quality import _source
-    from services.worker_agent.questions import secrets
-
     for dataset_id, columns in sides:
-        async with scoped_session("svc_catalog", event.org_id, actor) as session:
-            dataset = await session.get(catalog.Dataset, dataset_id)
-            source = await _source(session, dataset, event.org_id) if dataset else None
-            if source is not None:
-                session.expunge(source)
-        if dataset is None or source is None or not columns:
+        readable = await _readable(event, actor, dataset_id)
+        if readable is None or not columns:
             return _failed("Không đọc được bảng để kiểm khoá.")
+        dataset, source = readable
         keys = [exp.column(c, quoted=True) for c in columns]
         grouped = (
             exp.select(*keys)
@@ -473,17 +508,7 @@ async def _unique_keys(
             .from_(grouped.subquery("d"))
             .sql(dialect=dialect_of(source.kind))
         )
-        outcome = await run_query(
-            org_id=event.org_id,
-            data_space_id=space_id,
-            principal_id=actor,
-            caller_kind="eval",
-            caller_id=dataset_id,
-            source=source,
-            sql=sql,
-            secrets=secrets(),
-            limit=1,
-        )
+        outcome = await _read_one(event, space_id, actor, dataset_id, source, sql)
         if not outcome.ok or not outcome.rows:
             return _failed(f"Không kiểm được khoá {dataset.table_name}({', '.join(columns)}).")
         duplicated = int(outcome.rows[0][0] or 0)
@@ -491,6 +516,36 @@ async def _unique_keys(
             return _failed(
                 f"Khoá {dataset.display_name or dataset.table_name}({', '.join(columns)}) có"
                 f" {duplicated} giá trị lặp: nối theo khoá này sẽ nhân dòng."
+            )
+    return _passed()
+
+
+async def _expressions_run(
+    event: Event, row: context.SemanticEntity, actor: uuid.UUID, expressions: list[tuple[str, str]]
+) -> dict[str, Any]:
+    """Each part's expression (code, SQL) runs on the entity's table: `SELECT <expr> … LIMIT 1`."""
+    import sqlglot
+    from sqlglot import exp
+
+    if not expressions:
+        return _passed()
+    readable = await _readable(event, actor, row.primary_dataset_id)
+    if readable is None:
+        return _failed("Không đọc được bảng để kiểm biểu thức.")
+    dataset, source = readable
+    dialect = dialect_of(source.kind)
+    table = exp.table_(dataset.table_name, db=dataset.schema_name, quoted=True)
+    for code, expression in expressions:
+        try:
+            sql = exp.select(expression, dialect=dialect).from_(table).limit(1).sql(dialect=dialect)
+        except sqlglot.errors.ParseError as exc:
+            error: str | None = str(exc)
+        else:
+            outcome = await _read_one(event, row.data_space_id, actor, dataset.id, source, sql)
+            error = None if outcome.ok else outcome.error or outcome.status
+        if error is not None:
+            return _failed(
+                f"Biểu thức của {code} không chạy được trên {dataset.table_name}: {error}"
             )
     return _passed()
 
@@ -639,15 +694,14 @@ async def _in_use(session: Any, row: context.SemanticEntity) -> bool:
     )
 
 
-async def _entity_checked(
+async def _grain_check(
     event: Event,
     row: context.SemanticEntity,
     actor: uuid.UUID,
     dataset_id: uuid.UUID,
     keys: list[str],
-) -> bool:
-    """The table is of the Data Space and no other live entity's, and the key repeats no value.
-    The result is kept on the row; a failed one ends the change waiting, with no proposal."""
+) -> dict[str, Any]:
+    """The table is of the Data Space and no other live entity's, and the key repeats no value."""
     async with scoped_session(ROLE, event.org_id) as session:
         in_space = await session.scalar(
             select(catalog.Dataset.id).where(
@@ -657,11 +711,14 @@ async def _entity_checked(
         )
         holder = await session.scalar(_table_holder(row, dataset_id))
     if in_space is None:
-        check = _failed("Bảng không thuộc Data Space này.")
-    elif holder is not None:
-        check = _failed(f"Bảng đã là của thực thể {holder}.")
-    else:
-        check = await _unique_keys(event, row.data_space_id, actor, [(dataset_id, keys)])
+        return _failed("Bảng không thuộc Data Space này.")
+    if holder is not None:
+        return _failed(f"Bảng đã là của thực thể {holder}.")
+    return await _unique_keys(event, row.data_space_id, actor, [(dataset_id, keys)])
+
+
+async def _entity_checked(event: Event, row: context.SemanticEntity, check: dict[str, Any]) -> bool:
+    """The check is kept on the row; a failed one ends the change waiting, with no proposal."""
     passed = bool(check["passed"])
     async with scoped_session(ROLE, event.org_id) as session:
         await session.execute(
@@ -672,6 +729,208 @@ async def _entity_checked(
     if not passed:
         logger.info("worker-agent | entity %s fails its check: %s", row.id, check["reason"])
     return passed
+
+
+PARTS: dict[str, Any] = {
+    "dimensions": context.SemanticDimension,
+    "measures": context.SemanticMeasure,
+}
+# What a part keeps (the api's DimensionValues / MeasureValues) and, read by a certified or
+# pending_review metric version, what of it may still change.
+PART_FIELDS = {
+    "dimensions": ("name", "expression", "is_time"),
+    "measures": ("name", "expression", "aggregation", "additivity", "unit"),
+}
+UNLOCKED = {"dimensions": {"name"}, "measures": {"name", "unit"}}
+LOCKING_VERSIONS = ("certified", "pending_review")
+
+
+async def _parts_of(session: Any, entity_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
+    parts = {}
+    for kind, model in PARTS.items():
+        columns = [model.code, *(getattr(model, f) for f in PART_FIELDS[kind])]
+        found = await session.execute(
+            select(*columns).where(model.entity_id == entity_id).order_by(model.code)
+        )
+        parts[kind] = [dict(part) for part in found.mappings()]
+    return parts
+
+
+def _digest(parts: dict[str, list[dict[str, Any]]]) -> str:
+    """What a draft's create proposal showed: its accept must make live just that."""
+    canonical = json.dumps(parts, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _leaf_dimensions(node: Any) -> Iterator[str]:
+    if isinstance(node, dict):
+        if isinstance(leaf := node.get("leaf"), dict) and leaf.get("dimension"):
+            yield str(leaf["dimension"])
+        for child in node.get("children") or ():
+            yield from _leaf_dimensions(child)
+
+
+async def _parts_in_use(session: Any, row: context.SemanticEntity) -> tuple[set[str], set[str]]:
+    """The api's parts_in_use (context/common.py) again at apply, as a metric may have come to use
+    a part while its change waited: the codes locked (a certified or pending_review version reads
+    them) and held (anything would be left naming them: no removal)."""
+    dimension, measure = context.SemanticDimension, context.SemanticMeasure
+    dimensions: dict[uuid.UUID, str] = dict(
+        (
+            await session.execute(
+                select(dimension.id, dimension.code).where(dimension.entity_id == row.id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    measures: dict[uuid.UUID, str] = dict(
+        (await session.execute(select(measure.id, measure.code).where(measure.entity_id == row.id)))
+        .tuples()
+        .all()
+    )
+    measure_codes = {code.lower(): code for code in measures.values()}
+    dimension_codes = set(dimensions.values())
+    locked: set[str] = set()
+    held: set[str] = set()
+    metric, version = context.Metric, context.MetricVersion
+    versions = await session.execute(
+        select(
+            version.status,
+            version.expression,
+            version.filters,
+            version.allowed_dimensions,
+            version.time_dimension_id,
+        )
+        .join(metric, metric.id == version.metric_id)
+        .where(
+            metric.data_space_id == row.data_space_id,
+            metric.status != "retired",
+            version.status != "superseded",
+        )
+    )
+    for status, expression, filters, allowed, time_dimension in versions:
+        try:
+            read = {
+                measure_codes[c.lower()]
+                for c in expression_columns(expression)
+                if c.lower() in measure_codes
+            }
+        except ValueError:
+            read = set()
+        named = {
+            str(f.get("dimension")) for f in filters or [] if isinstance(f, dict)
+        } & dimension_codes
+        named |= {dimensions[d] for d in [*(allowed or []), time_dimension] if d in dimensions}
+        held |= read | named
+        if status in LOCKING_VERSIONS:
+            locked |= read | named
+    parts = {**dimensions, **measures}
+    synonym = context.Synonym
+    held.update(
+        parts[target]
+        for target in await session.scalars(
+            select(synonym.target_id).where(
+                synonym.data_space_id == row.data_space_id,
+                synonym.target_kind.in_(("dimension", "value", "measure")),
+                synonym.target_id.in_(parts),
+                synonym.status.in_(("active", "pending_review")),
+            )
+        )
+    )
+    condition, condition_version = context.BusinessCondition, context.BusinessConditionVersion
+    trees = await session.scalars(
+        select(condition_version.tree)
+        .join(condition, condition.id == condition_version.business_condition_id)
+        .where(
+            condition.data_space_id == row.data_space_id,
+            condition.status != "retired",
+            condition_version.status != "superseded",
+        )
+    )
+    for tree in trees:
+        held |= set(_leaf_dimensions(tree)) & dimension_codes
+    held.update(
+        dimensions[parent]
+        for parent in await session.scalars(
+            select(dimension.parent_dimension_id).where(
+                dimension.parent_dimension_id.in_(dimensions)
+            )
+        )
+    )
+    return locked, held
+
+
+async def _apply_parts(
+    session: Any,
+    row: context.SemanticEntity,
+    requested: dict[str, Any],
+    author: Any,
+    reviewer: uuid.UUID,
+) -> bool:
+    """Every op or none: each is checked against the rows first (an update's `before` still holds,
+    an added code is still free, a locked part changes only what it may, a held one stays)."""
+    locked, held = await _parts_in_use(session, row)
+    ops = [(kind, op) for kind in PARTS for op in requested.get(kind) or []]
+    for kind, op in ops:
+        model, code = PARTS[kind], op["code"]
+        if op["op"] == "add":
+            taken = await session.scalar(
+                select(
+                    exists().where(
+                        context.SemanticDimension.data_space_id == row.data_space_id,
+                        context.SemanticDimension.code == code,
+                    )
+                    | exists().where(
+                        context.SemanticMeasure.data_space_id == row.data_space_id,
+                        context.SemanticMeasure.code == code,
+                    )
+                )
+            )
+            if taken:
+                return False
+            continue
+        part = await session.scalar(
+            select(model).where(model.entity_id == row.id, model.code == code).with_for_update()
+        )
+        if part is None or (op["op"] == "remove" and code in held):
+            return False
+        if op["op"] == "update":
+            changed = _values(op).keys()
+            if any(getattr(part, f) != v for f, v in op["before"].items()):
+                return False
+            if code in locked and not changed <= UNLOCKED[kind]:
+                return False
+    now = _now()
+    for kind, op in ops:
+        model, code = PARTS[kind], op["code"]
+        where = (model.entity_id == row.id, model.code == code)
+        if op["op"] == "add":
+            session.add(
+                model(
+                    id=uuid7(),
+                    org_id=row.org_id,
+                    data_space_id=row.data_space_id,
+                    entity_id=row.id,
+                    code=code,
+                    created_by=uuid.UUID(str(author)) if author else reviewer,
+                    updated_by=reviewer,
+                    **_values(op),
+                )
+            )
+        elif op["op"] == "update":
+            await session.execute(
+                update(model)
+                .where(*where)
+                .values(**_values(op), updated_by=reviewer, updated_at=now)
+            )
+        else:
+            await session.execute(delete(model).where(*where))
+    return True
+
+
+def _values(op: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in op.items() if k not in ("op", "code", "before")}
 
 
 def marked(entity_id: uuid.UUID, key: str, value: Any) -> ColumnElement[bool]:
@@ -727,13 +986,20 @@ async def _open_entity(
 
 
 async def entity_created(event: Event) -> None:
-    """A draft sent to review. No standard set is run: an entity with no dimension or measure yet
-    changes no answer."""
+    """A draft sent to review, with the dimensions and measures it has now: their expressions run
+    as its key is checked, and the proposal shows them and their digest (they are written at once
+    on a draft, so its accept checks that they are still what the reviewer read)."""
     pending = await _pending_entity(event, "draft", "create")
     if pending is None:
         return
     row, actor = pending
-    if await _entity_checked(event, row, actor, row.primary_dataset_id, list(row.key_columns)):
+    async with scoped_session(ROLE, event.org_id) as session:
+        parts = await _parts_of(session, row.id)
+    check = await _grain_check(event, row, actor, row.primary_dataset_id, list(row.key_columns))
+    if check["passed"]:
+        expressions = [(p["code"], p["expression"]) for kind in PARTS for p in parts[kind]]
+        check = await _expressions_run(event, row, actor, expressions)
+    if await _entity_checked(event, row, check):
         await _open_entity(
             event,
             row,
@@ -745,24 +1011,47 @@ async def entity_created(event: Event) -> None:
                 "description": row.description,
                 "primary_dataset_id": str(row.primary_dataset_id),
                 "key_columns": list(row.key_columns),
+                **parts,
+                "parts_digest": _digest(parts),
             },
         )
 
 
 async def entity_change_requested(event: Event) -> None:
-    """An edit of an active entity; a new table or key is checked again here, its key's
-    uniqueness for the first time (the api cannot read the table)."""
+    """An edit of an active entity, or of its dimensions and measures (`action: parts`, each
+    expression added or changed run on its table); a new table or key is checked again here, its
+    key's uniqueness for the first time (the api cannot read the table)."""
     p = event.payload
-    pending = await _pending_entity(event, "active", "update")
+    action = p.get("action", "update")
+    pending = await _pending_entity(event, "active", action)
     if pending is None:
         return
-    (row, actor), after = pending, p["after"]
+    row, actor = pending
+    if action == "parts":
+        fields = p["fields"]
+        expressions = [
+            (op["code"], op["expression"])
+            for kind in PARTS
+            for op in fields[kind]
+            if "expression" in op
+        ]
+        if await _entity_checked(
+            event, row, await _expressions_run(event, row, actor, expressions)
+        ):
+            diff = {"action": "parts", **{kind: fields[kind] for kind in PARTS}}
+            await _open_entity(event, row, actor, "Sửa chiều, measure của thực thể", diff)
+        return
+    after = p["after"]
     if GRAIN & after.keys() and not await _entity_checked(
         event,
         row,
-        actor,
-        uuid.UUID(str(after.get("primary_dataset_id", row.primary_dataset_id))),
-        list(after.get("key_columns", row.key_columns)),
+        await _grain_check(
+            event,
+            row,
+            actor,
+            uuid.UUID(str(after.get("primary_dataset_id", row.primary_dataset_id))),
+            list(after.get("key_columns", row.key_columns)),
+        ),
     ):
         return
     diff = {
@@ -787,11 +1076,13 @@ async def _apply_entity(
     proposal_id: uuid.UUID,
     requested: dict[str, Any],
     accepted: bool,
+    reviewer: uuid.UUID,
 ) -> bool:
     """The decided change of a locked entity; False when the row moved on or the change no longer
     holds. Only the proposal of the change waiting ends it, whatever the outcome; a replayed
     decision of an older one changes nothing."""
-    if (row.pending_change or {}).get("proposal_id") != str(proposal_id):
+    waiting = row.pending_change or {}
+    if waiting.get("proposal_id") != str(proposal_id):
         return False
     row.pending_change = None
     action = requested.get("action")
@@ -802,11 +1093,15 @@ async def _apply_entity(
     if action == "create":
         if await session.scalar(_table_holder(row, row.primary_dataset_id)) is not None:
             return False
+        if _digest(await _parts_of(session, row.id)) != requested.get("parts_digest"):
+            return False
         row.status = "active"
     elif action == "retire":
         if await _in_use(session, row):
             return False
         row.status = "retired"
+    elif action == "parts":
+        return await _apply_parts(session, row, requested, waiting.get("requested_by"), reviewer)
     else:
         after = requested["after"]
         if row.updated_at != datetime.datetime.fromisoformat(requested["base_updated_at"]):
@@ -926,7 +1221,7 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             if entity is None:
                 return False
             if not await _apply_entity(
-                session, entity, proposal["id"], _requested(proposal), accepted
+                session, entity, proposal["id"], _requested(proposal), accepted, reviewer
             ):
                 return False
             if accepted:

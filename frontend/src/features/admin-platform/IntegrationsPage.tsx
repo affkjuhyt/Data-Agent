@@ -36,6 +36,7 @@ import { listDataSpaces } from '../../lib/v1/api';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { formatExpiry, pct } from './format';
 import { DateField } from '../../design-system/DateField';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P12 · Tích hợp · Client & sử dụng" (2306:20082, UC-12-01, UC-12-03, UC-12-04): the REST and
@@ -134,7 +135,7 @@ export default function IntegrationsPage() {
             {() => (
               <div className="flex flex-col gap-da-lg">
                 <TableToolbar view={view} placeholder="Tìm client…" searchLabel="Tìm client" />
-                <table className="w-full table-fixed border-collapse">
+                <Table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground da-caption">
                       <SortableTh
@@ -193,11 +194,12 @@ export default function IntegrationsPage() {
                         >
                           <td className="px-da-lg py-da-md">
                             <Button
+                              wrap
                               kind="ghost"
                               size="sm"
                               type="button"
                               onClick={() => setSelected(client.id)}
-                              className="flex w-full min-w-0 flex-col gap-[2px] text-left"
+                              className="flex w-full min-w-0 flex-col gap-[2px]"
                             >
                               <span className="truncate text-foreground da-body-strong">
                                 {client.name}
@@ -236,7 +238,7 @@ export default function IntegrationsPage() {
                     })}
                     {view.total === 0 && tableEmptyRow(6)}
                   </tbody>
-                </table>
+                </Table>
                 <TablePager view={view} />
               </div>
             )}

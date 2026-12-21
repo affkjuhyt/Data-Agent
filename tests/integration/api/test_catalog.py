@@ -670,6 +670,23 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
         assert clash.status_code == 409
 
 
+async def test_other_schemas_are_read_only_after_a_new_test(o: Org) -> None:
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o)
+        o.seed.conn.cursor().execute(
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now() WHERE id = %s",
+            (made["id"],),
+        )
+        url = f"/v1/sources/{made['id']}"
+        same = await api.patch(url, json={"scan_schemas": ["credit"]}, headers=h)
+        assert same.json()["status"] == "active"
+        # The account may write in the added schema: only a test tells.
+        wider = (await api.patch(url, json={"scan_schemas": ["credit", "sales"]}, headers=h)).json()
+        assert (wider["status"], wider["status_reason"]) == ("draft", "schemas_changed")
+        assert wider["last_checked_at"] is None
+
+
 async def test_the_chosen_sslmode_is_kept_and_changing_it_needs_a_new_test(o: Org) -> None:
     async with client(o) as api:
         h = o.headers("admin")

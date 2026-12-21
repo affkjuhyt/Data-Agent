@@ -32,6 +32,7 @@ import { forbiddenOf, AccessDenied } from '../access/AccessDenied';
 import { AddCaseDialog } from './AddCaseDialog';
 import { EvalTimeline } from './EvalTimeline';
 import { formatMeasure, formatThreshold, gateOf, rolloutStatus } from './format';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P13 · Đánh giá & triển khai" (2311:20138, UC-13-04/05): every deployment in progress, and for
@@ -621,7 +622,7 @@ function EvalTable({
         )}
       </div>
       <TableToolbar view={view} placeholder="Tìm tiêu chí…" searchLabel="Tìm tiêu chí" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="label" className="px-da-lg py-da-md font-normal">
@@ -666,7 +667,7 @@ function EvalTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
@@ -703,7 +704,7 @@ function LiveTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm chỉ số…" searchLabel="Tìm chỉ số chạy thật" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="metric" className="px-da-lg py-da-md font-normal">
@@ -734,7 +735,7 @@ function LiveTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );

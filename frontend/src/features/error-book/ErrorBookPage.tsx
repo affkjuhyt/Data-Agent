@@ -239,6 +239,7 @@ function EntryCard({
   return (
     <li>
       <Button
+        wrap
         kind="ghost"
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}

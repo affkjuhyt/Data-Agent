@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import AgentTeamPage from './AgentTeamPage';
+import { closeFacet, openFacet } from '../../test-utils/facets';
 
 const navigate = vi.fn();
 const held = vi.hoisted(() => ({ capabilities: new Set<string>() }));
@@ -66,12 +67,11 @@ describe('AgentTeamPage on ManagePage', () => {
   it('status filter counts', async () => {
     wrap();
     await rowOf('Agent Đối soát');
-    // A narrow screen (the test window) starts with the filters closed.
-    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
-    const facet = screen.getByRole('group', { name: 'Trạng thái' });
+    const facet = openFacet('Trạng thái');
     const running = within(facet).getByRole('checkbox', { name: 'Đang chạy' });
     expect(running.closest('div')).toHaveTextContent('2');
     fireEvent.click(running);
+    closeFacet();
     await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Agent Báo cáo' })).toBeNull());
     expect(screen.getByRole('row', { name: 'Mở Agent Giám sát rủi ro' })).toBeInTheDocument();
   });

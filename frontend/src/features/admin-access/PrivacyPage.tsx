@@ -32,6 +32,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateDsrDialog, DSR_KINDS } from './CreateDsrDialog';
 import { dayMonth } from './format';
 import { Unavailable } from '../../design-system/Unavailable';
+import { Table } from '../../design-system/Table';
 
 /*
  * Rail item "Quyền riêng tư" (UC-11-06). With an id it is "P11 · Yêu cầu của chủ thể dữ liệu"
@@ -120,7 +121,7 @@ function DsrList() {
           {() => (
             <div className="flex flex-col gap-da-lg">
               <TableToolbar view={view} placeholder="Tìm yêu cầu…" searchLabel="Tìm yêu cầu" />
-              <table className="w-full table-fixed border-collapse">
+              <Table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -165,10 +166,11 @@ function DsrList() {
                     <tr key={d.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
                         <Button
+                          wrap
                           kind="ghost"
                           size="sm"
                           type="button"
-                          className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
+                          className="flex min-w-0 flex-col gap-[2px]"
                           onClick={() => navigate('admin', 'PRIVACY', d.id)}
                         >
                           <span className="truncate text-foreground da-body-strong">{d.title}</span>
@@ -193,7 +195,7 @@ function DsrList() {
                   ))}
                   {view.total === 0 && tableEmptyRow(5)}
                 </tbody>
-              </table>
+              </Table>
               <TablePager view={view} />
             </div>
           )}
@@ -417,7 +419,7 @@ function FoundItemsTable({
   return (
     <div className="flex flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm nơi lưu…" searchLabel="Tìm nơi lưu" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} className="w-[40px] px-da-lg py-da-md">
@@ -477,7 +479,7 @@ function FoundItemsTable({
           })}
           {view.total === 0 && tableEmptyRow(4)}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

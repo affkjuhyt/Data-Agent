@@ -31,6 +31,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AGENT_KINDS, KIND_LABEL, type AgentKind } from '../agents/agentKind';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 type TemplateSummary = components['schemas']['TemplateSummary'];
 
@@ -279,6 +280,7 @@ export default function CreateAgentPage() {
                 {list.items.map((item) => (
                   <li key={item.id}>
                     <Button
+                      wrap
                       kind="ghost"
                       size="sm"
                       type="button"
@@ -364,7 +366,7 @@ function Proposal({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm phần…" searchLabel="Tìm phần đề xuất" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh
@@ -395,7 +397,7 @@ function Proposal({
             />
           ))}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
       <div className="flex flex-col gap-da-sm pt-[14px]">
         {proposal.warning && <p className="text-warning da-body-small">{proposal.warning}</p>}
@@ -448,6 +450,7 @@ function ProposalRow({
           />
         ) : (
           <Button
+            wrap
             kind="ghost"
             size="sm"
             type="button"
@@ -456,7 +459,7 @@ function ProposalRow({
               setEditing(true);
             }}
             aria-label={`Sửa ${line.label}: ${line.text}`}
-            className="w-full rounded-sm px-da-sm py-[3px] text-left text-foreground da-body-small hover:bg-subtle"
+            className="w-full rounded-sm px-da-sm py-[3px] text-foreground da-body-small hover:bg-subtle"
           >
             {line.text}
           </Button>

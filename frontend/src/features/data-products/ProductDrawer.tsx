@@ -18,6 +18,7 @@ import {
 } from '../../lib/v1/dataProducts';
 import { useV1 } from '../../lib/v1/useV1';
 import { versionLabel } from './format';
+import { Table } from '../../design-system/Table';
 
 /*
  * "Drawer · Chi tiết" of the product catalog, 420px on the right, with its four tabs: Contract
@@ -136,7 +137,7 @@ function ContractTab({
       {product.contract.length > 0 ? (
         <>
           <TableToolbar view={contract} placeholder="Tìm trường…" searchLabel="Tìm trường" />
-          <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-border da-caption">
+          <Table className="w-full border-separate border-spacing-0 overflow-hidden rounded-lg border border-border da-caption">
             <thead>
               <tr className="bg-subtle text-left text-muted-foreground da-label">
                 <SortableTh
@@ -182,7 +183,7 @@ function ContractTab({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={contract} />
         </>
       ) : (
@@ -271,7 +272,7 @@ function ConsumersTab({ product }: { product: DataProductDetail }) {
       {product.consumers.length > 0 && (
         <>
           <TableToolbar view={view} placeholder="Tìm Data Space…" searchLabel="Tìm Data Space" />
-          <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
+          <Table className="w-full border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
             <thead>
               <tr className="bg-subtle text-left text-muted-foreground da-label">
                 <SortableTh view={view} column="space" className="px-da-md py-da-sm font-medium">
@@ -308,7 +309,7 @@ function ConsumersTab({ product }: { product: DataProductDetail }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <TablePager view={view} />
         </>
       )}
@@ -342,7 +343,7 @@ function VersionsTab({ product }: { product: DataProductDetail }) {
   return (
     <div className="flex flex-col gap-da-md">
       <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản" />
-      <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
+      <Table className="w-full border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
         <thead>
           <tr className="bg-subtle text-left text-muted-foreground da-label">
             <SortableTh
@@ -386,7 +387,7 @@ function VersionsTab({ product }: { product: DataProductDetail }) {
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </div>
   );

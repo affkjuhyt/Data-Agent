@@ -22,6 +22,7 @@ import {
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P04 · Job nạp · Thiết lập" (2280:17217, UC-04-06), opened by "Tạo job" on Job nạp:
@@ -357,7 +358,7 @@ function JobForm({ candidates, initial }: { candidates: JobCandidate[]; initial:
                     placeholder="Tìm kiểm tra…"
                     searchLabel="Tìm kiểm tra"
                   />
-                  <table className="w-full table-fixed border-collapse">
+                  <Table className="w-full border-collapse">
                     <thead>
                       <tr className="border-b border-border text-left text-muted-foreground da-caption">
                         <SortableTh
@@ -393,7 +394,7 @@ function JobForm({ candidates, initial }: { candidates: JobCandidate[]; initial:
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Table>
                   <TablePager view={checksView} />
                 </>
               ) : (

@@ -608,7 +608,7 @@ async def _version_author(session: AsyncSession, version_id: uuid.UUID) -> uuid.
 def _apply_version_patch(row: context.MetricVersion, body: MetricVersionPatch) -> None:
     for name in body.model_fields_set:
         value = getattr(body, name)
-        if value is None and name in ("filters", "allowed_dimensions"):
+        if value is None and name in ("filters", "allowed_dimensions", "business_condition_codes"):
             value = []
         elif value is None and name not in _CLEARABLE:
             raise field_error(name, "Cannot be null.")

@@ -419,8 +419,8 @@ quyền) và `status` (mặc định các trạng thái còn chờ, một trạn
 
 ### 8.1 Thay đổi thực thể
 
-Thực thể (`context.semantic_entity`) chỉ đổi qua duyệt; agent và trình biên dịch chỉ đọc thực thể `active`. Bốn
-route của module `context`, năng lực `steward`:
+Thực thể (`context.semantic_entity`) chỉ đổi qua duyệt; agent và trình biên dịch chỉ đọc thực thể `active`, cùng
+chiều và measure của nó. Năm route của module `context`, năng lực `steward`:
 
 - `POST /v1/entities` (201): `{code, name, description?, primary_dataset_id, key_columns}`; dòng mới ở `draft`.
   Mã khớp `^[A-Za-z][A-Za-z0-9_]{1,63}$` và không bao giờ dùng lại (cả mã đã ngừng dùng); 1–8 cột khoá khác nhau
@@ -432,6 +432,19 @@ route của module `context`, năng lực `steward`:
 - `POST /v1/entities/{key}:retire`: `{reason}` 1–500 ký tự. Thực thể `active` vẫn `active` tới khi đề xuất được
   nhận (202); bản nháp không có thay đổi chờ thì ngừng dùng ngay, không qua đề xuất (200): nó chưa từng tới agent,
   bảng của nó được giải phóng, lý do vào nhật ký kiểm toán.
+- `POST /v1/entities/{key}/parts` (`updateEntityParts`, `If-Match` của thực thể bắt buộc, 428 khi thiếu):
+  `{dimensions: [op], measures: [op]}`, ít nhất một op, mỗi mã nhiều nhất một op trên cả hai danh sách (422). Op
+  `{op: "add" | "update" | "remove", code, …}`: chiều mang `name, expression, is_time`, measure `name, expression,
+  aggregation, additivity, unit`; `update` chỉ gửi trường đổi kèm `before` (giá trị đã đọc; lệch thì 412), `remove`
+  chỉ `op` và `code`. Mã `^[a-z][a-z0-9_]{1,63}$` còn trống trong Data Space ở cả bảng chiều và measure. Biểu thức
+  parse bằng sqlglot theo dialect của nguồn và chỉ đọc cột của bảng chính (422); biểu thức measure không gộp được
+  bọc thành `agg(expr)` (`common.aggregate`). Bản nháp không có thay đổi chờ ghi ngay (200 + `EntityDetail`);
+  thực thể `active` không ghi bảng, đặt `pending_change {action: "parts", fields: {dimensions, measures}}` và phát
+  `entity.change_requested` (202). Phần mà một phiên bản `certified` hay `pending_review` của chỉ số chưa
+  `retired` dùng (measure trong biểu thức; chiều trong `allowed_dimensions`, `filters` hay là `time_dimension_id`)
+  bị khoá: chiều chỉ đổi tên, measure chỉ tên và đơn vị (409 `in_use`). Không bỏ được (409) phần mà bất kỳ phiên
+  bản chỉ số nào (kể cả nháp), từ đồng nghĩa `active`/`pending_review`, điều kiện nghiệp vụ hay chiều con dùng.
+  Chi tiết thực thể nêu trên mỗi chiều, measure `in_use`, `removable`, `used_by` (`common.parts_in_use`).
 
 Thay đổi đang chờ nằm trên dòng, `pending_change {action, fields, requested_by, requested_at, request_id,
 proposal_id}`, đặt trong giao dịch phát sự kiện; `request_id` (uuid7) đi cùng sự kiện, `proposal_id` do worker
@@ -452,8 +465,15 @@ xuất cũ không đụng tới thay đổi mới; nhận thì `apply_failed`); 
 `base_updated_at`. Đề xuất hết hạn (`housekeeping.expire_proposals`, 30 ngày) cũng kết thúc thay đổi của nó. Người
 khai báo bản nháp (`created_by`) không nhận đề xuất tạo của nó, dù người gửi sau cùng là người khác
 (`evidence[0].authored_by`).
-Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng và cột khoá, sửa nêu từng trường trước và
-sau, ngừng dùng nêu lý do.
+Chiều và measure (`action: "parts"`, `fields {dimensions, measures}` là các op): worker chạy chỉ đọc
+`SELECT <biểu thức> FROM <bảng> LIMIT 1` cho mỗi biểu thức thêm hay đổi, với danh tính người yêu cầu; trượt thì
+`check_result` nêu mã, không đề xuất. Diff `{action: "parts", dimensions, measures}`; `apply` kiểm mọi op trước khi
+ghi (giá trị `before` còn khớp, mã thêm còn trống, phần bị khoá chỉ đổi tên, đơn vị, phần đang được dùng không bỏ:
+cùng luật `parts_in_use` của api, đọc lại lúc áp), rồi ghi tất cả hoặc không gì. Đề xuất tạo của bản nháp cũng
+chạy biểu thức của chiều, measure nó có, kèm chúng vào diff cùng `parts_digest` (sha256 của chúng, theo mã); nhận
+mà chúng đã khác thì `apply_failed`, bản nháp giữ nguyên.
+Inbox đọc diff thành câu (`inbox/describe.py`): tạo nêu mã, tên, bảng, cột khoá và biểu thức từng chiều, measure,
+sửa nêu từng trường trước và sau, `parts` nêu từng op (thêm, sửa từng giá trị, bỏ), ngừng dùng nêu lý do.
 
 Nạp YAML (`semantic_yaml.import_model`, `make semantic-import`) vẫn ghi thẳng, trừ thực thể có thay đổi đang chờ:
 nó bị bỏ qua cùng chiều và measure của nó, báo cáo đếm `semantic_model: skipped_pending` và nêu mã.

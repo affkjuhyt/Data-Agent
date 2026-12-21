@@ -134,6 +134,7 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
           {call.transcript.map((line) => (
             <li key={line.at_s}>
               <Button
+                wrap
                 kind="ghost"
                 aria-current={line === current || undefined}
                 onClick={() => seek(line.at_s)}

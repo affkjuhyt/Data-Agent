@@ -16,6 +16,7 @@ import type {
   SkillRunForm,
 } from '../../lib/v1/skillAuthoring';
 import { Dialog } from '../../design-system/Dialog';
+import { Table } from '../../design-system/Table';
 
 /*
  * "P03 · Tìm yếu tố bên ngoài" (2293:18368, UC-03-02): the approved external series compared
@@ -192,7 +193,7 @@ function FactorTable({
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm chuỗi…" searchLabel="Tìm chuỗi" />
-      <table className="w-full table-fixed border-collapse">
+      <Table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
@@ -241,12 +242,13 @@ function FactorTable({
               >
                 <td className="px-da-lg py-[9px] text-foreground da-body-strong">
                   <Button
+                    wrap
                     kind="ghost"
                     size="sm"
                     type="button"
                     aria-pressed={f.id === current}
                     onClick={() => onSelect(f.id)}
-                    className="text-left hover:underline"
+                    className="hover:underline"
                   >
                     {f.name}
                   </Button>
@@ -271,7 +273,7 @@ function FactorTable({
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <TablePager view={view} />
     </>
   );
