@@ -43,9 +43,10 @@ except urllib.error.HTTPError as exc:
 if info is None or info.get("status") == "deleted":
     call("POST", "/key/generate", {"key": wanted["key"], **grant})
     print("created")
-elif sorted(info.get("models") or []) != grant["models"] or (info.get("allowed_routes") or []) != grant[
-    "allowed_routes"
-]:
+elif (
+    sorted(info.get("models") or []) != grant["models"]
+    or (info.get("allowed_routes") or []) != grant["allowed_routes"]
+):
     call("POST", "/key/update", {"key": wanted["key"], **grant})
     print("updated")
 else:
