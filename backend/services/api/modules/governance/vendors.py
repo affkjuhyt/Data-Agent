@@ -31,7 +31,7 @@ from services.api.kernel.problems import FieldError, Problem
 
 TEST_PROMPT = "Reply with exactly the word OK."
 TIMEOUT_S = 15
-_SECRET_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+_SECRET_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 # LiteLLM reads a parameter starting with os.environ/ or oidc/ as a secret of its own process
 # (litellm/secret_managers/main.py, 1.105.1); the rest are its secret managers' names. A value the
 # api hands LiteLLM never holds one, or a provider row could read LiteLLM's own keys.
@@ -78,7 +78,9 @@ def tenant_secret_ref(ref: str, org_id: uuid.UUID) -> str:
     prefix would send another tenant's key to an endpoint the caller chose."""
     prefix = providers_prefix(org_id)
     rest = ref[len(prefix) :] if ref.startswith(prefix) else ""
-    if not rest or any(s in (".", "..") or not _SECRET_SEGMENT.match(s) for s in rest.split("/")):
+    if not rest or any(
+        s in (".", "..") or not _SECRET_SEGMENT.fullmatch(s) for s in rest.split("/")
+    ):
         raise Problem(
             422,
             "validation_failed",
@@ -243,7 +245,7 @@ def endpoint_problem(url: str, kind: str) -> str | None:
 
 
 def _kv_path(ref: str) -> tuple[str, str]:
-    parts = ref.strip().strip("/").split("/", 2)
+    parts = ref.strip("/").split("/", 2)
     if len(parts) == 3 and parts[1] == "data":
         return parts[0], parts[2]
     if len(parts) >= 2:
@@ -258,7 +260,14 @@ def _vault() -> openbao.OpenBao:
     return vault
 
 
-def secret_value(secret_ref: str | None) -> str | None:
+def _origin_text(url: str) -> str:
+    scheme, host, port = endpoint_origin(url)
+    return f"{scheme}://{host}:{port}"
+
+
+def secret_value(secret_ref: str | None, *, endpoint: str) -> str | None:
+    """The key, for a call to `endpoint`. A key the api stored keeps the origin it was pasted for
+    beside it, and is never handed to another, however the provider's row came to point there."""
     if not secret_ref:
         return None
     mount, path = _kv_path(secret_ref)
@@ -266,20 +275,25 @@ def secret_value(secret_ref: str | None) -> str | None:
         data = _vault().read_kv(path, mount=mount)
     except openbao.OpenBaoError as exc:
         raise ProviderUnavailable("Không đọc được khoá của provider từ OpenBao.") from exc
+    bound = data.get("origin")
+    if bound is not None and bound != _origin_text(endpoint):
+        raise ProviderUnavailable("Khoá được dán cho máy khác: dán lại khoá cho endpoint này.")
     value = data.get("api_key") or data.get("token") or data.get("value")
     if not isinstance(value, str) or not value:
         raise ProviderUnavailable("Khoá của provider trong OpenBao không có trường api_key.")
     return value
 
 
-def store_key(org_id: uuid.UUID, provider_id: uuid.UUID, version: uuid.UUID, api_key: str) -> str:
+def store_key(
+    org_id: uuid.UUID, provider_id: uuid.UUID, version: uuid.UUID, api_key: str, endpoint: str
+) -> str:
     """Write the key at a fresh path of the provider's own folder and return that path. A fresh
     path per write: the row adopts it only once the change is allowed, and the path differing is
     what makes the re-approval trigger switch a frontier provider off."""
     ref = f"{providers_prefix(org_id)}{provider_id}/key-{version}"
     mount, path = _kv_path(ref)
     try:
-        _vault().write_kv(path, {"api_key": api_key}, mount=mount)
+        _vault().write_kv(path, {"api_key": api_key, "origin": _origin_text(endpoint)}, mount=mount)
     except openbao.OpenBaoError as exc:
         raise ProviderUnavailable(
             "OpenBao không nhận khoá (api cần quyền ghi providers/)."
@@ -406,7 +420,7 @@ def _secret_of(provider: governance.ModelProvider) -> str | None:
             tenant_secret_ref(provider.secret_ref, provider.org_id)
         except Problem as exc:
             raise ProviderUnavailable("Đường khoá của provider nằm ngoài tổ chức.") from exc
-    return secret_value(provider.secret_ref)
+    return secret_value(provider.secret_ref, endpoint=provider.endpoint)
 
 
 def _auth(api_style: str, secret: str | None) -> dict[str, str]:

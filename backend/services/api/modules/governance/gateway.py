@@ -289,7 +289,9 @@ async def _converge(
         if row_id in present or org_id is None:
             continue
         try:
-            key = await asyncio.to_thread(vendors.secret_value, provider.secret_ref)
+            key = await asyncio.to_thread(
+                vendors.secret_value, provider.secret_ref, endpoint=provider.endpoint
+            )
             body = deployment(org_id, role, provider, model_name, key)
         except vendors.ProviderUnavailable as exc:
             raise GatewayUnavailable(str(exc)) from exc

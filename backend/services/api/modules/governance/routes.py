@@ -192,7 +192,9 @@ async def create_model_provider(
     provider_id = uuid7()
     secret_ref = body.secret_ref
     if body.api_key is not None:
-        secret_ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
+        secret_ref = await _store_key(
+            principal, provider_id, body.api_key.get_secret_value(), str(body.endpoint)
+        )
     try:
         async with transaction(ROLE, principal) as session:
             if body.api_key is None:
@@ -271,10 +273,12 @@ async def _refuse_borrowed_key(
         )
 
 
-async def _store_key(principal: Principal, provider_id: uuid.UUID, api_key: str) -> str:
+async def _store_key(
+    principal: Principal, provider_id: uuid.UUID, api_key: str, endpoint: str
+) -> str:
     try:
         return await asyncio.to_thread(
-            vendors.store_key, principal.org_id, provider_id, uuid7(), api_key.strip()
+            vendors.store_key, principal.org_id, provider_id, uuid7(), api_key.strip(), endpoint
         )
     except vendors.ProviderUnavailable as exc:
         raise Problem(503, "model_unavailable", str(exc)) from exc
@@ -535,8 +539,8 @@ async def put_model_provider_key(
     """Store a pasted key and point the provider at it. A new path changes secret_ref, so a
     frontier provider is switched off until approved again (model_provider_reapproval)."""
     async with transaction(ROLE, principal) as session:
-        await _owned(session, principal, provider_id)
-    ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
+        endpoint = (await _owned(session, principal, provider_id)).endpoint
+    ref = await _store_key(principal, provider_id, body.api_key.get_secret_value(), endpoint)
     try:
         async with transaction(ROLE, principal) as session:
             row = await _owned(session, principal, provider_id)

@@ -161,7 +161,7 @@ async def test_a_pasted_key_goes_to_openbao_and_never_comes_back(
         provider = made.json()["id"]
         ref = org.one("SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider)
         assert ref.startswith(f"secret/tenants/{org.org}/providers/{provider}/key-")
-        assert vault.kv[ref] == {"api_key": KEY}
+        assert vault.kv[ref] == {"api_key": KEY, "origin": f"https://{PUBLIC_HOST}:443"}
 
         # An approved, enabled frontier provider whose key is replaced is off until approved again.
         with org.seed.conn.cursor() as cur:
@@ -181,7 +181,7 @@ async def test_a_pasted_key_goes_to_openbao_and_never_comes_back(
         new_ref = org.one(
             "SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider
         )
-        assert new_ref != ref and ref not in vault.kv and vault.kv[new_ref] == {"api_key": "sk-new"}
+        assert new_ref != ref and ref not in vault.kv and vault.kv[new_ref]["api_key"] == "sk-new"
 
         listed = await api.get("/v1/admin/model-providers", headers=org.headers("admin"))
         assert "sk-new" not in listed.text and KEY not in listed.text
@@ -262,6 +262,45 @@ async def test_a_key_stays_with_the_host_it_was_pasted_for(
         )
         assert moved.status_code == 422 and "provider mới" in moved.json()["detail"], moved.text
         assert vault.kv[f"secret/tenants/{org.org}/providers/claude"] == {"api_key": KEY}
+
+
+async def test_a_stored_key_is_never_sent_to_another_host_however_the_row_got_there(
+    world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, vault, _ = world
+    admin = org.headers("admin")
+    sent: list[str] = []
+    monkeypatch.setattr(vendors, "_call", lambda row, method, url, *a, **k: sent.append(url) or {})
+    async with client(org) as api:
+        made = await api.post(
+            "/v1/admin/model-providers",
+            json={
+                "code": "ollama-bound",
+                "display_name": "Ollama",
+                "kind": "on_prem",
+                "endpoint": "http://ollama:11434/v1",
+                "api_key": KEY,
+            },
+            headers=admin,
+        )
+        provider = made.json()["id"]
+        # Whatever sequence of edits led here, the row now names the key and another host.
+        with org.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE governance.model_provider SET endpoint = 'http://vllm:8000/v1' WHERE id = %s",
+                (provider,),
+            )
+        listed = await api.get(f"/v1/admin/model-providers/{provider}/models", headers=admin)
+        assert listed.status_code == 503 and "máy khác" in listed.json()["detail"], listed.text
+        assert sent == []
+        for ref in (
+            f"secret/tenants/{org.org}/providers/x\n",
+            f"secret/tenants/{org.org}/providers/x ",
+        ):
+            bad = await api.patch(
+                f"/v1/admin/model-providers/{provider}", json={"secret_ref": ref}, headers=admin
+            )
+            assert bad.status_code == 422, (ref, bad.text)
 
 
 async def test_the_model_list_is_read_with_the_stored_key(
