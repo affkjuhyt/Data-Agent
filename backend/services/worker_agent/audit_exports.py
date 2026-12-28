@@ -27,6 +27,7 @@ the api appended `audit.export_requested` when it was asked for.
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import hashlib
 import hmac
@@ -138,7 +139,11 @@ def write_file(fmt: str, rows: Sequence[dict[str, Any]]) -> bytes:
         [[_cell(r[c]) for c in COLUMNS] for r in rows],
         numeric={COLUMNS.index("seq")},
     )
-    return exports.write_xlsx([sheet], []) if fmt == "xlsx" else exports.write_csv([sheet], [])
+    return (
+        exports.write_xlsx([sheet], [], strict=True)
+        if fmt == "xlsx"
+        else exports.write_csv([sheet], [])
+    )
 
 
 def _filtered(query: Select[Any], filters: dict[str, Any]) -> Select[Any]:
@@ -196,7 +201,8 @@ async def run(org: uuid.UUID, job_id: uuid.UUID) -> None:
         if job.format not in CONTENT_TYPES:
             raise exports.ExportFailed(f"format {job.format}")
         master = signing_key()
-        body = write_file(job.format, await _rows(org, dict(job.filters or {})))
+        rows = await _rows(org, dict(job.filters or {}))
+        body = await asyncio.to_thread(write_file, job.format, rows)
         key = f"{org}/audit/{job.id}.{job.format}"
         await storage.store().put(exports.BUCKET, key, body, CONTENT_TYPES[job.format])
     except (exports.ExportFailed, SigningKeyMissing, storage.StoreUnavailable) as exc:

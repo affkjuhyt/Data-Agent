@@ -259,29 +259,23 @@ def write_csv(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
 XLSX_CELL_CHARS = 32_767
 
 
-def _xlsx_cell(value: Any, numeric: bool = False) -> Any:
+def _xlsx_cell(value: Any, numeric: bool = False, *, strict: bool = False) -> Any:
     """A workbook cell: control characters made visible first (openpyxl refuses them, and dropping
-    them could uncover a formula), then the formula guard; a cell Excel would cut is refused."""
+    them could uncover a formula), then the formula guard. `strict` (signed evidence) refuses a cell
+    Excel would cut instead of letting it open cut short."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
     if value is not None and not isinstance(value, int | float):
         value = ILLEGAL_CHARACTERS_RE.sub(lambda m: f"\\u{ord(m.group()):04x}", str(value))
     cell = safe(value, numeric, as_number=True)
-    if isinstance(cell, str) and len(cell) > XLSX_CELL_CHARS:
+    if strict and isinstance(cell, str) and len(cell) > XLSX_CELL_CHARS:
         raise ExportFailed(
             f"a cell of {len(cell)} characters does not fit Excel; export csv or jsonl"
         )
     return cell
 
 
-def _append(ws: Any, values: list[Any]) -> None:
-    ws.append(values)
-    for cell in ws[ws.max_row]:
-        if isinstance(cell.value, str):
-            cell.data_type = "s"
-
-
-def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
+def write_xlsx(sheets: list[Sheet], footer: list[list[str]], *, strict: bool = False) -> bytes:
     from openpyxl import Workbook
 
     book = Workbook()
@@ -291,12 +285,18 @@ def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
         first = False
         assert ws is not None
         ws.title = sheet.title[:31]
-        _append(ws, [_xlsx_cell(c) for c in sheet.columns])
-        for row in sheet.rows:
-            _append(ws, [_xlsx_cell(v, j in sheet.numeric) for j, v in enumerate(row)])
+        lines = [[_xlsx_cell(c, strict=strict) for c in sheet.columns]]
+        lines += [
+            [_xlsx_cell(v, j in sheet.numeric, strict=strict) for j, v in enumerate(row)]
+            for row in sheet.rows
+        ]
         if sheet is sheets[0]:
-            for line in footer:
-                _append(ws, [_xlsx_cell(v) for v in line])
+            lines += [[_xlsx_cell(v, strict=strict) for v in line] for line in footer]
+        for r, values in enumerate(lines, start=1):
+            for c, value in enumerate(values, start=1):
+                cell = ws.cell(row=r, column=c, value=value)
+                if isinstance(value, str):
+                    cell.data_type = "s"  # never a formula, whatever the text
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
