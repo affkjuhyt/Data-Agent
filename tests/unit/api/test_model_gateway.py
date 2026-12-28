@@ -64,8 +64,17 @@ def test_a_deployment_follows_the_api_style(
     assert row["model_name"] == "planner"
     assert row["litellm_params"]["model"] == model
     assert row["litellm_params"]["api_base"] == api_base
-    assert row["model_info"]["id"] == f"dataagent-{ORG}-planner"
+    assert row["model_info"]["id"] == (
+        f"dataagent-{ORG}-planner-{row['model_info']['dataagent_revision']}"
+    )
     assert row["model_info"]["order"] == 1
+
+
+def test_a_role_pointed_elsewhere_is_a_deployment_the_worker_has_never_seen() -> None:
+    # A worker that cached the first as local must not read the second as local too.
+    first = gateway.deployment(ORG, "planner", _provider(), "deepseek-chat", "k")
+    other = gateway.deployment(ORG, "planner", _provider(), "deepseek-reasoner", "k")
+    assert first["model_info"]["id"] != other["model_info"]["id"]
 
 
 def test_a_known_model_carries_its_profile_and_an_unknown_one_the_safe_default() -> None:

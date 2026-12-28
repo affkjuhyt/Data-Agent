@@ -96,8 +96,10 @@ async def _litellm(method: str, path: str, body: dict[str, Any] | None = None) -
     return reply.json()
 
 
-def deployment_id(org_id: uuid.UUID, role: str) -> str:
-    return f"{PREFIX}{org_id}-{role}"
+def deployment_id(org_id: uuid.UUID, role: str, revision: str) -> str:
+    # The revision is in the id so a re-pointed role is a deployment the worker has never seen,
+    # which it counts as external until it reads the profiles again, never as a stale local one.
+    return f"{PREFIX}{org_id}-{role}-{revision}"
 
 
 def gateway_org() -> uuid.UUID | None:
@@ -148,7 +150,7 @@ def deployment(
         else {"structured_output": "prompt"}
     )
     info: dict[str, Any] = {
-        "id": deployment_id(org_id, role),
+        "id": deployment_id(org_id, role, _revision(provider, model_name)),
         "order": 1,
         "dataagent_profile": model_name,
         "dataagent_org_id": str(org_id),
@@ -310,7 +312,11 @@ async def reconcile(session: AsyncSession, org_id: uuid.UUID) -> None:
             provider = providers.get(uuid.UUID(a["provider_id"]))
             reason = await asyncio.to_thread(refusal, provider, role, routing, a["model_name"])
             if reason is None and provider is not None:
-                wanted[deployment_id(org_id, role)] = (role, provider, a["model_name"])
+                wanted[deployment_id(org_id, role, _revision(provider, a["model_name"]))] = (
+                    role,
+                    provider,
+                    a["model_name"],
+                )
             else:
                 logger.warning("model role %s withheld from LiteLLM: %s", role, reason)
     await _converge(org_id, wanted)
@@ -443,7 +449,7 @@ async def list_model_roles(principal: CurrentPrincipal) -> ModelRoles:
         served = min((r for r in rows if r.get("model_name") == role), key=_order, default=None)
         mine = sorted((r for r in shown if r.get("model_name") == role), key=_order)
         local = next((r for r in mine if not _id(r).startswith(PREFIX)), None)
-        ours = next((r for r in mine if _id(r) == deployment_id(principal.org_id, role)), None)
+        ours = next((r for r in mine if _id(r).startswith(PREFIX)), None)
         a = desired.get(role) if owner else None
         provider = providers.get(uuid.UUID(a["provider_id"])) if a else None
         expected = _revision(provider, a["model_name"]) if a and provider else None

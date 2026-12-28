@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from services.worker_agent import turn_trace
+from services.worker_agent import llm, turn_trace
 from services.worker_agent.llm import LiteLLMGateway, ModelUnavailable
 from services.worker_agent.model_profile import ModelProfile, Profiles
 
@@ -397,3 +397,20 @@ async def test_a_call_an_outside_model_answered_is_marked_for_the_receipt(
             assert trace.calls[-1].get("frontier", False) is outside, model_id
     finally:
         turn_trace._current.reset(token)
+
+
+def test_a_call_retried_through_an_outside_model_is_marked_even_when_a_local_one_answered_last() -> (
+    None
+):
+    profiles = Profiles({}, {"cfg-1": False, "dataagent-org-responder-r1": True})
+    gateway = LiteLLMGateway("http://unused", "k", profiles=profiles)
+    token = llm._SERVED_BY.set(["dataagent-org-responder-r1", "cfg-1"])
+    try:
+        assert gateway._external("responder") is True
+    finally:
+        llm._SERVED_BY.reset(token)
+    token = llm._SERVED_BY.set(["cfg-1"])
+    try:
+        assert gateway._external("responder") is False
+    finally:
+        llm._SERVED_BY.reset(token)

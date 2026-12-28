@@ -560,14 +560,13 @@ async def test_the_periodic_reconcile_removes_what_nobody_asked_for(
             "model_info": {"id": "added-with-the-master-key", "db_model": True},
         },
     ]
+    planner = f"dataagent-{org.org}-planner-"
     litellm.rows = [
-        r
-        for r in litellm.rows
-        if r["model_info"]["id"] != gateway.deployment_id(org.org, "planner")
+        r for r in litellm.rows if not r["model_info"]["id"].startswith(planner)
     ] + stale
     await gateway.reconcile_installation()
     ids = {r["model_info"]["id"] for r in litellm.rows}
-    assert gateway.deployment_id(org.org, "planner") in ids
+    assert any(i.startswith(planner) for i in ids)
     assert not ids & {r["model_info"]["id"] for r in stale}
     assert {"cfg-planner", "cfg-responder", "cfg-text_to_sql"} <= ids
     # No organisation named for the gateway: every runtime deployment goes.

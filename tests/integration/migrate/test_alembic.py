@@ -1371,6 +1371,8 @@ def test_a_migrated_cluster_takes_xlsx_audit_exports(admin):
     assert "xlsx" not in _one(audit, check) and "jsonl" in _one(audit, check)
     _alembic(db, "upgrade", "head")
     assert "xlsx" in _one(audit, check)
+
+
 def test_a_migrated_cluster_counts_its_organisations_for_the_model_gateway(admin):
     # v3_0113: org.organization_count(), for svc_governance only; downgrade drops it.
     _fresh(admin, "chain_orgs", "chain_orgs_audit")

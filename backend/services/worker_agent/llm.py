@@ -226,7 +226,10 @@ class LiteLLMGateway:
         """Whether the call just made went to a model outside the organisation."""
         served = _SERVED_BY.get() or []
         profiles = self._profiles or model_profile.current()
-        return profiles.served_externally(role, served[-1] if served else None)
+        # A call LiteLLM retried may have reached several deployments: any outside one counts.
+        if not served:
+            return profiles.served_externally(role, None)
+        return any(profiles.served_externally(role, d) for d in served)
 
     def _agent(self, role: str, output: type[T]) -> Agent[None, T]:
         key = (role, output)
