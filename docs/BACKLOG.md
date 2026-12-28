@@ -41,7 +41,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-31 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | agent | | todo | Trang, `has_children` và kiểm đích đã có (UI-13); thiếu runtime ghi và kích trigger |
 | AE-32 | Validate SQL người nhập (câu đã duyệt, writeback) bằng AST tĩnh trong `sql_guard` | agent | | todo | Tham chiếu qData (`docs/research/qdata/data-quality.md`, `data-assets-api.md`: jsqlparser/Druid AST); bổ sung bên cạnh parse theo dialect (AUD-12) |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
-| AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
 | DA-10 | Kiểm ngược SQL thăm dò: dựng lại câu hỏi từ SQL rồi so với câu đã hỏi | agent | | todo | Chỉ làm nếu `make sqlgen-ablation` cho thấy bắt thêm lỗi |
 
@@ -88,7 +87,8 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AL-23 | Bỏ chế độ `AGENT_PYTHON_SANDBOX=local` | analytics | | chờ quyết định | Manifest dev và production dùng `service` |
 | AL-25 | Một lượt thành các tile có SQL thật trong Phiên (mỗi khối dữ liệu một tile chạy lại được), thay tile `question` chỉ được liệt kê | analytics | | todo | Mở đường cho "chạy lại đúng kế hoạch cũ trên dữ liệu mới" và báo cáo định kỳ từ chat; báo cáo của lượt (ui.md §5.9) chỉ trình bày câu trả lời |
 | AN-11 | Agent lập kế hoạch nhiều ô (N/M) khi dựng bảng, duyệt trước khi ghi | analytics | | todo | Dựng bảng qua phiên đã có |
-| AUD-04 | Trang Cảnh báo (`GET /v1/alerts`) bỏ cảnh báo của chỉ số mà chính sách cột chặn người xem | api | | todo | Bản tin đã lọc (`digests.alerts`); api chưa có tập chỉ số bị chặn của worker (`loader.blocked_metric_ids`), phải tính từ `access_policy` |
+| AUD-04 | Trang Cảnh báo (`GET /v1/alerts`, xem một cảnh báo) và thư báo cảnh báo bỏ cảnh báo của chỉ số mà chính sách cột chặn người xem, và bỏ số (summary, `value`, `explanation`) với người bị giới hạn hẹp hơn chủ monitor | api | | todo | Bản tin đã lọc (`digests.alerts`); api chưa có tập chỉ số bị chặn của worker (`loader.blocked_metric_ids`), phải tính từ `access_policy` |
+| AUD-05 | `semantic/loader.load` bỏ bảng cá nhân của người khác (BR-111), như `query/scope.datasets_read` và `sqlgen/space.load_space` | agent | | todo | Hôm nay chỉ số, chiều và giá trị trên bảng cá nhân của người khác vẫn vào từ vựng; truy vấn thì bị từ chối |
 | IA-02 | Analyst Workspace: plan canvas, sửa nút DAG và chạy lại xuôi dòng, inspector, cây artifact | analytics | AN-11 | chờ quyết định | Gồm F4 |
 
 ## 4. Tài liệu

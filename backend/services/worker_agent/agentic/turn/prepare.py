@@ -52,7 +52,7 @@ from services.worker_agent.agentic.workspace import (
 from services.worker_agent.data_scope import DataScope
 from services.worker_agent.model_profile import grown
 from services.worker_agent.query.scope import can_ask_data_space
-from services.worker_agent.semantic import uncertified
+from services.worker_agent.semantic import uncertified, visible_members
 from services.worker_agent.semantic.loader import Overlay, load
 from services.worker_agent.sqlgen import verified as verified_queries
 from services.worker_agent.understand import analyst, slots
@@ -233,6 +233,7 @@ async def prepare(s: State) -> None:
         layer = await load(session, space_id, Overlay.of(event.payload.get("overlay")))
         if scope is not None:
             scope.bound(layer)
+        await visible_members.bound(session, layer, space_id, user_id, s.question_id, scope)
         # Same session, space, principal and layer: load_corpus opens no second layer load.
         space_corpus = await corpus.load_corpus(
             session, space_id, user_id, layer, purpose=question.purpose, scope=scope

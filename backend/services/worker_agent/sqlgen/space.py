@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import or_, select
@@ -40,12 +41,15 @@ async def load_space(
     principal_id: uuid.UUID,
     *,
     purpose: str | None = None,
+    members: Mapping[tuple[uuid.UUID, str], Sequence[str]] | None = None,
 ) -> Space:
     """Only what the asker may read is shown to the model: the rules query/scope.datasets_read
     applies when a query runs (no one else's personal table, BR-111; none an active access policy
     covers, BR-45) hold for the prompt too, so a table's names and values never reach the model
     when its rows could not. A table extracted from documents (DI-17) is read as its collection
-    is: not once the collection or its schema is gone, nor by a question of another purpose."""
+    is: not once the collection or its schema is gone, nor by a question of another purpose.
+    `members` (semantic/visible_members.samples): an asker held to some rows is shown only those
+    known values of a column, never the profile's, which is the whole table's."""
     today = clock.today(await clock.space_zone(session, space_id))
     cal = await clock.space_calendar(session, space_id)
     covered = select(governance.AccessPolicy.dataset_id).where(
@@ -140,6 +144,8 @@ async def load_space(
         key = (dataset_id, expression.strip('"'))
         if value not in samples[key]:
             samples[key].append(value)
+    if members is not None:
+        samples = defaultdict(list, {key: list(values) for key, values in members.items()})
     # The semantic layer's names: a table or column scanned with only its technical name
     # (AdventureWorks' fact_internet_sales) is labelled by the entity or dimension that names it,
     # for linking the question to it and in the prompt.

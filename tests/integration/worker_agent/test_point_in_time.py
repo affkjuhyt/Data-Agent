@@ -73,7 +73,9 @@ def _filed(
 def _routes(seed: Seed, question: uuid.UUID) -> list[tuple[str, Any]]:
     return seed.all(  # type: ignore[return-value]
         "SELECT route, period_close_id FROM query.query_run"
-        " WHERE caller_kind = 'question' AND caller_id = %s ORDER BY route",
+        " WHERE caller_kind = 'question' AND caller_id = %s"
+        # Not the reads of the asker's members (semantic/visible_members): those are live.
+        " AND position('AS member' IN sql_executed) = 0 ORDER BY route",
         question,
     )
 

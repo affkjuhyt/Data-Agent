@@ -78,6 +78,8 @@ class SpaceLayer:
     # A metric whose version in force a schema change broke, by code: what it is called and why
     # it cannot run (AC-04-03-05). The asker is told, never offered a guess in its place.
     broken_metrics: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    # vocabulary.values were narrowed to what this asker's rows hold (semantic/visible_members).
+    members_bounded: bool = False
 
 
 async def load(

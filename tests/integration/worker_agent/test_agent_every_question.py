@@ -279,8 +279,9 @@ async def test_an_asker_held_to_some_rows_is_not_listed_the_whole_value_index(
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The security review of 24/11, on the agent's path: list_members refuses an asker who sees
-    # less than the space (a row scope), so the members of the whole index are never shown.
+    # The security review of 24/11, on the agent's path: an asker held to some rows is listed only
+    # the members their rows hold (semantic/visible_members). The region is the branch table's,
+    # which the row scope's branch_code cannot bind, so the region keeps no member at all.
     bank = _bank(seed, warehouse, monkeypatch)
     scoped = seed.row(
         "org.app_user",
@@ -308,7 +309,7 @@ async def test_an_asker_held_to_some_rows_is_not_listed_the_whole_value_index(
     await drain()
     answer = seed.one("SELECT text, blocks FROM qa.answer WHERE question_id = %s", q)
     assert "Miền Trung" not in json.dumps(answer, ensure_ascii=False)
-    # The step ran and was refused, on the turn's timeline.
+    # The step ran and found no member to list, on the turn's timeline.
     listed = seed.all(
         "SELECT s.status FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
         " WHERE r.trigger_ref = %s AND s.name = 'list_members'",
@@ -857,14 +858,16 @@ async def test_row_access_policies_rewrite_the_agents_query_before_it_runs(
             activated_at="2026-10-17T09:00:00Z",
             activated_by=bank.user,
         )
-    # Worded without a period: the step's run is the turn's only one (no coverage probe).
+    # Worded without a period: the step's run is the turn's only one (no coverage probe) beside
+    # the reads of the asker's members (semantic/visible_members).
     text = "Tỷ lệ nợ xấu"
     _agent(monkeypatch, Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")}))
     q = bank.ask(text)
     await drain()
     executed, applied = seed.one(
         "SELECT sql_executed, cardinality(policies_applied) FROM query.query_run"
-        " WHERE caller_kind = 'question' AND caller_id = %s",
+        " WHERE caller_kind = 'question' AND caller_id = %s"
+        " AND position('AS member' IN sql_executed) = 0",
         q,
     )
     # Both predicates, intersected, in the SQL that ran: HN1's group-1 loans hold no bad debt.

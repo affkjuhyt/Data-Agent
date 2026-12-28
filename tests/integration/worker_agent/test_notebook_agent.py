@@ -174,7 +174,8 @@ async def test_an_agent_asked_in_a_tile_adds_its_tiles_reading_with_the_askers_r
     # AC-02-06-06: the agent read with the North's rights of who asked it, not the whole country.
     executed = seed.all(
         "SELECT principal_id, sql_executed FROM query.query_run"
-        " WHERE caller_kind = 'question' AND caller_id = %s",
+        " WHERE caller_kind = 'question' AND caller_id = %s"
+        " AND position('AS member' IN sql_executed) = 0",
         uuid.UUID(spec["question_id"]),
     )
     assert executed and all(str(p) == str(north) and "HN1" in s for p, s in executed)

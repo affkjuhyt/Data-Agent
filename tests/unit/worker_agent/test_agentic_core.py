@@ -1894,7 +1894,8 @@ def _explore_sql_ctx(
         layer=types.SimpleNamespace(  # type: ignore[arg-type]
             vocabulary=types.SimpleNamespace(
                 metrics=[revenue], synonyms={}, dimensions=[], values=[], calendar=clock.DEFAULT
-            )
+            ),
+            members_bounded=False,
         ),
         model=model,
         ws=Workspace(),

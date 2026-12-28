@@ -131,6 +131,19 @@ mỗi bảng ở cửa sổ 16k); quan hệ đã duyệt (bỏ quan hệ trỏ t
 `<conversation>`, `<slots>`, `<memory>`, ghi chú nghiệp vụ, thuật ngữ, `<question>`, `<knowledge_mode>` (chế độ và các
 công cụ không dùng được, khi không phải `latest`), gợi ý các thành viên câu có vẻ nêu (chỉ mục giá trị, rồi hồ sơ cột),
 `<edited_plan>`, `<coverage>`, gợi ý kỳ (`period` ISO của `query_metric`). Gợi ý chỉ là dữ liệu: planner vẫn quyết.
+
+Chỉ mục giá trị và hồ sơ cột là của cả Data Space. `semantic/visible_members.bound` thu hẹp chúng ngay sau khi lượt nạp
+layer:
+- Lượt có phạm vi bảng (`data_scope`) không giữ giá trị của chiều trên bảng ngoài phạm vi.
+- Người hỏi bị giới hạn (`describe.sees_less`: row scope hay access policy; tài khoản agent: của nó hoặc của chủ nó):
+  mỗi chiều có giá trị đã biết được hỏi `SELECT DISTINCT <chiều>` trên bảng của nó qua `run_query`. Như vậy giới hạn
+  được áp như mọi truy vấn, và mỗi truy vấn là một `query_run` của câu hỏi. Câu lệnh không mang giá trị đã biết, vì người
+  hỏi đọc được run của mình. Chỉ giao của kết quả với giá trị đã biết được giữ, kể cả trong synonym trỏ tới giá trị.
+  Chiều không hỏi được (lỗi, nguồn ingest) thì không còn giá trị nào. SQL thăm dò (`load_space(members=…)`) chỉ thấy
+  các giá trị đó, không bao giờ thấy hồ sơ cột, kể cả khi chỉ mục rỗng.
+
+Planner, resolver, `search_values` và `list_members` đọc từ vựng đã lọc. Người thấy cả Data Space giữ nguyên chỉ mục, và
+không có truy vấn nào thêm.
 Replanner, reviewer và executor thấy thêm `<plan>` (bước, trạng thái, dataset, quan sát) và `<datasets>` (xem trước).
 
 ### 5.4 Lịch sử và slots
@@ -270,7 +283,7 @@ Công cụ (`agentic/tools/base.Tool`) có `name`, `title` (động từ đậm 
 
 | Công cụ | Làm gì | Chế độ thời điểm | Nhãn của dataset |
 | --- | --- | --- | --- |
-| `describe_space`, `list_members` | Data Space có gì; thành viên của một chiều (`list_members` báo `unavailable` khi người hỏi bị giới hạn dòng hay có access policy, hoặc lượt có phạm vi bảng: chỉ mục giá trị là của mọi bảng) | mọi chế độ | `document` |
+| `describe_space`, `list_members` | Data Space có gì; thành viên của một chiều mà người hỏi được xem (§5.3) | mọi chế độ | `document` |
 | `search_catalog`, `describe_metric`, `search_values` | tìm chỉ số, đọc định nghĩa, tìm giá trị thật của chiều | mọi chế độ | — |
 | `data_coverage` | kỳ có dữ liệu của chỉ số | `latest`, `at` | — |
 | `query_metric` | một chỉ số qua compiler: chiều, lọc, kỳ, so kỳ, `compare_period`, tỷ trọng, luỹ kế; tham số dùng đúng như viết, sai với layer thì báo đúng giá trị được phép | mọi chế độ (§8.3) | `certified`; chỉ số nháp, measure: `exploratory` |

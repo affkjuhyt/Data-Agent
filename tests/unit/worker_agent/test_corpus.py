@@ -136,6 +136,7 @@ def _layer(*metrics: object) -> object:
         vocabulary=types.SimpleNamespace(metrics=entries, dimensions=[]),
         versions={m.metric_id: object() for m in entries},
         blocked_metric_ids=frozenset(),
+        members_bounded=False,
     )
 
 

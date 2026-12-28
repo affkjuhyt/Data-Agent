@@ -131,9 +131,9 @@ class ListMembers(Tool):
     name = "list_members"
     title = "Liệt kê giá trị"
     description = (
-        "các giá trị của một chiều (ví dụ các nhóm sản phẩm, các khu vực) từ chỉ mục giá trị;"
-        " chiều không có trong chỉ mục, hoặc người hỏi chỉ được xem một phần dữ liệu, thì công cụ"
-        " từ chối và cần explore_sql trên bảng"
+        "các giá trị của một chiều (ví dụ các nhóm sản phẩm, các khu vực) mà người hỏi được xem,"
+        " từ chỉ mục giá trị; chiều không có trong chỉ mục thì công cụ từ chối và cần explore_sql"
+        " trên bảng"
     )
     Args = ListMembersArgs
     knowledge_modes = EVERY_MODE
@@ -156,21 +156,7 @@ class ListMembers(Tool):
                 f"không có chiều {args.dimension} để liệt kê; các chiều: {known[:1500]}",
                 failure="arguments",
             )
-        async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
-            sees_less = await describe.sees_less(session, ctx.layer, ctx.space_id, ctx.user_id)
-        # An agent version's eval run held to some tables: the index is every table's.
-        scope = getattr(ctx, "scope", None)
-        sees_less = sees_less or (scope is not None and scope.narrows_tables)
-        if sees_less:
-            # The value index is the whole space's: an asker held to some rows or under an access
-            # policy would be shown members outside them (the security review of 24/11). The
-            # tables apply their limits; the planner may read the members there.
-            return ToolResult(
-                False,
-                "danh sách giá trị chung của Data Space không dùng được cho bạn vì bạn chỉ được"
-                " xem một phần dữ liệu; liệt kê bằng explore_sql trên bảng",
-                failure="unavailable",
-            )
+        # The turn narrowed the members to the asker's rows and tables (semantic/visible_members).
         members = sorted({v.label for v in vocab.values if v.dimension_code == dim.code})
         if not members:
             # A dimension of hundreds of members is not indexed: its table holds them.

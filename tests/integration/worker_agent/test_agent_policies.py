@@ -76,7 +76,12 @@ async def test_an_agent_only_policy_applies_to_the_agent_and_not_to_the_person(
     question = bank.ask("Tỷ lệ nợ xấu")
     await drain()
     _, _, text, figures, _, _ = answer_of(seed, question)
-    executed = seed.one("SELECT sql_executed FROM query.query_run WHERE caller_id = %s", question)
+    # The metric's run, not the ones that read the asker's members (semantic/visible_members).
+    executed = seed.one(
+        "SELECT sql_executed FROM query.query_run WHERE caller_id = %s"
+        " AND position('AS member' IN sql_executed) = 0",
+        question,
+    )
     # Only group 1 reaches the agent, so no loan is bad: the NPL ratio it reads is 0, which the
     # agent says as no data for the asked period (present_gate), never as the person's 10 %.
     assert "group_code" in executed

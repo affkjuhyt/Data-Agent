@@ -1,7 +1,7 @@
 """Every question is the agent's (25/11/2026): the planner decides, the engine keeps only guards.
 What it plans with (the space, the approved queries, drafts and measures), how it declines or
 fails without a rule answering instead, and the two tools that took over the rule shortcuts
-(describe_space, list_members), the latter refusing an asker who may see less than the space."""
+(describe_space, list_members)."""
 
 from __future__ import annotations
 
@@ -75,26 +75,12 @@ def test_the_rule_shortcuts_are_tools_the_planner_chooses() -> None:
     assert {"describe_space", "list_members", "run_verified_query"} <= set(TOOLS)
 
 
-def test_list_members_reads_the_value_index_and_refuses_an_asker_who_sees_less(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(space, "scoped_session", lambda *_a: _Session())
-    held: list[bool] = [False]
-
-    async def sees_less(*_a: Any) -> bool:
-        return held[0]
-
-    monkeypatch.setattr(space.describe, "sees_less", sees_less)
+def test_list_members_reads_the_members_the_turn_left() -> None:
     ctx = _ctx()
     done = asyncio.run(space.ListMembers().run(ctx, space.ListMembersArgs(dimension="Vùng")))
     assert done.ok
     ds = ctx.ws.datasets[done.datasets[0]]
     assert ds.rows == [["Miền Bắc"], ["Miền Nam"]] and ds.title == "Vùng: 2 giá trị"
-    # The value index is the whole space's: an asker held to rows is sent to the tables.
-    held[0] = True
-    refused = asyncio.run(space.ListMembers().run(_ctx(), space.ListMembersArgs(dimension="vung")))
-    assert not refused.ok and refused.failure == "unavailable"
-    assert "explore_sql" in refused.observation and "Miền" not in refused.observation
     # A time cut or a cut the space does not have names the ones there are.
     for asked in ("ngay", "kenh"):
         wrong = asyncio.run(space.ListMembers().run(_ctx(), space.ListMembersArgs(dimension=asked)))

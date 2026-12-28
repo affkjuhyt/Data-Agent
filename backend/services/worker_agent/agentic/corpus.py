@@ -12,6 +12,7 @@ from libs.dataagent_db.models import context, document
 from libs.dataagent_db.session import apply_app_settings, reader_settings_for
 from services.worker_agent.data_scope import DataScope
 from services.worker_agent.model_profile import grown
+from services.worker_agent.semantic import visible_members
 from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.sqlgen.space import Space, load_space
 from services.worker_agent.understand import analyst
@@ -176,7 +177,9 @@ async def load_corpus(
 ) -> CorpusBrief:
     # The question's purpose, as the SQL path's: an extracted table of a collection of another
     # purpose is not listed to the planner either (security review of 25/11).
-    space = await load_space(session, space_id, principal_id, purpose=purpose)
+    space = await load_space(
+        session, space_id, principal_id, purpose=purpose, members=visible_members.samples(layer)
+    )
     if scope is not None:
         # An agent version's eval run lists only the tables its scope admits, as explore_sql reads.
         space = await scope.narrow_space(session, space)

@@ -39,7 +39,14 @@ from services.worker_agent.agentic.workspace import number
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
-from services.worker_agent.semantic import analysis, compare, coverage, uncertified, unmatched
+from services.worker_agent.semantic import (
+    analysis,
+    compare,
+    coverage,
+    uncertified,
+    unmatched,
+    visible_members,
+)
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.sqlgen import audit_rules
 from services.worker_agent.sqlgen.check import fingerprint
@@ -873,7 +880,13 @@ class ExploreSql(Tool):
 
     async def run(self, ctx: ToolContext, args: ExploreSqlArgs) -> ToolResult:  # type: ignore[override]
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
-            space = await load_space(session, ctx.space_id, ctx.user_id, purpose=ctx.purpose)
+            space = await load_space(
+                session,
+                ctx.space_id,
+                ctx.user_id,
+                purpose=ctx.purpose,
+                members=visible_members.samples(ctx.layer),
+            )
             scope = getattr(ctx, "scope", None)
             if scope is not None:
                 # An agent version's eval run: only the tables its scope admits are linked, and
