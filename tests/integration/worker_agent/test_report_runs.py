@@ -701,13 +701,57 @@ async def test_one_digest_covers_every_data_space_its_reader_may_ask_in(
     other = seed.row(
         "org.data_space", org_id=bank.org, code="DS-HT", name="Huy động", steward_id=bank.user
     )
-    # Something fired in the second Data Space the reader keeps.
+    # Something fired in the second Data Space the reader keeps, on a metric of its own: an alert
+    # on a metric the reader cannot be shown is left out (digests.alerts).
+    deposits = seed.row(
+        "context.semantic_entity",
+        org_id=bank.org,
+        data_space_id=other,
+        code="tien_gui",
+        name="Tiền gửi",
+        primary_dataset_id=bank.loans,
+        key_columns=["branch_code"],
+    )
+    seed.row(
+        "context.semantic_measure",
+        org_id=bank.org,
+        data_space_id=other,
+        entity_id=deposits,
+        code="so_du",
+        name="so_du",
+        expression="SUM(balance)",
+        aggregation="sum",
+        additivity="semi",
+    )
+    metric = seed.row(
+        "context.metric",
+        org_id=bank.org,
+        data_space_id=other,
+        code="TIEN_GUI",
+        owner_id=bank.user,
+        current_version=1,
+        status="active",
+    )
+    seed.row(
+        "context.metric_version",
+        org_id=bank.org,
+        metric_id=metric,
+        version=1,
+        display_name="Tiền gửi",
+        expression="so_du",
+        unit="tỷ đồng",
+        period_semantics="end_of_period",
+        status="certified",
+        certified_by=bank.user,
+        certified_at="2026-06-01T00:00:00Z",
+        valid_from="2026-06-01T00:00:00Z",
+    )
     watching = seed.row(
         "monitor.monitor",
         org_id=bank.org,
         data_space_id=other,
         owner_id=bank.user,
-        metric_id=uuid.uuid4(),
+        metric_id=metric,
         rule_kind="threshold",
         rule=json.dumps({"direction": "above", "value": 1}),
         schedule_cron="0 8 * * *",

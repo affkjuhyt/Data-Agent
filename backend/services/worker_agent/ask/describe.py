@@ -104,10 +104,16 @@ async def disabled_table_names(
 
 
 async def sees_less(
-    session: AsyncSession, layer: Any, space_id: uuid.UUID, principal: uuid.UUID
+    session: AsyncSession,
+    layer: Any,
+    space_id: uuid.UUID,
+    principal: uuid.UUID,
+    *,
+    caller_kind: str = "question",
 ) -> bool:
     """Whether the asker may see less than the whole space: a row scope, or an access policy on
-    any of its datasets."""
+    any of its datasets that holds for `caller_kind`'s actor (an agent's question, a person's
+    own read)."""
     from services.worker_agent.query.scope import OutOfScope, active_policies, active_row_scopes
 
     try:
@@ -120,7 +126,7 @@ async def sees_less(
             session,
             principal_id=principal,
             datasets=list(layer.datasets.values()),
-            caller_kind="question",
+            caller_kind=caller_kind,
         )
     except OutOfScope:
         return True

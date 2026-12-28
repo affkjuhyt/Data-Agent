@@ -409,6 +409,11 @@ một lần cho mỗi nhóm quyền:
 - Định dạng là `html` (mặc định, `monitor.report_schedule.formats`) và `xlsx`. Api từ chối `pdf`
   (`api/modules/monitor/schemas.py`): PDF cần trình duyệt headless và font tiếng Việt trong ảnh worker.
 - Bản sao email và Teams là thẻ có tiêu đề, ngày và link, không có số hay file.
+- Bản tin (`kind=digest`, `digests.py`) dựng một lần với quyền của chủ lịch, và chỉ chủ lịch đọc. Cảnh báo
+  trong đó chỉ thuộc chỉ số chủ lịch hỏi được: Data Space qua `can_ask_data_space`, chỉ số không nằm trong
+  `blocked_metric_ids`. Số trong cảnh báo được đọc theo phạm vi dòng của chủ monitor. Nếu chủ lịch bị giới
+  hạn (`sees_less`) và không phải chủ monitor, cảnh báo chỉ giữ chỉ số, kỳ và luật, bỏ số. Trang Cảnh báo
+  của api chưa lọc như vậy (AUD-04).
 
 ### 11.3 Kết luận của báo cáo
 

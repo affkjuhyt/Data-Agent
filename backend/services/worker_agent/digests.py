@@ -4,7 +4,9 @@ A digest has no workspace: it reads the metrics its owner chose (the metric_ids 
 with report_schedule.created/updated, since no column holds them; without any, the metrics the
 owner watches), the alerts fired in its Data Space over the week before as_of, and what waits
 for the owner in the inbox. Every figure is computed with the owner's rights and read by the
-owner alone, and is an aggregate (BR-125): a metric over its month, never a row.
+owner alone, and is an aggregate (BR-125): a metric over its month, never a row. An alert is
+shown only on a metric the owner may ask about, and without its figures when another's row
+scope read them and the owner's is narrower.
 
 Each key metric is its value for the month of as_of against the month before, with the query
 run behind it (the receipt's "how it was computed"); one that does not compile or run is left
@@ -29,6 +31,7 @@ from libs import language
 from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, context, inbox, monitor, org
 from services.worker_agent import questions
+from services.worker_agent.ask.describe import sees_less
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import compiler as c
@@ -38,6 +41,8 @@ logger = logging.getLogger(__name__)
 
 MAX_METRICS = 5  # UC-08-04: a digest is read in a minute
 ALERT_DAYS = 7
+# An agent's read and a person's own (query/scope.actor_of): a policy may hold for only one.
+KINDS_READ = ("question", "ad_hoc")
 
 
 @dataclass
@@ -131,7 +136,7 @@ async def kpis(
         planned: list[tuple[Kpi, c.Compiled | None, catalog.Source | None, uuid.UUID]] = []
         for metric_id in ids:
             version = layer.versions.get(metric_id)
-            if version is None:
+            if version is None or metric_id in layer.blocked_metric_ids:
                 continue
             kpi = Kpi(version.metric_code, version.display_name, version.unit)
             try:
@@ -299,27 +304,71 @@ async def space_names(org_id: uuid.UUID, spaces: list[uuid.UUID]) -> dict[uuid.U
 async def alerts(
     org: uuid.UUID, space: uuid.UUID, owner: uuid.UUID, as_of: datetime.date
 ) -> list[str]:
-    """What fired in the Data Space over the week before as_of."""
+    """What fired in the Data Space over the week before as_of, on the metrics the owner may ask
+    about."""
     since = datetime.datetime.combine(as_of, datetime.time(), datetime.UTC) - datetime.timedelta(
         days=ALERT_DAYS - 1
     )
     until = datetime.datetime.combine(as_of, datetime.time(), datetime.UTC) + datetime.timedelta(
         days=1
     )
+    async with scoped_session("svc_qa", org, owner) as session:
+        if not await can_ask_data_space(session, data_space_id=space, principal_id=owner):
+            return []
+        layer = await load(session, space)
+        # The monitor read the figures as an agent (caller_kind eval), the owner reads as a person.
+        narrower = any(
+            [await sees_less(session, layer, space, owner, caller_kind=k) for k in KINDS_READ]
+        )
+    readable = {
+        metric_id
+        for metric_id, version in layer.versions.items()
+        if metric_id not in layer.blocked_metric_ids and _compiles(version, layer.layer)
+    }
     async with scoped_session("svc_monitor", org, owner) as session:
         rows = (
-            await session.scalars(
-                select(monitor.Alert.summary)
+            await session.execute(
+                select(
+                    monitor.Alert.summary,
+                    monitor.Alert.kind,
+                    monitor.Alert.period_label,
+                    monitor.Monitor.owner_id,
+                )
                 .join(monitor.Monitor, monitor.Monitor.id == monitor.Alert.monitor_id)
                 .where(
                     monitor.Monitor.data_space_id == space,
+                    monitor.Monitor.metric_id.in_(readable),
                     monitor.Alert.fired_at >= since,
                     monitor.Alert.fired_at < until,
                 )
                 .order_by(monitor.Alert.fired_at.desc())
             )
         ).all()
-    return list(rows)
+    return [
+        _without_figures(text, period)
+        if narrower and kind == "metric" and read_by != owner
+        else text
+        for text, kind, period, read_by in rows
+    ]
+
+
+def _compiles(version: c.MetricVersion, layer: c.Layer) -> bool:
+    """Whether the metric resolves on what the owner may read (its tables, filters, named
+    conditions): one that does not is not theirs to be told about."""
+    try:
+        c.compile_metric(c.Request(version, grain="month"), layer, dialect="postgres")
+    except (c.CompileError, KeyError):
+        return False
+    return True
+
+
+def _without_figures(summary: str, period: str | None) -> str:
+    """An alert's summary (monitor_runs.summary) cut after its metric and period: what follows
+    are figures read with its monitor owner's row scope."""
+    first, _, rest = summary.partition("\n")
+    marker = f" kỳ {period}"
+    head = first[: first.index(marker) + len(marker)] if period and marker in first else None
+    return f"{head}.\n{rest}" if head else rest
 
 
 # Capabilities an org-wide role carries that a Data Space role cannot add (api
