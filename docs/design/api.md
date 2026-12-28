@@ -387,8 +387,15 @@ Module ghi sự kiện vào `<schema>.outbox` trong giao dịch đổi dữ li�
 (`worker_agent/main.HANDLERS`). Cơ chế (claim, thử lại, sự kiện chết) ở [ARCHITECTURE](../ARCHITECTURE.md) §4.
 Handler idempotent theo trạng thái: nhận lại sự kiện thì không làm gì thêm. Payload là khoá JSON do producer và
 consumer cùng giữ trong mã (không có JSON Schema riêng). Payload của `dataset.version_created` ở [data](data.md) §4.3,
-của `document.indexed` ở [documents](documents.md) §10.1, của `answer.sealed` ở [agent](agent.md) §12.2. Các sự kiện
-qua ranh giới khối:
+của `document.indexed` ở [documents](documents.md) §10.1.
+
+Mỗi loại được ghi hoặc có handler, hoặc là **bản ghi** (`libs/contracts/events.RECORD_ONLY`): không ai phản ứng, relay
+của worker-agent nhận bằng handler rỗng `main.acknowledge` để dòng không nằm chờ mãi, và dòng vẫn ở lại bảng. Vài bản
+ghi được đọc như dữ liệu khi bảng không có cột cho nó: tác giả phiên bản chỉ số (`metric.created`,
+`metric_version.created`), chỉ số của một digest (`report_schedule.*`). `tests/unit/worker_agent/test_event_registry.py`
+đọc mã nguồn (`event_type=` của mọi `<schema>.Outbox`, tham số các hàm phụ chuyển tiếp tới đó, literal trong
+`INSERT INTO <schema>.outbox` của routine) và đỏ khi một loại được ghi mà không thuộc nhóm nào. Các sự kiện qua ranh
+giới khối:
 
 | Sự kiện | Producer (outbox) | Consumer |
 | --- | --- | --- |
@@ -397,11 +404,9 @@ qua ranh giới khối:
 | `hitl.resolved` | api `inbox/routes.py` (`inbox.outbox`) | `worker_agent/resolutions.py` |
 | `run.status_changed` | api `agent/routes.py` (`agent.outbox`) | `worker_agent/runs.py`: chạy hoặc tiếp tục lượt |
 | `dataset.version_created` | `libs/dataagent_db/versioning.announce` (`catalog.outbox`) | `worker_agent/snapshots.py` |
-| `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`): `dataset_id`, `version`, `snapshot_id`, `sha256` | chưa có handler (PL-28) |
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
 | `entity.created`, `entity.change_requested`, `entity.retire_requested` | api `context/routes_semantic.py` (`context.outbox`) | `worker_agent/semantic_review.py`: kiểm khoá, mở đề xuất `entity` (§8.1) |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
-| `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler (PL-28) |
 | `feedback.sent_to_eval` | api `qa/routes.py` (`qa.outbox`): `feedback_id`, `eval_item_id`, `eval_set_id`, `question_id`, `conversation_id`, `expected`, `expected_action` | `worker_agent/feedback_to_eval.py`: tạo mục eval ([evaluation](evaluation.md) §10) |
 | `job.failed` | `worker_ingest/worker.py` (`ingest.outbox`): lần lỗi thứ ba liên tiếp | `worker_agent/ingest_notices.py`: nguồn `needs_fix`, cảnh báo chủ nguồn ([data](data.md) §3.4) |
 | `job.columns_added` | `worker_ingest/worker.py` (`ingest.outbox`): job `continue_and_notify` nhận cột mới | `worker_agent/ingest_notices.py`: cảnh báo chủ nguồn ([data](data.md) §3.3) |

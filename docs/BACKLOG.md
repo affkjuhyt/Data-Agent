@@ -116,7 +116,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-28 | Sự kiện không ai nhận: `answer.sealed`, `dataset.snapshot_created`; thêm consumer hoặc thôi phát | api | | todo | |
 | PL-29 | Hợp đồng import-linter: module api chỉ gọi nhau qua `public.py` | api | | todo | `.importlinter` chưa có hợp đồng này |
 | UI-5 | Trả các trường `PROPOSAL` của Quản trị (`lib/v1/adminAccess.ts`, `adminPlatform.ts`) | api | | todo | Màn đang đọc từ mock |
 | UI-6 | Trả các trường `PROPOSAL` của Thu thập (`lib/v1/crawl.ts`) | api | | todo | Màn đang đọc từ mock |

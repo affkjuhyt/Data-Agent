@@ -1,5 +1,5 @@
 """DF-05: a version written whole is announced, and worker-agent turns it into its snapshot row,
-its file and `dataset.snapshot_created`, once, whatever the redeliveries."""
+and its file, once, whatever the redeliveries."""
 
 from __future__ import annotations
 
@@ -91,6 +91,8 @@ async def test_a_new_version_becomes_one_snapshot_whatever_the_redeliveries(
     store = FakeStore()
     monkeypatch.setattr(snapshots, "_store", store)
     event = Event(event_id, org, versioning.VERSION_CREATED, "dataset", dataset, payload)
+    events = "SELECT event_type FROM catalog.outbox WHERE aggregate_id = %s ORDER BY id"
+    announced = seed.all(events, dataset)
     await snapshots.version_created(event)
     await snapshots.version_created(event)  # redelivered
     rows = seed.all(
@@ -102,12 +104,7 @@ async def test_a_new_version_becomes_one_snapshot_whatever_the_redeliveries(
     status, count, sha, key, kind = rows[0]
     assert (status, count, kind) == ("ok", 2, "upload") and key in store.objects
     assert key == f"{org}/{dataset}/v1/{sha[:12]}.parquet"
-    created = seed.all(
-        "SELECT payload FROM catalog.outbox WHERE aggregate_id = %s AND event_type = %s",
-        dataset,
-        snapshots.SNAPSHOT_CREATED,
-    )
-    assert len(created) == 1 and created[0][0]["sha256"] == sha and created[0][0]["row_count"] == 2
+    assert seed.all(events, dataset) == announced  # the snapshot announces nothing
 
 
 async def test_a_store_that_refuses_leaves_a_skipped_row_not_a_failed_event(
@@ -123,9 +120,3 @@ async def test_a_store_that_refuses_leaves_a_skipped_row_not_a_failed_event(
         "SELECT status, row_count, object_key FROM catalog.dataset_snapshot WHERE dataset_id = %s",
         dataset,
     ) == [("skipped", 2, None)]
-    (created,) = seed.all(
-        "SELECT payload FROM catalog.outbox WHERE aggregate_id = %s AND event_type = %s",
-        dataset,
-        snapshots.SNAPSHOT_CREATED,
-    )
-    assert created[0]["snapshot_id"] is None and created[0]["status"] == "skipped"

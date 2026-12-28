@@ -234,10 +234,7 @@ async def persist(s: State) -> None:
                 receipts.Receipt(
                     org_id=ctx.org_id,
                     answer_id=answer_id,
-                    question_id=s.question_id,
                     plan_id=plan_id,
-                    engine="agentic",
-                    trust_code=code.value,
                     compiler_version=receipts.NO_COMPILER,
                     runtime_version=receipts.RUNTIME_VERSION,
                     knowledge_mode=question.knowledge_mode,

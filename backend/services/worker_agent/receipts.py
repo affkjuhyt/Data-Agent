@@ -5,9 +5,6 @@ query runs. (The rule path, deleted in wave 2 of 25/11/2026, sealed its own with
 version, the published results and the freshness it checked; those receipts still replay.) A receipt names its data product when the answer is in one; outside every product it
 names none (v3_0049). The seal trigger counts the figures and hashes the whole receipt; a failure
 here rolls the answer back with it.
-
-Sealing also writes `answer.sealed` to qa.outbox in the same transaction; no handler reads it yet
-(docs/design/api.md §8).
 """
 
 from __future__ import annotations
@@ -44,10 +41,7 @@ class Product:
 class Receipt:
     org_id: uuid.UUID
     answer_id: uuid.UUID
-    question_id: uuid.UUID
     plan_id: uuid.UUID
-    engine: str
-    trust_code: str
     compiler_version: str
     runtime_version: str
     knowledge_mode: str = "latest"
@@ -62,7 +56,7 @@ class Receipt:
 async def seal(
     session: AsyncSession, receipt: Receipt, figures: Sequence[dict[str, Any]]
 ) -> uuid.UUID:
-    """The receipt, its figures (qa.answer_receipt_figure columns), the seal and answer.sealed.
+    """The receipt, its figures (qa.answer_receipt_figure columns) and the seal.
 
     The answer must already be flushed: the insert trigger reads its product scope."""
     receipt_id = uuid7()
@@ -98,22 +92,6 @@ async def seal(
     row = await session.get(qa.AnswerReceipt, receipt_id)
     assert row is not None
     row.sealed_at = datetime.datetime.now(datetime.UTC)
-    session.add(
-        qa.Outbox(
-            id=uuid7(),
-            org_id=receipt.org_id,
-            aggregate_type="answer",
-            aggregate_id=receipt.answer_id,
-            event_type="answer.sealed",
-            payload={
-                "answer_id": str(receipt.answer_id),
-                "question_id": str(receipt.question_id),
-                "trust_code": receipt.trust_code,
-                "receipt_id": str(receipt_id),
-                "engine": receipt.engine,
-            },
-        )
-    )
     await session.flush()
     return receipt_id
 

@@ -598,8 +598,7 @@ figure biên nhận không phát lại được, làm câu trả lời ngoài ph
 ### 12.2 Biên nhận
 
 Câu trả lời có số được niêm phong (`wa/receipts.seal`) trong cùng giao dịch: `qa.answer_receipt` và
-`answer_receipt_figure` (mỗi figure từ query run của nó), trigger đếm figure và băm cả biên nhận, và
-`answer.sealed{answer_id, question_id, trust_code, receipt_id, engine}` vào `qa.outbox`. Biên nhận của agent ghi
+`answer_receipt_figure` (mỗi figure từ query run của nó), và trigger đếm figure và băm cả biên nhận. Biên nhận của agent ghi
 `compiler_version=none`, `runtime_version`, `knowledge_mode`, `knowledge_at`, các model đã gọi trong lượt và sản phẩm dữ
 liệu khi trong phạm vi. Hỏi lại, từ chối và câu trả lời tài liệu không có số không có biên nhận. Lỗi niêm phong rollback
 cả câu trả lời.

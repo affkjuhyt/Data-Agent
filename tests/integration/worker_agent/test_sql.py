@@ -162,14 +162,6 @@ async def test_six_candidates_that_agree_answer_with_the_exploratory_label(
         answer,
     )
     assert runs == [("query_run", figures[0]["query_run_id"])]
-    assert (
-        seed.one(
-            "SELECT payload->>'engine' FROM qa.outbox WHERE event_type = 'answer.sealed'"
-            " AND aggregate_id = %s",
-            answer,
-        )
-        == "agentic"
-    )
 
 
 async def test_a_candidate_the_checker_rejects_is_repaired_once_and_still_counts(

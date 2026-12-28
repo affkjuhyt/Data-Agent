@@ -234,7 +234,7 @@ xác (interval, json, uuid, money) giữ text. Key `<org>/<dataset>/v<n>/<sha256
 với If-None-Match. `catalog.dataset_snapshot` (`version`, `object_key`, `sha256`, `row_count`, `byte_size`, `columns`,
 `available_at`, `created_by_run_id`) ghi `ok`, hoặc `skipped` khi quá `SNAPSHOT_MAX_ROWS` (20 000 000), khi
 `SNAPSHOT_ENABLED=0`, khi có giá trị Arrow không giữ được, khi store từ chối. Sự kiện giao lại thấy dòng đã có và
-không làm gì. Sau đó phát `dataset.snapshot_created` (chưa có handler, PL-28). Cùng handler ghi cạnh lineage
+không làm gì. Cùng handler ghi cạnh lineage
 `source → dataset` của lượt nạp (§9).
 
 ### 5.2 Đọc theo quyền

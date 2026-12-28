@@ -202,7 +202,7 @@ chung giữa các khối.
 | Image, Deployment, Service, ConfigMap, Secret | `kebab-case`, trùng tên khối | `worker-agent`, `worker-agent-env`, `worker-agent-secrets` |
 | Vai trò CSDL | `svc_<schema>`; relay `svc_outbox_relay` | `svc_qa` |
 | URL CSDL theo vai | `DATAAGENT_DB_URL__SVC_<SCHEMA>` | `DATAAGENT_DB_URL__SVC_QA` |
-| Loại sự kiện (cũng là topic) | `<aggregate>.<việc>`, `snake_case` trong từng phần | `question.received`, `dataset.snapshot_created` |
+| Loại sự kiện (cũng là topic) | `<aggregate>.<việc>`, `snake_case` trong từng phần | `question.received`, `dataset.version_created` |
 | Bucket MinIO | `da-<nội dung>` | `da-snapshots` |
 | Chỉ số Prometheus | `dataagent_<đại lượng>_<đơn vị>` | `dataagent_http_request_seconds` |
 | Lịch Temporal | `<loại>:<org>:<id>` | `job:<org>:<job>` |

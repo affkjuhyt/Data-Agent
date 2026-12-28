@@ -6,6 +6,7 @@ import uuid
 
 import pytest
 
+from libs.contracts import events
 from libs.dataagent_db.outbox_relay import Event
 from services.worker_agent.main import run_once
 
@@ -114,13 +115,14 @@ def test_each_event_type_has_one_handler() -> None:
         for event_type in module.HANDLERS:
             claimed.setdefault(event_type, []).append(module.__name__)
     assert {t: m for t, m in claimed.items() if len(m) > 1} == {}
-    assert set(claimed) == set(main.HANDLERS)
+    assert set(claimed) | events.RECORD_ONLY == set(main.HANDLERS)
+    assert set(claimed) & events.RECORD_ONLY == set()
 
 
-async def test_period_requests_the_inbox_answers_are_claimed_and_acknowledged() -> None:
+async def test_a_record_is_claimed_and_acknowledged() -> None:
     """period.exception_requested and period.override_approval_requested are written beside the
-    hitl.requested that opens the request; the relay claims them so they do not sit unpublished in
-    period.outbox, and their handler does nothing (resolutions.py acts on the decision)."""
+    hitl.requested that opens the request: records, claimed so they do not sit unpublished in
+    period.outbox, and acknowledged without a step (resolutions.py acts on the decision)."""
     from services.worker_agent import main
 
     for kind in ("period.exception_requested", "period.override_approval_requested"):

@@ -27,6 +27,7 @@ from functools import partial
 from sqlalchemy import select, text
 
 from libs import language, metrics
+from libs.contracts import events
 from libs.dataagent_db import outbox_relay, scoped_session, unscoped_session
 from libs.dataagent_db.models import org
 from libs.dataagent_db.outbox_relay import EventSource, Handler, OutboxTableSource
@@ -138,7 +139,12 @@ async def run_once(source: EventSource, handlers: Mapping[str, Handler], batch: 
     return await outbox_relay.relay(source, handlers, batch=batch, run=_in_locale)
 
 
+async def acknowledge(event: outbox_relay.Event) -> None:
+    """A record (libs/contracts/events.RECORD_ONLY): claimed only so it leaves the pending rows."""
+
+
 HANDLERS: dict[str, Handler] = {
+    **dict.fromkeys(events.RECORD_ONLY, acknowledge),
     **channels.HANDLERS,
     **channel_actions.HANDLERS,
     **questions.HANDLERS,
@@ -270,8 +276,8 @@ async def _outbox_schemas(role: str) -> list[str]:
 async def sources() -> list[OutboxTableSource]:
     found: list[OutboxTableSource] = []
     for schema in await _outbox_schemas("svc_outbox_relay"):
-        # Any module may ask for an audit record (audit_requests.py).
-        types = {hitl.EVENT_TYPE} | set(audit_requests.HANDLERS)
+        # Any module may ask for an audit record (audit_requests.py), and write a record.
+        types = {hitl.EVENT_TYPE} | set(audit_requests.HANDLERS) | events.RECORD_ONLY
         if schema == "qa":
             types |= set(questions.HANDLERS) | set(replay.HANDLERS) | set(exports.HANDLERS)
             # A liked exploratory answer proposed as a verified query (liked.py, R1-08).

@@ -3,9 +3,8 @@
 Every writer of the workspace announces a version on catalog.outbox (`dataset.version_created`,
 libs/dataagent_db/versioning.announce) in the transaction that catalogues it. This handler, the
 one with MinIO credentials and a reader of the workspace (svc_query), copies the version's table to
-da-snapshots (libs/snapshot.writer), records catalog.dataset_snapshot, `ok` or `skipped` with the
-reason in the log, and announces `dataset.snapshot_created`, which no handler reads yet
-(docs/design/api.md §8).
+da-snapshots (libs/snapshot.writer) and records catalog.dataset_snapshot, `ok` or `skipped` with the
+reason in the log.
 
 At least once: a redelivered event finds the version's row and does nothing; a file written
 before a failure is content-addressed, so writing it again stores nothing new.
@@ -31,7 +30,6 @@ from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_CREATED = "dataset.snapshot_created"
 CATALOG_ROLE = "svc_catalog"
 
 _store: SnapshotStore | None = None
@@ -147,24 +145,6 @@ async def _record(
         )
         if inserted is None:
             return  # another delivery recorded it first
-        session.add(
-            catalog.Outbox(
-                id=uuid7(),
-                org_id=org_id,
-                aggregate_type="dataset",
-                aggregate_id=dataset_id,
-                event_type=SNAPSHOT_CREATED,
-                payload={
-                    "dataset_id": str(dataset_id),
-                    "version": version,
-                    "snapshot_id": str(snapshot_id) if ok else None,
-                    "status": outcome.status,
-                    "sha256": stored["sha256"],
-                    "row_count": stored["row_count"],
-                    "available_at": available_at.isoformat(),
-                },
-            )
-        )
     if ok:
         logger.info(
             "worker-agent | dataset %s v%s snapshot %s (%d rows, %d bytes)",
