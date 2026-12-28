@@ -23,6 +23,9 @@ data:
   LLM_MAIN_BASE_URL: http://10.10.55.101:8001/v1
   LLM_FAST_BASE_URL: http://10.10.55.101:8002/v1
   EMBEDDING_V1_BASE_URL: http://10.10.55.101:8003/v1
+  # Roles pointed at a provider on Quản trị > Mô hình AI are deployments the api adds through
+  # /model/new; they live in the litellm database (DATABASE_URL) and outlive a restart (D116).
+  STORE_MODEL_IN_DB: 'True'
 ---
 apiVersion: apps/v1
 kind: Deployment

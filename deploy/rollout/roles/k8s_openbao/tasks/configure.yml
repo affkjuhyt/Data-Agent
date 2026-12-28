@@ -28,8 +28,9 @@
   no_log: true
 
 # The api is the one workload that writes: a source account typed in the UI (catalog) and a
-# model provider's key it reads (governance, always under providers/). Its policy names exactly
-# those, on paths that do not overlap: the api can store
+# model provider's key pasted on the screen, which it also reads to probe the provider and hand
+# to LiteLLM (governance, always under providers/; a replaced key is purged). Its policy names
+# exactly those, on paths that do not overlap: the api can store
 # a source password but never read one, and reads no secret outside providers/. Overlapping
 # rules would be decided by OpenBao's priority, where a rule with a `+` loses to `tenants/*`:
 # measured, that gave read and no write on the sources path. It used to hold the root token.
@@ -41,7 +42,8 @@
     env BAO_TOKEN={{ bao_keys.root_token }} bao policy write dataagent-api-policy - <<'POLICY'
     path "secret/data/tenants/+/sources/*" { capabilities = ["create", "update"] }
     path "secret/metadata/tenants/+/sources/*" { capabilities = ["list", "delete"] }
-    path "secret/data/tenants/+/providers/*" { capabilities = ["read"] }
+    path "secret/data/tenants/+/providers/*" { capabilities = ["create", "update", "read"] }
+    path "secret/metadata/tenants/+/providers/*" { capabilities = ["delete"] }
     POLICY
   args:
     executable: /bin/bash
