@@ -32,7 +32,8 @@ kubectl -n dataagent-service create secret generic api-secrets \
   --from-literal=DATAAGENT_DB_URL__SVC_SKILL="${DATAAGENT_DB_URL__SVC_SKILL}" \
   --from-literal=DATAAGENT_DB_URL__SVC_AUDIT="${DATAAGENT_DB_URL__SVC_AUDIT}" \
   --from-literal=MINIO_URL="${MINIO_URL}" \
-  --from-literal=LITELLM_API_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_ADMIN_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_API_KEY="${LITELLM_WORKER_KEY}" \
   --from-literal=NOTIFY_VERIFICATION_SECRET="${NOTIFY_VERIFICATION_SECRET}" \
   --from-literal=DSR_SUBJECT_KEY="${DSR_SUBJECT_KEY}" \
   --dry-run=client -o yaml | kubectl apply -f -
@@ -79,7 +80,7 @@ kubectl -n dataagent-service create secret generic worker-agent-secrets \
   --from-literal=DATAAGENT_DB_URL__SVC_MONITOR="${DATAAGENT_DB_URL__SVC_MONITOR}" \
   --from-literal=DATAAGENT_DB_URL__SVC_GOVERNANCE="${DATAAGENT_DB_URL__SVC_GOVERNANCE}" \
   --from-literal=DATAAGENT_DB_URL__SVC_ORG="${DATAAGENT_DB_URL__SVC_ORG}" \
-  --from-literal=LITELLM_API_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_API_KEY="${LITELLM_WORKER_KEY}" \
   --from-literal=NOTIFY_VERIFICATION_SECRET="${NOTIFY_VERIFICATION_SECRET}" \
   --from-literal=AUDIT_EXPORT_SIGNING_KEY="${AUDIT_EXPORT_SIGNING_KEY}" \
   --from-literal=MINIO_URL="${WORKER_AGENT_MINIO_URL}" \
@@ -105,7 +106,7 @@ kubectl -n dataagent-service create secret generic worker-document-secrets \
   --from-literal=DATAAGENT_DB_URL__SVC_AUDIT="${DATAAGENT_DB_URL__SVC_AUDIT}" \
   --from-literal=DATAAGENT_DB_URL__SVC_OUTBOX_RELAY="${DATAAGENT_DB_URL__SVC_OUTBOX_RELAY}" \
   --from-literal=MINIO_URL="${MINIO_URL}" \
-  --from-literal=LITELLM_API_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_API_KEY="${LITELLM_WORKER_KEY}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # crawler: claims acquire.run.queued (svc_outbox_relay), works the run as svc_acquire, reads a
@@ -158,11 +159,13 @@ kubectl -n dataagent-service create secret generic keycloak-secrets \
   --from-literal=KC_HOSTNAME_URL="${KEYCLOAK_PUBLIC_URL}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-# LiteLLM's master key is the key its callers present (LITELLM_API_KEY): without it the gateway
-# answers anyone in the cluster.
+# Without a master key the gateway answers anyone in the cluster. Only the api holds it besides
+# LiteLLM (LITELLM_ADMIN_KEY above); the workers present the virtual key LITELLM_WORKER_KEY, which
+# reaches inference routes only (roles/k8s_litellm). The salt key encrypts the provider keys it stores.
 kubectl -n dataagent-service create secret generic litellm-secrets \
   --from-literal=DATABASE_URL="${LITELLM_DATABASE_URL}" \
   --from-literal=LITELLM_MASTER_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_SALT_KEY="${LITELLM_SALT_KEY}" \
   --from-literal=OPENAI_API_KEY="${OPENAI_API_KEY}" \
   --from-literal=ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
   --from-literal=GEMINI_API_KEY="${GEMINI_API_KEY}" \
@@ -247,7 +250,7 @@ kubectl -n dataagent-service create secret generic setup-secrets \
   --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl -n dataagent-service create secret generic eval-secrets \
-  --from-literal=LITELLM_API_KEY="${LITELLM_API_KEY}" \
+  --from-literal=LITELLM_API_KEY="${LITELLM_WORKER_KEY}" \
   --from-literal=AGENT_ID="${EVAL_AGENT_ID}" \
   --from-literal=EVAL_ACCESS_TOKEN="${EVAL_ACCESS_TOKEN:-}" \
   --dry-run=client -o yaml | kubectl apply -f -

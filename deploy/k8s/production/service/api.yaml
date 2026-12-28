@@ -29,6 +29,8 @@ data:
   API_OIDC_JWKS_URL: http://keycloak.dataagent-service.svc.cluster.local:8110/realms/aeroflow/protocol/openid-connect/certs
   # The organisation that may point LiteLLM's roles at its providers (D116); empty: none may.
   LLM_GATEWAY_ORG_ID: ''
+  # Public-address hosts an on_prem provider may still name (comma-separated): the organisation's own.
+  LLM_ONPREM_HOSTS: ''
 ---
 apiVersion: apps/v1
 kind: Deployment

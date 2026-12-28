@@ -548,11 +548,16 @@ purge-deleted-sources:  ## purge the OpenBao accounts deleted sources and connec
 # --limit N, --no-judge, --data-space CODE. The judge(...) cases need LITELLM_API_KEY.
 GOLDEN_SET ?= tlc
 GOLDEN_OUT ?= golden-report.json
+# LiteLLM has no NodePort (its management routes would face the LAN): the judge reaches it through
+# a port-forward for the run.
+GOLDEN_LITELLM_PORT ?= 30500
 GOLDEN_FORWARD = $(foreach v,EVAL_USER EVAL_PASS EVAL_ACCESS_TOKEN LITELLM_API_KEY,$(if $($(v)),-e $(v)))
 golden-eval:  ## EV-09 golden tier: the golden cases through POST /v1/questions (EVAL_USER/EVAL_PASS; GOLDEN_SET, GOLDEN_ARGS)
 	@docker build -q --build-arg BASE=$(IMAGE_REGISTRY)/dataagent/worker-agent:latest --build-arg SUITE=worker_agent \
 	  -f tests/test-image.Dockerfile -t dataagent-test/worker_agent:latest . >/dev/null
-	@$(DOCKER_RUN_SUITE) --network host $(GOLDEN_FORWARD) -e LITELLM_BASE_URL=http://localhost:30500 \
+	@kubectl -n dataagent-service port-forward svc/litellm $(GOLDEN_LITELLM_PORT):8500 >/dev/null 2>&1 & pf=$$!; \
+	  trap 'kill $$pf' EXIT; sleep 2; \
+	  $(DOCKER_RUN_SUITE) --network host $(GOLDEN_FORWARD) -e LITELLM_BASE_URL=http://localhost:$(GOLDEN_LITELLM_PORT) \
 	  dataagent-test/worker_agent:latest python -m model.eval.run --tier golden --golden $(GOLDEN_SET) \
 	  --agent-url $(E2E_KONG_URL) --keycloak-url $(E2E_KEYCLOAK_URL) --out $(GOLDEN_OUT) $(GOLDEN_ARGS)
 

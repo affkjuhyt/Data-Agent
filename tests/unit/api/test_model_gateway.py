@@ -3,11 +3,13 @@ admin can act on (D116)."""
 
 from __future__ import annotations
 
+import pathlib
 import ssl
 import urllib.error
 import uuid
 
 import pytest
+import yaml
 
 from libs.dataagent_db.models import governance
 from services.api.modules.governance import gateway, vendors
@@ -170,3 +172,11 @@ def test_only_runtime_role_deployments_are_ever_deleted() -> None:
     assert not gateway._role_deployment(
         {"model_name": "not-a-role", "model_info": {"id": "cfg", "db_model": True}}
     )
+
+
+def test_every_assignable_role_is_one_the_workers_key_may_call() -> None:
+    # roles/k8s_litellm grants the workers' virtual key config.yaml's model names and no others: a
+    # role the screen assigns outside them would answer 401 to every worker call.
+    config = pathlib.Path(__file__).parents[3] / "deploy" / "docker" / "litellm" / "config.yaml"
+    served = {row["model_name"] for row in yaml.safe_load(config.read_text("utf-8"))["model_list"]}
+    assert set(gateway.ROLES) <= served

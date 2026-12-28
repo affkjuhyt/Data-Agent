@@ -36,7 +36,7 @@ any machine on the `10.10.55.x` network; no port-forwarding is needed.
 | Langfuse | http://10.10.55.101:30420 |
 | Prometheus | http://10.10.55.101:30400 |
 | Temporal UI: schedules and their workflows (namespace `dataagent`; dev only, production is port-forward) | http://10.10.55.101:30381 |
-| LiteLLM | http://10.10.55.101:30500 |
+| LiteLLM (cluster-only: its management routes stay off the LAN) | `kubectl -n dataagent-service port-forward svc/litellm 30500:8500`, then http://localhost:30500 |
 | MinIO console | http://10.10.55.101:30361 |
 | Mailpit: the mail the channel gateway sends (kept, never delivered; cluster-only) | `kubectl -n dataagent-service port-forward svc/mailpit 8025:8025`, then http://localhost:8025 |
 | Kong admin (dev only — never expose beyond the LAN) | http://10.10.55.101:30101 |

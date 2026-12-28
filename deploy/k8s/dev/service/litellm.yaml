@@ -117,12 +117,13 @@ metadata:
   labels:
     app: litellm
     app.kubernetes.io/part-of: dataagent
+# ClusterIP: a NodePort would put /model/new, /key/* and the other management routes on the LAN.
+# From a laptop: kubectl -n dataagent-service port-forward svc/litellm 30500:8500.
 spec:
   selector:
     app: litellm
   ports:
   - port: 8500
     targetPort: 8500
-    nodePort: 30500
     name: http
-  type: NodePort
+  type: ClusterIP
