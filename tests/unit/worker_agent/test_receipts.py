@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
+from typing import Any
 
 import pytest
 
@@ -88,3 +89,53 @@ def test_a_turns_model_calls_are_listed_for_its_receipt() -> None:
         ]
     finally:
         turn_trace._current.reset(token)
+
+
+def test_a_call_an_outside_model_answered_is_on_the_receipt() -> None:
+    trace = turn_trace.Trace(org_id=uuid.uuid4(), question_id=uuid.uuid4(), user_id=None)
+    token = turn_trace._current.set(trace)
+    try:
+        turn_trace.model_call(
+            role="responder",
+            model="claude",
+            input_tokens=1,
+            output_tokens=1,
+            latency_ms=1,
+            frontier=True,
+        )
+        assert turn_trace.models_called()[-1]["frontier"] is True
+    finally:
+        turn_trace._current.reset(token)
+
+
+async def test_frontier_used_is_whether_any_call_went_outside() -> None:
+    added: list[Any] = []
+
+    class Session:
+        def add(self, row: Any) -> None:
+            added.append(row)
+
+        async def flush(self) -> None:
+            return None
+
+        async def get(self, _: Any, __: Any) -> Any:
+            return added[0]
+
+    for calls, outside in (
+        ([{"task": "planner", "model_name": "qwen", "tokens": 3}], False),
+        ([{"task": "planner", "model_name": "q", "tokens": 1}, {"frontier": True}], True),
+    ):
+        added.clear()
+        receipt = receipts.Receipt(
+            org_id=uuid.uuid4(),
+            answer_id=uuid.uuid4(),
+            question_id=uuid.uuid4(),
+            plan_id=uuid.uuid4(),
+            engine="agentic",
+            trust_code="T1",
+            compiler_version="c",
+            runtime_version="r",
+            models=calls,
+        )
+        await receipts.seal(Session(), receipt, [])  # type: ignore[arg-type]
+        assert added[0].frontier_used is outside

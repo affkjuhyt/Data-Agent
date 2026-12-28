@@ -1,0 +1,31 @@
+---
+# D117: the workers call LiteLLM with a virtual key that reaches the inference routes and the role
+# models only, so a compromised worker cannot add a deployment, read a provider key or mint keys.
+# Only LiteLLM and the api hold the master key. Idempotent: runs on every deploy.
+- name: Read the LiteLLM roles the workers may call
+  ansible.builtin.set_fact:
+    litellm_worker_models: >-
+      {{ (lookup('file', project_dir ~ '/deploy/docker/litellm/config.yaml') | from_yaml).model_list
+         | map(attribute='model_name') | unique | sort }}
+
+- name: Make or update the workers' LiteLLM virtual key
+  ansible.builtin.command:
+    argv:
+      - "{{ kubectl }}"
+      - -n
+      - "{{ ns_service }}"
+      - exec
+      - -i
+      - deploy/litellm
+      - --
+      - python
+      - -c
+      - "{{ lookup('file', 'worker_key.py') }}"
+    stdin: "{{ {'key': secret_env.LITELLM_WORKER_KEY, 'models': litellm_worker_models} | to_json }}"
+  register: litellm_worker_key
+  changed_when: litellm_worker_key.stdout != 'unchanged'
+  retries: 10
+  delay: 6
+  until: litellm_worker_key.rc == 0
+  no_log: true
+  when: "'litellm' not in disabled_manifests"

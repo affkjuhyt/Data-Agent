@@ -192,3 +192,37 @@ def test_the_limits_grow_with_a_larger_window_up_to_their_ceiling() -> None:
     model_profile.install(Profiles({"planner": ModelProfile(context_window=131_072)}))
     text = corpus.render_corpus(corpus.CorpusBrief(tables, (), (), (), (), ()))
     assert "s.t199 " in text and "s.t200 " not in text
+
+
+def test_the_deployment_litellm_serves_gives_the_profile() -> None:
+    # config.yaml's row comes first in /model/info; a role assigned on the admin screen is a later
+    # row with order 1, which LiteLLM's router serves alone.
+    rows: list[dict[str, Any]] = [
+        {"model_name": "responder", "model_info": {"id": "cfg", "max_input_tokens": 32768}},
+        {
+            "model_name": "responder",
+            "litellm_params": {"order": 1},
+            "model_info": {**CLAUDE_INFO, "id": "dataagent-org-responder", "order": 1},
+        },
+    ]
+    assert model_profile.from_model_info(rows).for_role("responder").context_window == 1_000_000
+
+
+def test_each_deployment_says_whether_an_outside_model_serves_it() -> None:
+    rows: list[dict[str, Any]] = [
+        {"model_name": "responder", "model_info": {"id": "cfg"}},
+        {
+            "model_name": "responder",
+            "model_info": {"id": "dataagent-o-responder", "order": 1, "dataagent_frontier": True},
+        },
+        {"model_name": "planner", "model_info": {"id": "claude", "dataagent_frontier": "true"}},
+    ]
+    profiles = model_profile.from_model_info(rows)
+    assert profiles.for_role("responder").frontier is True
+    assert profiles.served_externally("responder", "cfg") is False
+    assert profiles.served_externally("responder", "dataagent-o-responder") is True
+    assert profiles.served_externally("planner", "claude") is True
+    # No header: the role's serving deployment decides; an unseen api deployment is outside.
+    assert profiles.served_externally("planner", None) is True
+    assert profiles.served_externally("judge", "dataagent-o-judge") is True
+    assert profiles.served_externally("judge", None) is False

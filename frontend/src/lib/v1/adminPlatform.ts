@@ -466,6 +466,8 @@ export interface AiPolicy {
   frontier_allowed: boolean;
   /** frontier_routing's tasks and Data Spaces, kept as they are when the switch is turned. */
   frontier: { tasks: string[]; data_space_ids: string[] };
+  /** frontier_routing's version as read (0: never set); a write naming another one is refused. */
+  frontier_version: number;
   /** The frontier routing in words: which tasks and Data Spaces may go out. */
   routing_rules: string[];
 }
@@ -557,11 +559,13 @@ function settingText(key: string, value: unknown): string {
 }
 
 const TASK_LABEL = new Map(MODEL_TASKS.map((t) => [t.value, t.label]));
+export const taskLabel = (task: string) => TASK_LABEL.get(task) ?? task;
 
 /** A key never set has no row; the gateway applies its built-in default for it. */
 export const getAiPolicy = async (): Promise<AiPolicy> => {
   const rows = await ok<Schemas['AiSettingView'][]>(api.GET('/v1/admin/ai-settings'));
   const value = new Map(rows.map((r) => [r.key, r.value as unknown]));
+  const frontierRow = rows.find((r) => r.key === 'frontier_routing');
   const frontier = (value.get('frontier_routing') ?? {}) as {
     enabled?: boolean;
     tasks?: string[];
@@ -584,6 +588,7 @@ export const getAiPolicy = async (): Promise<AiPolicy> => {
     }),
     frontier_allowed: frontier.enabled === true,
     frontier: { tasks, data_space_ids: spaces },
+    frontier_version: frontierRow?.version ?? 0,
     routing_rules: [
       tasks.length
         ? `Tác vụ được gửi frontier: ${tasks.map((t) => TASK_LABEL.get(t) ?? t).join(', ')}.`
@@ -685,7 +690,10 @@ export const saveAiPolicyRules = async (changes: { key: string; value: number | 
   }
 };
 
-/** Turning frontier on or off is PUT /v1/admin/ai-settings/frontier_routing; it is audited. */
+/**
+ * Turning frontier on or off is PUT /v1/admin/ai-settings/frontier_routing; it is audited. It names
+ * the version `policy` was read at, so a change another admin made since is refused (409), not lost.
+ */
 export const saveAiPolicy = async (policy: AiPolicy) => {
   await v1Send<Schemas['AiSettingView']>('PUT', '/admin/ai-settings/frontier_routing', {
     value: {
@@ -693,8 +701,18 @@ export const saveAiPolicy = async (policy: AiPolicy) => {
       tasks: policy.frontier.tasks,
       data_space_ids: policy.frontier.data_space_ids,
     },
+    expected_version: policy.frontier_version,
   });
   return getAiPolicy();
+};
+
+/** "https://api.example.com:8443/v1" → "api.example.com:8443"; what is not a URL, as written. */
+export const endpointHost = (endpoint: string) => {
+  try {
+    return new URL(endpoint).host || endpoint;
+  } catch {
+    return endpoint;
+  }
 };
 
 /* ─── Provider và định tuyến theo độ nhạy (UC-11-05, BR-180, BR-181) ───── */
@@ -720,6 +738,10 @@ export interface AiProvider {
   month_budget_vnd: number | null;
   /** "2026-10": the month the spend counts. */
   budget_month: string;
+  /** A key is stored in OpenBao; the key itself never reaches the screen. */
+  has_api_key: boolean;
+  enabled: boolean;
+  api_style: string;
 }
 
 export interface NewProvider {
@@ -730,6 +752,10 @@ export interface NewProvider {
   region: string;
   /** null for a local provider. */
   month_budget_vnd: number | null;
+  api_style?: ProviderPreset['api_style'];
+  /** Pasted once; sent to the api, which keeps it in OpenBao. */
+  api_key?: string;
+  zero_retention?: boolean;
 }
 
 /** PROPOSAL: one trial call through the provider. */
@@ -767,7 +793,8 @@ export interface RoutingLog extends Page<RoutingLogEntry> {
 }
 
 /** PROPOSAL: the row as the screen draws it, which the mock sends under `display`. */
-export type ProviderWire = Schemas['ModelProviderView'] & { display?: AiProvider };
+export type ProviderDisplay = Omit<AiProvider, 'has_api_key' | 'enabled' | 'api_style'>;
+export type ProviderWire = Schemas['ModelProviderView'] & { display?: ProviderDisplay };
 
 /** "2026-10" */
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -778,7 +805,8 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
  * only once the AC06 committee approved it.
  */
 function readProvider(raw: ProviderWire): AiProvider {
-  if (raw.display) return raw.display;
+  const state = { has_api_key: raw.has_api_key, enabled: raw.enabled, api_style: raw.api_style };
+  if (raw.display) return { ...raw.display, ...state };
   const models = typeof raw.price === 'object' && raw.price !== null ? Object.keys(raw.price) : [];
   const local = raw.kind === 'on_prem';
   return {
@@ -796,6 +824,7 @@ function readProvider(raw: ProviderWire): AiProvider {
     month_budget_vnd:
       local || raw.monthly_budget_vnd === null ? null : Number(raw.monthly_budget_vnd),
     budget_month: thisMonth(),
+    ...state,
   };
 }
 
@@ -822,6 +851,9 @@ export const addProvider = async (body: NewProvider) =>
           data_region: body.region || null,
           monthly_budget_vnd: body.month_budget_vnd,
           price: body.model_name ? { [body.model_name]: {} } : {},
+          api_style: body.api_style,
+          api_key: body.api_key || null,
+          zero_retention: body.zero_retention ?? false,
         },
       }),
     ),
@@ -843,6 +875,40 @@ export const testProvider = async (id: string, modelName: string): Promise<Provi
     detail: result.error ?? null,
   };
 };
+
+/* ─── Mẫu provider, khoá API, vai trò của agent (D117) ──────────────────── */
+
+export type ProviderPreset = Schemas['ProviderPreset'];
+type ModelRoles = Schemas['ModelRoles'];
+export type ModelRole = Schemas['ModelRoleView'];
+
+export const listProviderPresets = () =>
+  ok<ProviderPreset[]>(api.GET('/v1/admin/model-provider-presets'));
+
+/** Replacing a frontier provider's key switches it off until AC06 approves it again. */
+export const setProviderKey = async (id: string, apiKey: string) =>
+  readProvider(
+    await ok<ProviderWire>(
+      api.PUT('/v1/admin/model-providers/{id}/api-key', {
+        params: { path: { id } },
+        body: { api_key: apiKey },
+      }),
+    ),
+  );
+
+/** The provider's own model ids, read with the stored key and no prompt. */
+export const listProviderModels = (id: string) =>
+  ok<Schemas['ModelProviderModels']>(
+    api.GET('/v1/admin/model-providers/{id}/models', { params: { path: { id } } }),
+  );
+
+export const listModelRoles = () => ok<ModelRoles>(api.GET('/v1/admin/model-roles'));
+
+export const assignModelRole = (role: string, body: Schemas['ModelRoleAssign']) =>
+  ok<ModelRoles>(api.PUT('/v1/admin/model-roles/{role}', { params: { path: { role } }, body }));
+
+export const revertModelRole = (role: string) =>
+  ok<ModelRoles>(api.DELETE('/v1/admin/model-roles/{role}', { params: { path: { role } } }));
 
 /** PROPOSAL: the week's totals; without them the page read is counted. */
 type RoutingWire = Page<Schemas['ModelRouteDecisionView']> &

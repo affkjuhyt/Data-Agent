@@ -10,7 +10,8 @@ modules/, one schema each; the OpenAPI this app generates is the contract
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 
@@ -35,11 +36,22 @@ from services.api.kernel.ratelimit import (
 )
 from services.api.kernel.tracing import trace_middleware
 from services.api.modules import ROUTERS
+from services.api.modules.governance import gateway
 from services.api.modules.org import OrgIdentityResolver
 
 logger = logging.getLogger(__name__)
 
 API_VERSION = "1.0.0"
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # The agent roles' periodic reconcile with LiteLLM (governance/gateway.py), where configured.
+    task = gateway.start_reconciler()
+    try:
+        yield
+    finally:
+        await gateway.stop_reconciler(task)
 
 
 class UnconfiguredVerifier:
@@ -66,6 +78,7 @@ def create_app(
         openapi_url="/v1/openapi.json",
         docs_url="/v1/docs",
         redoc_url=None,
+        lifespan=_lifespan,
         # One schema per model; the default splits a model used both ways into
         # "-Input" / "-Output", which the generated TypeScript client would carry.
         separate_input_output_schemas=False,

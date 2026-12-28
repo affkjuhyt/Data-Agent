@@ -19,7 +19,7 @@ from psycopg2.extras import Json
 
 from services.api.app import create_app
 from services.api.config import Settings
-from services.api.modules.governance import routes
+from services.api.modules.governance import vendors
 
 from .conftest import Seed
 
@@ -27,6 +27,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.contract]
 
 PUBLIC_HOST = "llm.frontier.example"
 PRIVATE_HOST = "llm.internal.example"
+# The on-prem endpoints the tests name, as the cluster's DNS answers them.
+INTERNAL_HOSTS = {"vllm", "ollama"}
 SHA = hashlib.sha256(b"prompt").hexdigest()
 
 
@@ -75,7 +77,7 @@ def gov(seed: Seed, monkeypatch: pytest.MonkeyPatch) -> Org:
     def resolve(host: Any, *args: Any, **kwargs: Any) -> Any:
         if host == PUBLIC_HOST:
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
-        if host == PRIVATE_HOST:
+        if host == PRIVATE_HOST or host in INTERNAL_HOSTS:
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.0.5", 443))]
         return real(host, *args, **kwargs)
 
@@ -192,7 +194,7 @@ async def test_an_on_site_provider_is_declared_switched_off(gov: Org) -> None:
                 "code": "onprem-vllm",
                 "display_name": "x",
                 "kind": "on_prem",
-                "endpoint": "http://x",
+                "endpoint": "http://vllm:8000/v2",
             },
             headers=gov.headers("admin"),
         )
@@ -526,7 +528,7 @@ async def test_a_test_call_is_logged_as_an_eval_decision(
         calls.append((row.id, model_name))
         return 120, 14, 2
 
-    monkeypatch.setattr(routes, "_probe_provider", probe)
+    monkeypatch.setattr(vendors, "probe", probe)
     url = f"/v1/admin/model-providers/{provider}:test"
     async with client(gov) as api:
         ok = await api.post(url, json={"model_name": "Qwen3-32B"}, headers=gov.headers("admin"))
@@ -550,9 +552,9 @@ async def test_a_test_call_is_logged_as_an_eval_decision(
         assert row.fetchall() == [("eval", "on_prem_default", "ok", 14, "public", ["public"])]
 
         def down(row: Any, model_name: str) -> tuple[int, int | None, int | None]:
-            raise routes._ProviderUnavailable("The provider did not return a usable response.")
+            raise vendors.ProviderUnavailable("The provider did not return a usable response.")
 
-        monkeypatch.setattr(routes, "_probe_provider", down)
+        monkeypatch.setattr(vendors, "probe", down)
         failed = await api.post(url, json={"model_name": "Qwen3-32B"}, headers=gov.headers("admin"))
         assert failed.status_code == 503 and failed.json()["code"] == "model_unavailable"
         assert (
@@ -588,9 +590,7 @@ async def test_a_frontier_provider_not_switched_on_is_never_called(
         max_classification="public",
     )
     calls: list[str] = []
-    monkeypatch.setattr(
-        routes, "_probe_provider", lambda row, model: calls.append(model) or (1, None, None)
-    )
+    monkeypatch.setattr(vendors, "probe", lambda row, model: calls.append(model) or (1, None, None))
     async with client(gov) as api:
         refused = await api.post(
             f"/v1/admin/model-providers/{provider}:test",

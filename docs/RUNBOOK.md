@@ -36,7 +36,7 @@ any machine on the `10.10.55.x` network; no port-forwarding is needed.
 | Langfuse | http://10.10.55.101:30420 |
 | Prometheus | http://10.10.55.101:30400 |
 | Temporal UI: schedules and their workflows (namespace `dataagent`; dev only, production is port-forward) | http://10.10.55.101:30381 |
-| LiteLLM | http://10.10.55.101:30500 |
+| LiteLLM (cluster-only: its management routes stay off the LAN) | `kubectl -n dataagent-service port-forward svc/litellm 30500:8500`, then http://localhost:30500 |
 | MinIO console | http://10.10.55.101:30361 |
 | Mailpit: the mail the channel gateway sends (kept, never delivered; cluster-only) | `kubectl -n dataagent-service port-forward svc/mailpit 8025:8025`, then http://localhost:8025 |
 | Kong admin (dev only — never expose beyond the LAN) | http://10.10.55.101:30101 |
@@ -997,8 +997,33 @@ comparable with earlier ones), served by vLLM with `--max-model-len 32768` (sinc
 agent-main entry of `config.yaml` says so in `model_info.max_input_tokens`, and the two must change
 together. A role can be pointed at another model without a code change;
 the worker reads what the model can do from the alias's `model_info` (its **model profile**,
-`services/worker_agent/model_profile.py`, read once per worker from LiteLLM's `/model/info`) and
+`services/worker_agent/model_profile.py`, read from LiteLLM's `/model/info` at start and again every
+minute; of a role's deployments the lowest `order`, the one LiteLLM serves) and
 shapes its calls and prompts to it. Nothing is switched by default.
+
+**From the screen, without a deploy** (D117): Quản trị > Mô hình AI > Provider, "Thêm provider" from a
+preset (OpenAI, Claude, Gemini, Qwen, DeepSeek, OpenRouter, Mistral, xAI, another OpenAI-compatible
+API, vLLM or Ollama on site), paste the key (stored in OpenBao under `tenants/<org>/providers/<id>/`,
+never shown again), "Kiểm tra khoá" lists the provider's models; a frontier provider is then approved
+by compliance and enabled by another admin (AC06), and the AI policy lets the role's task go out.
+Tab "Vai trò & model" points a role at one of the provider's models: the api adds a LiteLLM deployment
+of that role with `order` 1 (`POST /model/new`, kept in the `litellm` database with
+`STORE_MODEL_IN_DB`), which LiteLLM serves instead of `config.yaml`'s; "Về tại chỗ" deletes it. Only
+the organisation named by the api's `LLM_GATEWAY_ORG_ID` may assign (one LiteLLM serves the
+installation). Production's NetworkPolicy lets neither the api nor LiteLLM reach the internet, so a
+frontier provider works there only once their egress is opened (through `egress-proxy`); that proxy's
+allow-list is what holds at serving time, since LiteLLM resolves a provider's host itself on each call.
+
+The guards an operator meets: an on-site provider must resolve to a private address, or be listed in
+the api's `LLM_ONPREM_HOSTS` (comma-separated); loopback, link-local and cloud metadata addresses are
+refused whatever the kind. Roles are assignable only while the installation has one organisation; with
+a second one the screen says so and the api withdraws every assigned role. A change LiteLLM cannot
+take (disabling a provider, a new key, the AI policy) answers 503 and is not saved. The api reconciles
+LiteLLM every `MODEL_ROLES_RECONCILE_S` (300 s), deleting role deployments nobody asked for. Only
+LiteLLM and the api hold the master key (`LITELLM_ADMIN_KEY` in `api-secrets`); the workers' key is
+the virtual key `LITELLM_WORKER_KEY`, inference routes and role models only, made by the deploy
+(`roles/k8s_litellm`). `LITELLM_SALT_KEY` encrypts the provider keys LiteLLM stores: on an install
+that ran without it, set `vault_litellm_salt_key` to the old master key, or assign the roles again.
 
 **The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3.6-35b-a3b` /
 `qwen3.6-35b-a3b-thinking` (today's two entries), `qwen4-35b-a3b` / `qwen4-35b-a3b-thinking` (the Qwen4

@@ -3,15 +3,15 @@
 The baseline's CHECK is unnamed, so PostgreSQL named it export_job_format_check; it is dropped and
 added again under that name, so a migrated cluster and a fresh install end equal. Idempotent.
 
-Revision ID: v3_0111
-Revises: v3_0110
+Revision ID: v3_0112
+Revises: v3_0111
 """
 
 import psycopg
 from alembic import op
 
-revision = "v3_0111"
-down_revision = "v3_0110"
+revision = "v3_0112"
+down_revision = "v3_0111"
 branch_labels = None
 depends_on = None
 

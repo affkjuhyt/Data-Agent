@@ -30,6 +30,8 @@ class Server:
         self.script: list[tuple[int, str]] = []
         self.bodies: list[dict[str, Any]] = []
         self.prompt_tokens = 10
+        # The deployment LiteLLM says answered (x-litellm-model-id); None sends no header.
+        self.model_id: str | None = None
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -62,6 +64,8 @@ class Server:
                 self.send_header("content-type", "application/json")
                 # The SDK honours this, so a retried 429 does not wait its default backoff.
                 self.send_header("retry-after-ms", "1")
+                if server.model_id:
+                    self.send_header("x-litellm-model-id", server.model_id)
                 self.end_headers()
                 self.wfile.write(data.encode())
 
@@ -348,3 +352,48 @@ async def test_a_fenced_object_after_some_sentences_is_the_reply(server: Server)
         "responder", "s", "q", _Reply
     )
     assert reply.content == _Reply(items=[_Item(name="a")], top=4)
+
+
+async def test_profiles_are_read_again_once_old_and_kept_when_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.worker_agent import llm, model_profile
+
+    claude = ModelProfile(name="claude", context_window=1_000_000)
+    answers = [Profiles({"responder": claude}), Profiles()]
+    monkeypatch.setattr(model_profile, "load", lambda url, key: answers.pop(0))
+    monkeypatch.setattr(model_profile, "_current", Profiles())
+    gateway = LiteLLMGateway("http://litellm", "key")
+    await gateway._reread_profiles()
+    assert len(answers) == 2  # fresh: not read again yet
+    for _ in range(2):
+        gateway._profiles_read -= llm.PROFILES_TTL_S + 1
+        await gateway._reread_profiles()
+        # The second read found nothing (an unreachable gateway): the first one's profiles stay.
+        assert model_profile.current().for_role("responder") == claude
+    assert answers == []
+
+
+@pytest.mark.parametrize("role", ["text_to_sql", "responder"])
+async def test_a_call_an_outside_model_answered_is_marked_for_the_receipt(
+    server: Server, role: str
+) -> None:
+    # Both call paths (constrained, prompted): the deployment LiteLLM names is looked up in the
+    # profiles, and one added since they were read counts as outside when the api added it.
+    profiles = Profiles({}, {"cfg-1": False, "dataagent-org-responder": True})
+    trace = turn_trace.Trace(org_id=uuid.uuid4(), question_id=uuid.uuid4(), user_id=None)
+    token = turn_trace._current.set(trace)
+    try:
+        for model_id, outside in (
+            ("cfg-1", False),
+            ("dataagent-org-responder", True),
+            ("dataagent-org-new", True),
+        ):
+            server.model_id = model_id
+            server.script = [(200, '{"sql": "SELECT 1"}')]
+            await LiteLLMGateway(server.url, "k", profiles=profiles).json_chat(
+                role, "s", "q", Draft
+            )
+            assert trace.calls[-1].get("frontier", False) is outside, model_id
+    finally:
+        turn_trace._current.reset(token)

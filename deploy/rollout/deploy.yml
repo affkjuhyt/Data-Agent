@@ -889,6 +889,10 @@
         msg: "{{ pending_pods.stdout_lines }}"
       when: (pending_pods.stdout_lines | default([]) | length) > 0
 
+    - name: Give the workers their LiteLLM virtual key
+      ansible.builtin.import_role:
+        name: k8s_litellm
+
     - name: Run the gateway setup Job
       ansible.builtin.import_role:
         name: k8s_setup

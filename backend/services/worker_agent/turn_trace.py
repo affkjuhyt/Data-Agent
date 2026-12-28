@@ -368,14 +368,23 @@ def model_call(
     output_tokens: int,
     latency_ms: int,
     error: str | None = None,
+    frontier: bool = False,
 ) -> None:
-    """One call to the gateway, without its content; outside a turn it is not recorded."""
+    """One call to the gateway, without its content; outside a turn it is not recorded. A call a
+    model outside the organisation answered carries `frontier: true` into the receipt."""
     trace = _current.get()
     if trace is None:
         return
     cost = price(model, role, input_tokens, output_tokens, latency_ms)
     trace.tokens += input_tokens + output_tokens
-    trace.calls.append({"task": role, "model_name": model, "tokens": input_tokens + output_tokens})
+    call: dict[str, Any] = {
+        "task": role,
+        "model_name": model,
+        "tokens": input_tokens + output_tokens,
+    }
+    if frontier:
+        call["frontier"] = True
+    trace.calls.append(call)
     trace.cost += cost
     trace.seq += 1
     trace.steps.append(

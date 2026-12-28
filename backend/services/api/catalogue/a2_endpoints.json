@@ -4536,6 +4536,78 @@
   {
    "group": "Quản trị",
    "method": "GET",
+   "path": "/v1/admin/model-provider-presets",
+   "summary": "Mẫu provider: hãng, kiểu API, endpoint, model gợi ý (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "PUT",
+   "path": "/v1/admin/model-providers/{id}/api-key",
+   "summary": "Dán khoá API: lưu vào OpenBao, provider frontier cần duyệt lại; khoá không bao giờ trả về (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "GET",
+   "path": "/v1/admin/model-providers/{id}/models",
+   "summary": "Danh sách model của provider với khoá đã lưu, không gửi prompt (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "GET",
+   "path": "/v1/admin/model-roles",
+   "summary": "Vai trò của agent và model đang phục vụ từng vai trò, tại chỗ hoặc đã gán (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "PUT",
+   "path": "/v1/admin/model-roles/{role}",
+   "summary": "Gán vai trò cho model của một provider, áp vào LiteLLM ngay (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "DELETE",
+   "path": "/v1/admin/model-roles/{role}",
+   "summary": "Trả vai trò về mô hình tại chỗ (thêm 28/12/2026)",
+   "use_cases": [
+    "11-05"
+   ],
+   "capability": [
+    "admin"
+   ]
+  },
+  {
+   "group": "Quản trị",
+   "method": "GET",
    "path": "/v1/admin/model-route-decisions",
    "summary": "Nhật ký định tuyến và lời gọi frontier",
    "use_cases": [

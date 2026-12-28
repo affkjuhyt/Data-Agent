@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw';
 import type {
   AgentOpsSummary,
   AiPolicy,
-  AiProvider,
   ChannelRules,
   ClientWire,
   ModelRoute,
@@ -10,6 +9,7 @@ import type {
   NewProvider,
   NotificationPreferences,
   OpsPeriod,
+  ProviderDisplay,
   ProviderWire,
   RoutingLogEntry,
   SystemHealth,
@@ -385,6 +385,7 @@ function aiPolicyFixture(): AiPolicy {
     ],
     frontier_allowed: true,
     frontier: { tasks: [], data_space_ids: [] },
+    frontier_version: 1,
     routing_rules: [
       'Mặc định mọi lời gọi chạy trên vLLM tại chỗ.',
       'Chỉ gửi frontier khi mọi dữ liệu trong ngữ cảnh có nhãn Công khai, hoặc câu hỏi ngoài phạm vi data product và không kèm dữ liệu nội bộ.',
@@ -394,7 +395,7 @@ function aiPolicyFixture(): AiPolicy {
   };
 }
 
-function providersFixture(): AiProvider[] {
+function providersFixture(): ProviderDisplay[] {
   return [
     {
       id: 'prov-vllm',
@@ -402,7 +403,7 @@ function providersFixture(): AiProvider[] {
       kind: 'local',
       model_name: 'Qwen3.6-27B',
       model_note: 'Qwen3.6-35B-A3B',
-      endpoint_label: 'Cụm GPU nội bộ',
+      endpoint_label: 'llm.noibo.local',
       region_text: 'llm.noibo.local · trong ngân hàng',
       zero_retention: 'not_applicable',
       ac06_status: 'approved',
@@ -416,7 +417,7 @@ function providersFixture(): AiProvider[] {
       kind: 'frontier',
       model_name: 'Mô hình frontier A',
       model_note: 'chỉ ngữ cảnh Công khai',
-      endpoint_label: 'Endpoint API nhà cung cấp A',
+      endpoint_label: 'api.nha-cung-cap-a.example',
       region_text: 'Vùng Singapore',
       zero_retention: 'committed',
       ac06_status: 'approved',
@@ -430,7 +431,7 @@ function providersFixture(): AiProvider[] {
       kind: 'frontier',
       model_name: 'Mô hình frontier B',
       model_note: 'chưa được dùng',
-      endpoint_label: 'Endpoint API nhà cung cấp B',
+      endpoint_label: 'api.nha-cung-cap-b.example',
       region_text: 'Vùng chưa xác nhận',
       zero_retention: 'verifying',
       ac06_status: 'pending',
@@ -875,7 +876,67 @@ export const modelWire = (m: ModelConfig & Partial<ModelRoute>) => ({
   updated_at: AT,
 });
 
-const providerWire = (p: AiProvider): ProviderWire => ({
+const PRESETS: Schemas['ProviderPreset'][] = [
+  {
+    id: 'anthropic',
+    vendor: 'Anthropic (Claude)',
+    kind: 'frontier',
+    api_style: 'anthropic_messages',
+    endpoint: 'https://api.anthropic.com/v1',
+    key_url: 'https://console.anthropic.com/settings/keys',
+    data_region: 'Hoa Kỳ',
+    retention_note: 'API không dùng dữ liệu để huấn luyện.',
+    models: [{ id: 'claude-opus-5-5', max_input_tokens: 1000000 }],
+  },
+  {
+    id: 'ollama',
+    vendor: 'Ollama tại chỗ',
+    kind: 'on_prem',
+    api_style: 'openai_compatible',
+    endpoint: 'http://may-chu:11434/v1',
+    key_url: null,
+    data_region: 'Trong tổ chức',
+    retention_note: 'Chạy trên máy của tổ chức.',
+    models: [],
+  },
+];
+
+const LOCAL_QWEN = {
+  source: 'local' as const,
+  model: 'openai/agent-main',
+  profile: 'qwen3.6-35b-a3b-awq',
+  max_input_tokens: 32768,
+  host: '10.10.55.101',
+};
+
+function modelRolesFixture(): Schemas['ModelRoles'] {
+  const role = (r: string, label: string, task: string, local_only = false) => ({
+    role: r,
+    label,
+    description: `Vai trò ${label.toLowerCase()} của agent.`,
+    task,
+    local_only,
+    fixed_reason: null,
+    served_externally: false,
+    serving: LOCAL_QWEN,
+    local: LOCAL_QWEN,
+    assignment: null,
+    drift: false,
+  });
+  return {
+    gateway: 'ok',
+    gateway_error: null,
+    can_assign: true,
+    assign_blocked_reason: null,
+    roles: [
+      role('planner', 'Lập kế hoạch', 'planning'),
+      role('responder', 'Viết câu trả lời', 'answer_writing'),
+      role('text_to_sql', 'Viết SQL', 'sql_generation', true),
+    ],
+  };
+}
+
+const providerWire = (p: ProviderDisplay): ProviderWire => ({
   id: p.id,
   code: p.id,
   display_name: p.name,
@@ -891,6 +952,7 @@ const providerWire = (p: AiProvider): ProviderWire => ({
   contract_ref: null,
   monthly_budget_vnd: p.month_budget_vnd,
   monthly_cost_vnd: p.month_cost_vnd ?? 0,
+  has_api_key: p.kind === 'frontier',
   price: { [p.model_name]: {} },
   status: 'active',
   created_at: AT,
@@ -928,6 +990,7 @@ export function createAdminPlatformHandlers() {
   ];
   let providers = providersFixture();
   const routingLog = routingLogFixture();
+  let roles = modelRolesFixture();
 
   return [
     // A2's SystemHealth (Prometheus series by section) with the designed snapshot under display.
@@ -1081,6 +1144,7 @@ export function createAdminPlatformHandlers() {
         ...aiSettings,
         {
           key: 'frontier_routing',
+          version: policy.frontier_version,
           value: {
             enabled: policy.frontier_allowed,
             tasks: policy.frontier.tasks,
@@ -1092,7 +1156,10 @@ export function createAdminPlatformHandlers() {
     http.put('*/v1/admin/ai-settings/frontier_routing', async ({ request }) => {
       const body = (await request.json()) as {
         value?: { enabled?: boolean; tasks?: string[]; data_space_ids?: string[] };
+        expected_version?: number | null;
       };
+      if (body.expected_version != null && body.expected_version !== policy.frontier_version)
+        return problem(409, 'conflict', 'Cài đặt vừa được người khác đổi; tải lại rồi thử lại.');
       policy = {
         ...policy,
         frontier_allowed: body.value?.enabled === true,
@@ -1100,8 +1167,13 @@ export function createAdminPlatformHandlers() {
           tasks: body.value?.tasks ?? [],
           data_space_ids: body.value?.data_space_ids ?? [],
         },
+        frontier_version: policy.frontier_version + 1,
       };
-      return HttpResponse.json({ key: 'frontier_routing', value: body.value ?? {} });
+      return HttpResponse.json({
+        key: 'frontier_routing',
+        value: body.value ?? {},
+        version: policy.frontier_version,
+      });
     }),
     http.put('*/v1/admin/ai-settings/:key', async ({ params, request }) => {
       const key = String(params.key);
@@ -1129,6 +1201,61 @@ export function createAdminPlatformHandlers() {
       return HttpResponse.json(policy);
     }),
 
+    http.get('*/v1/admin/model-provider-presets', () => HttpResponse.json(PRESETS)),
+    http.put('*/v1/admin/model-providers/:id/api-key', ({ params }) => {
+      const provider = providers.find((p) => p.id === params.id);
+      if (!provider) return problem(404, 'not_found', 'Không tìm thấy provider.');
+      return HttpResponse.json({ ...providerWire(provider), has_api_key: true });
+    }),
+    http.get('*/v1/admin/model-providers/:id/models', ({ params }) => {
+      const provider = providers.find((p) => p.id === params.id);
+      if (!provider) return problem(404, 'not_found', 'Không tìm thấy provider.');
+      return HttpResponse.json({
+        provider_id: provider.id,
+        latency_ms: 420,
+        models: [provider.model_name, `${provider.model_name}-mini`],
+      });
+    }),
+    http.get('*/v1/admin/model-roles', () => HttpResponse.json(roles)),
+    http.put('*/v1/admin/model-roles/:role', async ({ params, request }) => {
+      const body = (await request.json()) as Schemas['ModelRoleAssign'];
+      const provider = providers.find((p) => p.id === body.provider_id);
+      if (!provider) return problem(404, 'not_found', 'Không tìm thấy provider.');
+      if (provider.kind === 'frontier' && !body.accept_data_exposure)
+        return problem(422, 'business_rule_violated', 'Cần xác nhận dữ liệu rời hệ thống.');
+      roles = {
+        ...roles,
+        roles: roles.roles.map((r) =>
+          r.role !== params.role
+            ? r
+            : {
+                ...r,
+                served_externally: provider.kind === 'frontier',
+                serving: { source: 'assigned', model: body.model_name, profile: body.model_name },
+                assignment: {
+                  provider_id: provider.id,
+                  provider_name: provider.name,
+                  provider_kind: provider.kind === 'local' ? 'on_prem' : 'frontier',
+                  model_name: body.model_name,
+                  assigned_by: null,
+                  assigned_at: AT,
+                },
+              },
+        ),
+      };
+      return HttpResponse.json(roles);
+    }),
+    http.delete('*/v1/admin/model-roles/:role', ({ params }) => {
+      roles = {
+        ...roles,
+        roles: roles.roles.map((r) =>
+          r.role === params.role
+            ? { ...r, served_externally: false, serving: r.local, assignment: null, drift: false }
+            : r,
+        ),
+      };
+      return HttpResponse.json(roles);
+    }),
     http.get('*/v1/admin/model-providers', () => page(providers.map(providerWire))),
     http.post('*/v1/admin/model-providers', async ({ request }) => {
       const raw = (await request.json()) as {
@@ -1154,7 +1281,7 @@ export function createAdminPlatformHandlers() {
       )
         return problem(422, 'validation_failed', 'Cần tên, mô hình và địa chỉ http(s).');
       const local = body.kind === 'local';
-      const added: AiProvider = {
+      const added: ProviderDisplay = {
         id: `prov-${providers.length + 1}`,
         name: body.name.trim(),
         kind: body.kind,

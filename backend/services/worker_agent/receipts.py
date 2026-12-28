@@ -76,7 +76,8 @@ async def seal(
             compiler_version=receipt.compiler_version,
             runtime_version=receipt.runtime_version,
             models=receipt.models,  # empty when the answer took no model call
-            frontier_used=False,
+            # The calls the gateway saw a model outside the organisation answer (turn_trace).
+            frontier_used=any(m.get("frontier") is True for m in receipt.models),
             freshness=receipt.freshness,
             business_condition_version_ids=receipt.business_condition_version_ids,
         )

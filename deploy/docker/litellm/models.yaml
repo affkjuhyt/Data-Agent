@@ -8,6 +8,8 @@
 # model_info is the worker's model profile (backend/services/worker_agent/model_profile.py, read
 # from LiteLLM's /model/info): max_input_tokens grows the planner's prompt and every call's output
 # from their 16k sizes, dataagent_* says how a call is shaped. A key left out keeps today's value.
+# dataagent_frontier: true marks a model outside the organisation: its answers say so on their
+# receipt (frontier_used).
 #
 # API keys are never written here: `os.environ/…` is read by LiteLLM from its litellm-secrets
 # Secret, which create-secrets.sh fills from the ansible-vault (vault_anthropic_api_key,
@@ -109,6 +111,7 @@ models:
       drop_params: true
     model_info:
       dataagent_profile: claude-opus-5-5
+      dataagent_frontier: true
       max_input_tokens: 1000000
       max_output_tokens: 32000
       dataagent_structured_output: json_schema
@@ -124,6 +127,7 @@ models:
       drop_params: true
     model_info:
       dataagent_profile: claude-sonnet-5-5
+      dataagent_frontier: true
       max_input_tokens: 1000000
       max_output_tokens: 32000
       dataagent_structured_output: json_schema
@@ -142,6 +146,7 @@ models:
       drop_params: true
     model_info:
       dataagent_profile: gpt-5
+      dataagent_frontier: true
       max_input_tokens: 272000
       max_output_tokens: 32000
       dataagent_structured_output: json_schema

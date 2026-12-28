@@ -23,6 +23,9 @@ data:
   LLM_MAIN_BASE_URL: http://10.10.55.101:8001/v1
   LLM_FAST_BASE_URL: http://10.10.55.101:8002/v1
   EMBEDDING_V1_BASE_URL: http://10.10.55.101:8003/v1
+  # Roles pointed at a provider on Quản trị > Mô hình AI are deployments the api adds through
+  # /model/new; they live in the litellm database (DATABASE_URL) and outlive a restart (D117).
+  STORE_MODEL_IN_DB: 'True'
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -114,12 +117,13 @@ metadata:
   labels:
     app: litellm
     app.kubernetes.io/part-of: dataagent
+# ClusterIP: a NodePort would put /model/new, /key/* and the other management routes on the LAN.
+# From a laptop: kubectl -n dataagent-service port-forward svc/litellm 30500:8500.
 spec:
   selector:
     app: litellm
   ports:
   - port: 8500
     targetPort: 8500
-    nodePort: 30500
     name: http
-  type: NodePort
+  type: ClusterIP

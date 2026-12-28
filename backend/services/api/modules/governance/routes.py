@@ -6,29 +6,19 @@ import asyncio
 import datetime
 import decimal
 import hashlib
-import http.client
-import ipaddress
-import json
-import re
-import socket
-import ssl
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 import uuid
 from collections.abc import Iterable
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import func, literal, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import governance
 from services.api.catalogue import endpoint
-from services.api.kernel import openbao
 from services.api.kernel.approval import two_people
-from services.api.kernel.auth import CurrentPrincipal
+from services.api.kernel.auth import CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.pagination import (
     Order,
@@ -41,9 +31,12 @@ from services.api.kernel.pagination import (
 )
 from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.audit import record_self_approval
+from services.api.modules.governance import gateway, vendors
 from services.api.modules.governance.schemas import (
     ModelProviderApprove,
     ModelProviderCreate,
+    ModelProviderKey,
+    ModelProviderModels,
     ModelProviderPage,
     ModelProviderPatch,
     ModelProviderTest,
@@ -55,189 +48,25 @@ from services.api.modules.governance.schemas import (
 
 router = APIRouter()
 ROLE = "svc_governance"
-TEST_PROMPT = "Reply with exactly the word OK."
 
 
-class _ProviderUnavailable(Exception):
-    pass
-
-
-_SECRET_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
-
-
-def _tenant_secret_ref(ref: str, org_id: uuid.UUID) -> str:
-    """An OpenBao path under the organisation's own providers/ prefix.
-
-    The api reads OpenBao with one AppRole for every organisation, so a path outside the caller's
-    prefix would send another tenant's key to an endpoint the caller chose; and its policy reads
-    only secret/data/tenants/+/providers/* (dataagent-api-policy), never a source account."""
-    prefix = f"secret/tenants/{org_id}/providers/"
-    rest = ref[len(prefix) :] if ref.startswith(prefix) else ""
-    if not rest or any(s in (".", "..") or not _SECRET_SEGMENT.match(s) for s in rest.split("/")):
-        raise Problem(
-            422,
-            "validation_failed",
-            f"secret_ref is an OpenBao path under {prefix} of your organisation.",
-            errors=[FieldError(field="secret_ref", code="invalid", message=f"under {prefix}")],
-        )
-    return ref
-
-
-def _public_address(url: str) -> str | None:
-    """The address a frontier endpoint is reached at, when it is an https host whose every
-    address is on the public internet (never loopback, private, link-local or reserved, which
-    would turn the probe into a way in); None otherwise."""
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
-        return None
-    try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
-    except OSError:
-        return None
-    addresses = [str(info[4][0]) for info in infos]
-    if not addresses or not all(ipaddress.ip_address(a).is_global for a in addresses):
-        return None
-    return addresses[0]
-
-
-def _public_https(url: str) -> bool:
-    return _public_address(url) is not None
-
-
-class _PinnedHTTPSConnection(http.client.HTTPSConnection):
-    """HTTPS to an address checked beforehand, with TLS and SNI still for the host name.
-
-    Resolving again at connect time would let a DNS answer that changed since the check (DNS
-    rebinding) send the provider key to an internal address."""
-
-    def __init__(self, host: str, address: str, port: int | None, timeout: float) -> None:
-        super().__init__(host, port, timeout=timeout, context=ssl.create_default_context())
-        self._address = address
-
-    def connect(self) -> None:
-        sock = socket.create_connection((self._address, self.port), self.timeout)
-        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
-
-
-def _post_pinned(url: str, address: str, body: bytes, headers: dict[str, str]) -> Any:
-    parts = urllib.parse.urlsplit(url)
-    assert parts.hostname is not None
-    conn = _PinnedHTTPSConnection(parts.hostname, address, parts.port, timeout=15)
-    try:
-        path = parts.path or "/"
-        if parts.query:
-            path += "?" + parts.query
-        conn.request("POST", path, body=body, headers=headers)
-        response = conn.getresponse()
-        # No redirect is followed: it would carry the key to a host nobody approved.
-        if response.status >= 300:
-            raise ValueError(f"provider answered {response.status}")
-        return json.loads(response.read())
-    finally:
-        conn.close()
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
-        # A redirect would carry the provider key to a host nobody approved.
-        return None
-
-
-_OPENER = urllib.request.build_opener(_NoRedirect)
-
-
-def _secret_value(secret_ref: str | None) -> str | None:
-    if not secret_ref:
-        return None
-    vault = openbao.vault()
-    if vault is None:
-        raise _ProviderUnavailable("The API has no OpenBao resolver for this provider.")
-    ref = secret_ref.strip().strip("/")
-    parts = ref.split("/", 2)
-    if len(parts) == 3 and parts[1] == "data":
-        mount, path = parts[0], parts[2]
-    elif len(parts) >= 2:
-        mount, path = parts[0], "/".join(parts[1:])
-    else:
-        raise _ProviderUnavailable("The provider secret_ref is not a KV path.")
-    try:
-        data = vault.read_kv(path, mount=mount)
-    except openbao.OpenBaoError as exc:
-        raise _ProviderUnavailable("The provider secret could not be read from OpenBao.") from exc
-    value = data.get("api_key") or data.get("token") or data.get("value")
-    if not isinstance(value, str) or not value:
-        raise _ProviderUnavailable("The provider secret has no supported credential field.")
-    return value
-
-
-def _probe_provider(
-    provider: governance.ModelProvider, model_name: str
-) -> tuple[int, int | None, int | None]:
-    if provider.secret_ref is not None:
-        try:
-            _tenant_secret_ref(provider.secret_ref, provider.org_id)
-        except Problem as exc:
-            raise _ProviderUnavailable(
-                "The provider secret_ref is outside the organisation."
-            ) from exc
-    pinned: str | None = None
-    if provider.kind == "frontier":
-        pinned = _public_address(provider.endpoint)
-        if pinned is None:
-            raise _ProviderUnavailable("A frontier endpoint must be a public https host.")
-    secret = _secret_value(provider.secret_ref)
-    endpoint = provider.endpoint.rstrip("/")
-    if provider.api_style == "openai_compatible":
-        url = endpoint if endpoint.endswith("/chat/completions") else f"{endpoint}/chat/completions"
-        headers = {"Content-Type": "application/json"}
-        if secret:
-            headers["Authorization"] = f"Bearer {secret}"
-        payload = {
-            "model": model_name,
-            "messages": [{"role": "user", "content": TEST_PROMPT}],
-            "temperature": 0,
-            "max_tokens": 8,
-        }
-    elif provider.api_style == "anthropic_messages":
-        url = endpoint if endpoint.endswith("/messages") else f"{endpoint}/messages"
-        headers = {
-            "Content-Type": "application/json",
-            "anthropic-version": "2023-06-01",
-        }
-        if secret:
-            headers["x-api-key"] = secret
-        payload = {
-            "model": model_name,
-            "messages": [{"role": "user", "content": TEST_PROMPT}],
-            "temperature": 0,
-            "max_tokens": 8,
-        }
-    else:
-        raise _ProviderUnavailable(f"Provider API style {provider.api_style} is not probeable yet.")
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode(),
-        headers=headers,
-        method="POST",
+def _view(row: governance.ModelProvider, **update: object) -> ModelProviderView:
+    return ModelProviderView.model_validate(row).model_copy(
+        update={"has_api_key": row.secret_ref is not None, **update}
     )
-    started = time.perf_counter()
-    try:
-        if pinned is not None:
-            body = _post_pinned(url, pinned, json.dumps(payload).encode(), headers)
-        else:
-            # On-prem endpoints are internal by design and carry no frontier key.
-            with _OPENER.open(request, timeout=15) as response:
-                body = json.loads(response.read())
-    except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException) as exc:
-        raise _ProviderUnavailable("The provider did not return a usable response.") from exc
-    usage = body.get("usage", {}) if isinstance(body, dict) else {}
-    input_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
-    output_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
-    return (
-        max(1, round((time.perf_counter() - started) * 1000)),
-        input_tokens if isinstance(input_tokens, int) else None,
-        output_tokens if isinstance(output_tokens, int) else None,
+
+
+async def _owned(
+    session: AsyncSession, principal: Principal, provider_id: uuid.UUID, *, lock: bool = True
+) -> governance.ModelProvider:
+    query = select(governance.ModelProvider).where(
+        governance.ModelProvider.id == provider_id,
+        governance.ModelProvider.org_id == principal.org_id,
     )
+    row = await session.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise Problem(404, "not_found", "Model provider not found.")
+    return row
 
 
 def _month_start() -> datetime.datetime:
@@ -332,9 +161,7 @@ async def list_model_providers(
 
     return Page[ModelProviderView](
         items=[
-            ModelProviderView.model_validate(row).model_copy(
-                update={"monthly_cost_vnd": _provider_cost(row, usage_by_provider[row.id])}
-            )
+            _view(row, monthly_cost_vnd=_provider_cost(row, usage_by_provider[row.id]))
             for row in rows
         ],
         next_page_token=token,
@@ -351,43 +178,70 @@ async def create_model_provider(
     body: ModelProviderCreate, principal: CurrentPrincipal
 ) -> ModelProviderView:
     if body.kind == "frontier" and (
-        body.secret_ref is None
-        or body.data_region is None
-        or not body.endpoint.startswith("https://")
+        (body.secret_ref is None and body.api_key is None) or body.data_region is None
     ):
         raise Problem(
             422,
             "validation_failed",
-            "A frontier provider needs an https endpoint, secret_ref and data_region.",
+            "A frontier provider needs an https endpoint, an api_key (or secret_ref) and data_region.",
         )
     if body.secret_ref is not None:
-        _tenant_secret_ref(body.secret_ref, principal.org_id)
-    if body.kind == "frontier" and not await asyncio.to_thread(_public_https, body.endpoint):
-        raise Problem(422, "validation_failed", "A frontier endpoint must be a public https host.")
-    async with transaction(ROLE, principal) as session:
-        row = governance.ModelProvider(
-            id=uuid7(),
-            org_id=principal.org_id,
-            code=body.code,
-            display_name=body.display_name,
-            kind=body.kind,
-            api_style=body.api_style,
-            endpoint=body.endpoint,
-            secret_ref=body.secret_ref,
-            data_region=body.data_region,
-            zero_retention=body.zero_retention,
-            contract_ref=body.contract_ref,
-            max_classification="public" if body.kind == "frontier" else "restricted",
-            enabled=False,
-            price=body.price,
-            monthly_budget_vnd=body.monthly_budget_vnd,
-            created_by=principal.user_id,
-            updated_by=principal.user_id,
+        vendors.tenant_secret_ref(body.secret_ref, principal.org_id)
+    await _check_endpoint(body.endpoint, body.kind)
+    provider_id = uuid7()
+    secret_ref = body.secret_ref
+    if body.api_key is not None:
+        secret_ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
+    try:
+        async with transaction(ROLE, principal) as session:
+            row = governance.ModelProvider(
+                id=provider_id,
+                org_id=principal.org_id,
+                code=body.code,
+                display_name=body.display_name,
+                kind=body.kind,
+                api_style=body.api_style,
+                endpoint=body.endpoint,
+                secret_ref=secret_ref,
+                data_region=body.data_region,
+                zero_retention=body.zero_retention,
+                contract_ref=body.contract_ref,
+                max_classification="public" if body.kind == "frontier" else "restricted",
+                enabled=False,
+                price=body.price,
+                monthly_budget_vnd=body.monthly_budget_vnd,
+                created_by=principal.user_id,
+                updated_by=principal.user_id,
+            )
+            session.add(row)
+            await session.flush()
+            await session.refresh(row)
+    except BaseException:
+        if body.api_key is not None:
+            await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, secret_ref)
+        raise
+    return _view(row)
+
+
+async def _check_endpoint(url: str, kind: str) -> None:
+    """The kind is a claim the endpoint's addresses must bear out (vendors.endpoint_address)."""
+    problem = await asyncio.to_thread(vendors.endpoint_problem, url, kind)
+    if problem:
+        raise Problem(
+            422,
+            "validation_failed",
+            problem,
+            errors=[FieldError(field="endpoint", code="invalid", message=problem)],
         )
-        session.add(row)
-        await session.flush()
-        await session.refresh(row)
-    return ModelProviderView.model_validate(row)
+
+
+async def _store_key(principal: Principal, provider_id: uuid.UUID, api_key: str) -> str:
+    try:
+        return await asyncio.to_thread(
+            vendors.store_key, principal.org_id, provider_id, uuid7(), api_key.strip()
+        )
+    except vendors.ProviderUnavailable as exc:
+        raise Problem(503, "model_unavailable", str(exc)) from exc
 
 
 @router.patch(
@@ -401,18 +255,9 @@ async def patch_model_provider(
     principal: CurrentPrincipal,
 ) -> ModelProviderView:
     if body.secret_ref is not None:
-        _tenant_secret_ref(body.secret_ref, principal.org_id)
+        vendors.tenant_secret_ref(body.secret_ref, principal.org_id)
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(
-            select(governance.ModelProvider)
-            .where(
-                governance.ModelProvider.id == provider_id,
-                governance.ModelProvider.org_id == principal.org_id,
-            )
-            .with_for_update()
-        )
-        if row is None:
-            raise Problem(404, "not_found", "Model provider not found.")
+        row = await _owned(session, principal, provider_id)
 
         # Resending the same value is not a change: like the reapproval trigger, only a value
         # that differs switches the provider off and clears its approval.
@@ -434,20 +279,8 @@ async def patch_model_provider(
             if field in body.model_fields_set:
                 setattr(row, field, getattr(body, field))
 
-        if (
-            row.kind == "frontier"
-            and row.endpoint is not None
-            and not row.endpoint.startswith("https://")
-        ):
-            raise Problem(422, "validation_failed", "A frontier provider needs an https endpoint.")
-        if (
-            row.kind == "frontier"
-            and "endpoint" in body.model_fields_set
-            and not await asyncio.to_thread(_public_https, row.endpoint)
-        ):
-            raise Problem(
-                422, "validation_failed", "A frontier endpoint must be a public https host."
-            )
+        if "endpoint" in body.model_fields_set or body.enabled is True:
+            await _check_endpoint(row.endpoint, row.kind)
         if row.kind == "frontier" and (row.secret_ref is None or row.data_region is None):
             raise Problem(
                 422,
@@ -492,7 +325,8 @@ async def patch_model_provider(
                 object_id=row.id,
             )
         await session.refresh(row)
-    return ModelProviderView.model_validate(row)
+        await gateway.apply_change(session, principal, row.id)
+    return _view(row)
 
 
 @router.post(
@@ -512,16 +346,7 @@ async def approve_model_provider(
     if "compliance" not in principal.capabilities:
         raise Problem(403, "policy_denied", "Only compliance can approve a model provider.")
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(
-            select(governance.ModelProvider)
-            .where(
-                governance.ModelProvider.id == provider_id,
-                governance.ModelProvider.org_id == principal.org_id,
-            )
-            .with_for_update()
-        )
-        if row is None:
-            raise Problem(404, "not_found", "Model provider not found.")
+        row = await _owned(session, principal, provider_id)
         if row.kind != "frontier":
             raise Problem(422, "business_rule_violated", "Only frontier providers need approval.")
         if row.status == "retired":
@@ -556,7 +381,7 @@ async def approve_model_provider(
                 object_id=row.id,
             )
         await session.refresh(row)
-    return ModelProviderView.model_validate(row)
+    return _view(row)
 
 
 @router.post(
@@ -574,15 +399,8 @@ async def test_model_provider(
     principal: CurrentPrincipal,
 ) -> ModelProviderTestResult:
     async with transaction(ROLE, principal) as session:
-        provider = await session.scalar(
-            select(governance.ModelProvider).where(
-                governance.ModelProvider.id == provider_id,
-                governance.ModelProvider.org_id == principal.org_id,
-            )
-        )
-        if provider is None:
-            raise Problem(404, "not_found", "Model provider not found.")
-        prompt_hash = hashlib.sha256(TEST_PROMPT.encode()).hexdigest()
+        provider = await _owned(session, principal, provider_id, lock=False)
+        prompt_hash = hashlib.sha256(vendors.TEST_PROMPT.encode()).hexdigest()
         row = governance.ModelRouteDecision(
             id=uuid7(),
             org_id=principal.org_id,
@@ -610,9 +428,9 @@ async def test_model_provider(
 
     try:
         latency_ms, input_tokens, output_tokens = await asyncio.to_thread(
-            _probe_provider, provider, body.model_name
+            vendors.probe, provider, body.model_name
         )
-    except _ProviderUnavailable as exc:
+    except vendors.ProviderUnavailable as exc:
         async with transaction(ROLE, principal) as session:
             failed = await session.scalar(
                 select(governance.ModelRouteDecision).where(
@@ -645,6 +463,59 @@ async def test_model_provider(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
     )
+
+
+@router.put(
+    "/v1/admin/model-providers/{id}/api-key",
+    response_model=ModelProviderView,
+    **endpoint("PUT", "/v1/admin/model-providers/{id}/api-key", operation_id="putModelProviderKey"),
+)
+async def put_model_provider_key(
+    body: ModelProviderKey,
+    provider_id: Annotated[uuid.UUID, Path(alias="id")],
+    principal: CurrentPrincipal,
+) -> ModelProviderView:
+    """Store a pasted key and point the provider at it. A new path changes secret_ref, so a
+    frontier provider is switched off until approved again (model_provider_reapproval)."""
+    async with transaction(ROLE, principal) as session:
+        await _owned(session, principal, provider_id)
+    ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
+    try:
+        async with transaction(ROLE, principal) as session:
+            row = await _owned(session, principal, provider_id)
+            replaced = row.secret_ref
+            row.secret_ref = ref
+            row.updated_by = principal.user_id
+            row.updated_at = datetime.datetime.now(datetime.UTC)
+            await session.flush()
+            await session.refresh(row)
+            # A local provider keeps its roles: LiteLLM gets them again with the new key.
+            await gateway.apply_change(session, principal, row.id)
+    except BaseException:
+        await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, ref)
+        raise
+    await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, replaced)
+    return _view(row)
+
+
+@router.get(
+    "/v1/admin/model-providers/{id}/models",
+    response_model=ModelProviderModels,
+    **endpoint(
+        "GET", "/v1/admin/model-providers/{id}/models", operation_id="listModelProviderModels"
+    ),
+)
+async def list_model_provider_models(
+    provider_id: Annotated[uuid.UUID, Path(alias="id")], principal: CurrentPrincipal
+) -> ModelProviderModels:
+    """The provider's own model list. No prompt is sent, so it checks a key before approval."""
+    async with transaction(ROLE, principal) as session:
+        provider = await _owned(session, principal, provider_id, lock=False)
+    try:
+        latency_ms, models = await asyncio.to_thread(vendors.list_models, provider)
+    except vendors.ProviderUnavailable as exc:
+        raise Problem(503, "model_unavailable", str(exc)) from exc
+    return ModelProviderModels(provider_id=provider.id, latency_ms=latency_ms, models=models)
 
 
 @router.get(

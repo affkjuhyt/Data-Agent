@@ -74,3 +74,14 @@ CREATE TRIGGER formula_component_two_people BEFORE INSERT OR UPDATE ON forecast.
   FOR EACH ROW EXECUTE FUNCTION org.two_people('certified_by', 'created_by');
 CREATE TRIGGER model_provider_two_people BEFORE INSERT OR UPDATE ON governance.model_provider
   FOR EACH ROW EXECUTE FUNCTION org.two_people('approved_by', 'enabled_by');
+
+-- How many organisations the installation holds. One LiteLLM serves them all, so a model role one
+-- organisation assigns would answer every other's questions: the api assigns roles only while the
+-- count is one (governance/gateway.py, D117). SECURITY DEFINER because a service role sees only its
+-- own organisation's row; the count says nothing else of the others.
+CREATE FUNCTION org.organization_count() RETURNS bigint
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM org.organization
+$$;
+REVOKE EXECUTE ON FUNCTION org.organization_count() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.organization_count() TO svc_governance;

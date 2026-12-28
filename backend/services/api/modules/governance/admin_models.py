@@ -29,17 +29,16 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import cron
-from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import governance, org
 from services.api.catalogue import endpoint
-from services.api.kernel.auth import CurrentPrincipal, Principal
+from services.api.kernel.auth import CurrentPrincipal
 from services.api.kernel.db import transaction
 from services.api.kernel.problems import FieldError, Problem, not_available
 from services.api.modules.agent import agents_of_runs, run_usage
 from services.api.modules.eval import eval_runs
+from services.api.modules.governance import gateway, settings
 
 router = APIRouter()
 ROLE = "svc_governance"
@@ -55,8 +54,6 @@ Task = Literal[
     "ocr",
     "pii_classification",
 ]
-# Tasks that never go to a frontier model (model_config CHECK, BR-180).
-LOCAL_ONLY_TASKS = {"embedding", "reranking", "ocr", "pii_classification", "sql_generation"}
 SETTING_KEYS = {
     "max_cost_per_run",
     "input_filter",
@@ -117,6 +114,8 @@ class ModelChangeAccepted(BaseModel):
 
 class SettingPut(BaseModel):
     value: Any
+    # The version the caller read (0: the key was never set); a newer one answers 409.
+    expected_version: int | None = Field(default=None, ge=0)
 
 
 class AiSettingView(_View):
@@ -149,26 +148,6 @@ def _invalid(field: str, message: str) -> Problem:
         "validation_failed",
         message,
         errors=[FieldError(field=field, code="invalid", message=message)],
-    )
-
-
-def _event(
-    session: AsyncSession,
-    principal: Principal,
-    aggregate_type: str,
-    aggregate_id: uuid.UUID,
-    event_type: str,
-    **payload: Any,
-) -> None:
-    session.add(
-        governance.Outbox(
-            id=uuid7(),
-            org_id=principal.org_id,
-            aggregate_type=aggregate_type,
-            aggregate_id=aggregate_id,
-            event_type=event_type,
-            payload=json.loads(json.dumps(payload, default=str)),
-        )
     )
 
 
@@ -295,9 +274,10 @@ def _check_setting(key: str, value: Any) -> None:
         if not isinstance(value, dict) or not isinstance(value.get("enabled"), bool):
             raise _invalid("value", "frontier_routing is {enabled, tasks, data_space_ids}.")
         tasks = value.get("tasks", [])
-        if not isinstance(tasks, list) or set(tasks) & LOCAL_ONLY_TASKS:
+        if not isinstance(tasks, list) or set(tasks) & settings.LOCAL_ONLY_TASKS:
             raise _invalid(
-                "value", f"These tasks never route to a frontier model: {sorted(LOCAL_ONLY_TASKS)}."
+                "value",
+                f"These tasks never route to a frontier model: {sorted(settings.LOCAL_ONLY_TASKS)}.",
             )
         spaces = value.get("data_space_ids", [])
         if not isinstance(spaces, list):
@@ -336,58 +316,13 @@ async def put_ai_setting(
     key: Annotated[str, Path(max_length=100)], body: SettingPut, principal: CurrentPrincipal
 ) -> AiSettingView:
     _check_setting(key, body.value)
-    stamp = _now()
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(
-            select(governance.AiSetting)
-            .where(governance.AiSetting.org_id == principal.org_id, governance.AiSetting.key == key)
-            .with_for_update()
+        row = await settings.write_setting(
+            session, principal, key, body.value, expected_version=body.expected_version
         )
-        before = None
-        if row is None:
-            row = governance.AiSetting(
-                id=uuid7(),
-                org_id=principal.org_id,
-                key=key,
-                value=body.value,
-                version=1,
-                created_by=principal.user_id,
-                updated_by=principal.user_id,
-                created_at=stamp,
-                updated_at=stamp,
-            )
-            session.add(row)
-        else:
-            before = {"value": row.value, "version": row.version}
-            row.value = body.value
-            row.version += 1
-            row.updated_by, row.updated_at = principal.user_id, stamp
-        await session.flush()
-        # The old value goes to the audit trail (tab 3b ai_setting.version); the gateway reloads
-        # its rules from the change event.
-        _event(
-            session,
-            principal,
-            "ai_setting",
-            row.id,
-            "audit.requested",
-            action="ai_setting.put",
-            object_kind="ai_setting",
-            object_id=row.id,
-            actor_id=principal.user_id,
-            client_id=principal.client_id,
-            before=before,
-            after={"value": row.value, "version": row.version},
-        )
-        _event(
-            session,
-            principal,
-            "ai_setting",
-            row.id,
-            "ai_setting.changed",
-            key=key,
-            version=row.version,
-        )
+        if key == "frontier_routing":
+            # Switching frontier off takes its roles back to the local models before the commit.
+            await gateway.apply_change(session, principal)
         await session.refresh(row)
         return AiSettingView.model_validate(row)
 

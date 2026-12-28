@@ -1358,7 +1358,7 @@ def test_a_migrated_cluster_only_appends_to_its_outboxes(admin):
 
 
 def test_a_migrated_cluster_takes_xlsx_audit_exports(admin):
-    # v3_0111: the format CHECK keeps the name a fresh install gives it and takes xlsx.
+    # v3_0112: the format CHECK keeps the name a fresh install gives it and takes xlsx.
     _fresh(admin, "chain_xlsx", "chain_xlsx_audit")
     db, audit = _db(admin, "chain_xlsx"), _db(admin, "chain_xlsx_audit")
     check = (
@@ -1367,7 +1367,21 @@ def test_a_migrated_cluster_takes_xlsx_audit_exports(admin):
     )
     _alembic(db, "upgrade", "head")
     assert "xlsx" in _one(audit, check)
-    _alembic(db, "downgrade", "v3_0110")
+    _alembic(db, "downgrade", "v3_0111")
     assert "xlsx" not in _one(audit, check) and "jsonl" in _one(audit, check)
     _alembic(db, "upgrade", "head")
     assert "xlsx" in _one(audit, check)
+def test_a_migrated_cluster_counts_its_organisations_for_the_model_gateway(admin):
+    # v3_0113: org.organization_count(), for svc_governance only; downgrade drops it.
+    _fresh(admin, "chain_orgs", "chain_orgs_audit")
+    db = _db(admin, "chain_orgs")
+    callable_by = "SELECT has_function_privilege('{}', 'org.organization_count()', 'EXECUTE')"
+    exists = "SELECT to_regprocedure('org.organization_count()') IS NOT NULL"
+    _alembic(db, "upgrade", "head")
+    assert _one(db, callable_by.format("svc_governance")) is True
+    assert _one(db, callable_by.format("svc_qa")) is False
+    _alembic(db, "downgrade", "v3_0112")
+    assert _one(db, exists) is False
+    _alembic(db, "upgrade", "head")
+    assert _one(db, exists) is True
+    assert _one(db, "SELECT org.organization_count()") is not None

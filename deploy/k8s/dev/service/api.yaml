@@ -31,6 +31,14 @@ data:
   # and reranks with the same TEI the agent's retrieve uses.
   DOCUMENT_EMBED_URL: http://10.10.55.101:8003
   DOCUMENT_RERANK_URL: http://10.10.55.101:8004
+  # The organisation that may point LiteLLM's roles at its providers: one LiteLLM serves the
+  # installation, so a role assigned by one organisation would answer every other's (D117). The
+  # dev cluster's one organisation, seed_demo_tenant. Safe to keep set: the api refuses every
+  # assignment, and the reconcile withdraws them, while the installation has a second organisation,
+  # and an on_prem provider must resolve to a private address (the GPU host 10.10.55.101 does).
+  LLM_GATEWAY_ORG_ID: a0000000-0000-0000-0000-000000000001
+  # Hosts outside the private ranges that are still the organisation's own (comma-separated); none here.
+  LLM_ONPREM_HOSTS: ''
 ---
 apiVersion: apps/v1
 kind: Deployment

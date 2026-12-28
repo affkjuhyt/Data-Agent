@@ -24,6 +24,8 @@ keeps to its deterministic path.
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
 import json
 import os
 import re
@@ -31,7 +33,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Generic, Protocol, TypeVar, get_args
 
-from openai import AsyncOpenAI
+import httpx
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.exceptions import AgentRunError
@@ -51,6 +54,20 @@ HTTP_RETRIES = 2
 # Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout: the prompted
 # path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
+PROFILES_TTL_S = 60.0
+# The deployments that answered the current json_chat, from LiteLLM's x-litellm-model-id header: a
+# list the call's context holds, so the response hook, wherever it runs, appends to it.
+_SERVED_BY: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
+    "litellm_served_by", default=None
+)
+
+
+async def _note_deployment(response: httpx.Response) -> None:
+    served, deployment = _SERVED_BY.get(), response.headers.get("x-litellm-model-id")
+    if served is not None and deployment:
+        served.append(deployment)
+
+
 _FENCED = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
@@ -181,6 +198,7 @@ class LiteLLMGateway:
             api_key=api_key,
             timeout=timeout,
             max_retries=HTTP_RETRIES,
+            http_client=DefaultAsyncHttpxClient(event_hooks={"response": [_note_deployment]}),
         )
         self._provider = OpenAIProvider(openai_client=self._client)
         self._agents: dict[tuple[str, type[BaseModel]], Agent[None, Any]] = {}
@@ -188,9 +206,27 @@ class LiteLLMGateway:
         self._profiles = profiles
         # role → the prompt tokens per character its last answered call measured (_fit).
         self._rates: dict[str, float] = {}
+        self._base_url, self._api_key = base_url, api_key
+        self._profiles_read = time.monotonic()
+
+    async def _reread_profiles(self) -> None:
+        """A role pointed at another model at runtime (LiteLLM's /model/new) brings its own window
+        and call shape: the installed profiles are read again once they are PROFILES_TTL_S old."""
+        if self._profiles is not None or time.monotonic() - self._profiles_read < PROFILES_TTL_S:
+            return
+        self._profiles_read = time.monotonic()
+        fresh = await asyncio.to_thread(model_profile.load, self._base_url, self._api_key)
+        if fresh.described():  # an unreachable gateway keeps the profiles it gave last
+            model_profile.install(fresh)
 
     def profile(self, role: str) -> ModelProfile:
         return (self._profiles or model_profile.current()).for_role(role)
+
+    def _external(self, role: str) -> bool:
+        """Whether the call just made went to a model outside the organisation."""
+        served = _SERVED_BY.get() or []
+        profiles = self._profiles or model_profile.current()
+        return profiles.served_externally(role, served[-1] if served else None)
 
     def _agent(self, role: str, output: type[T]) -> Agent[None, T]:
         key = (role, output)
@@ -215,6 +251,22 @@ class LiteLLMGateway:
         """`temperature` above 0 only where several samples are wanted (N-version SQL).
         `max_tokens` is what the caller needs of the 16k reference model; the role's profile grows
         it with the model's window (ModelProfile.output_tokens)."""
+        token = _SERVED_BY.set([])
+        try:
+            return await self._json_chat(role, system, user, output, max_tokens, temperature)
+        finally:
+            _SERVED_BY.reset(token)
+
+    async def _json_chat(
+        self,
+        role: str,
+        system: str,
+        user: str,
+        output: type[T],
+        max_tokens: int,
+        temperature: float,
+    ) -> Reply[T]:
+        await self._reread_profiles()
         profile = self.profile(role)
         asked = profile.output_tokens(max_tokens)
         chars = len(system) + len(user)
@@ -295,6 +347,7 @@ class LiteLLMGateway:
                 output_tokens=0,
                 latency_ms=int((time.monotonic() - started) * 1000),
                 error=type(exc).__name__ + (f" {status}" if status else ""),
+                frontier=self._external(role),
             )
             raise ModelUnavailable(f"{type(exc).__name__}: {str(exc)[:200]}") from exc
         reply = Reply(
@@ -312,6 +365,7 @@ class LiteLLMGateway:
             input_tokens=result.usage.input_tokens or 0,
             output_tokens=result.usage.output_tokens or 0,
             latency_ms=reply.latency_ms,
+            frontier=self._external(role),
         )
         return reply
 
@@ -394,6 +448,7 @@ class LiteLLMGateway:
                     input_tokens=(usage.prompt_tokens if usage else 0) or 0,
                     output_tokens=(usage.completion_tokens if usage else 0) or 0,
                     latency_ms=reply.latency_ms,
+                    frontier=self._external(role),
                 )
                 return reply
         except Exception as exc:
@@ -405,6 +460,7 @@ class LiteLLMGateway:
                 output_tokens=0,
                 latency_ms=int((time.monotonic() - started) * 1000),
                 error=type(exc).__name__ + (f" {status}" if status else ""),
+                frontier=self._external(role),
             )
             raise ModelUnavailable(f"{type(exc).__name__}: {str(exc)[:200]}") from exc
         turn_trace.model_call(
@@ -414,6 +470,7 @@ class LiteLLMGateway:
             output_tokens=0,
             latency_ms=int((time.monotonic() - started) * 1000),
             error="ValidationError",
+            frontier=self._external(role),
         )
         raise ModelUnavailable(f"ValidationError: {last_error[:200]}")
 

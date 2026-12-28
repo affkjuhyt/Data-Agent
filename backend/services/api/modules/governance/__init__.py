@@ -4,12 +4,13 @@ Quản trị (models, providers, AI settings, route decisions, system health, da
 
 from fastapi import APIRouter
 
-from services.api.modules.governance import admin_models, dsr, policies, routes
+from services.api.modules.governance import admin_models, dsr, gateway, policies, routes
 
 router = APIRouter()
 router.include_router(routes.router)
 router.include_router(policies.router)
 router.include_router(dsr.router)
 router.include_router(admin_models.router)
+router.include_router(gateway.router)
 
 __all__ = ["router"]

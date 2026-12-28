@@ -6373,12 +6373,22 @@
     "Quản trị"
    ],
    "body": {
-    "value": true
+    "value": true,
+    "expected_version": false
    },
    "query": [],
-   "returns": "AiSetting",
-   "errors": [],
-   "request_text": "value*"
+   "returns": "AiSetting; frontier_routing rút ngay các vai trò không còn được phép khỏi LiteLLM",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "value*, expected_version"
   },
   "GET /v1/admin/system/health": {
    "group": "Quản trị",
@@ -6493,6 +6503,7 @@
     "api_style": false,
     "endpoint": true,
     "secret_ref": false,
+    "api_key": false,
     "data_region": false,
     "zero_retention": false,
     "contract_ref": false,
@@ -6511,7 +6522,7 @@
      "validation_failed"
     ]
    ],
-   "request_text": "code*, display_name*, kind*, api_style, endpoint*, secret_ref, data_region, zero_retention, contract_ref, price, monthly_budget_vnd"
+   "request_text": "code*, display_name*, kind*, api_style, endpoint*, secret_ref, api_key, data_region, zero_retention, contract_ref, price, monthly_budget_vnd"
   },
   "PATCH /v1/admin/model-providers/{id}": {
    "group": "Quản trị",
@@ -6531,11 +6542,19 @@
     "status": false
    },
    "query": [],
-   "returns": "ModelProvider; đổi endpoint, secret_ref, data_region, zero_retention thì tự tắt và xoá duyệt",
+   "returns": "ModelProvider; đổi endpoint, secret_ref, data_region, zero_retention thì tự tắt và xoá duyệt; vai trò không còn hợp lệ bị rút khỏi LiteLLM trong cùng giao dịch",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     503,
+     "model_unavailable"
     ]
    ],
    "request_text": "display_name, endpoint, secret_ref, data_region, zero_retention, contract_ref, price, monthly_budget_vnd, enabled, status"
@@ -6575,6 +6594,126 @@
     ]
    ],
    "request_text": "model_name*"
+  },
+  "GET /v1/admin/model-provider-presets": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Danh sách ProviderPreset (dữ liệu, không phải code: governance/model_catalogue.json)",
+   "errors": [],
+   "request_text": "—"
+  },
+  "PUT /v1/admin/model-providers/{id}/api-key": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {
+    "api_key": true
+   },
+   "query": [],
+   "returns": "ModelProviderView có has_api_key; khoá ghi OpenBao dưới tenants/<org>/providers/<id>/, đổi secret_ref nên frontier tự tắt và xoá duyệt; vai trò không còn hợp lệ bị rút",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "api_key*"
+  },
+  "GET /v1/admin/model-providers/{id}/models": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "provider_id, latency_ms, models (id model của provider)",
+   "errors": [
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "GET /v1/admin/model-roles": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "gateway (ok|no_data), gateway_error, can_assign, assign_blocked_reason, roles: vai trò, tác vụ, served_externally, đang phục vụ, tại chỗ, đã gán, drift; tổ chức không giữ cổng chỉ thấy served_externally, không thấy deployment nào",
+   "errors": [],
+   "request_text": "—"
+  },
+  "PUT /v1/admin/model-roles/{role}": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {
+    "provider_id": true,
+    "model_name": true,
+    "accept_data_exposure": false
+   },
+   "query": [],
+   "returns": "ModelRoles sau khi LiteLLM nhận deployment (order 1); ai_setting model_roles có version, audit ghi data_exposure_accepted (ai, lúc nào, provider, vùng dữ liệu) khi gán frontier",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     422,
+     "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "provider_id*, model_name*, accept_data_exposure"
+  },
+  "DELETE /v1/admin/model-roles/{role}": {
+   "group": "Quản trị",
+   "groups": [
+    "Quản trị"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "ModelRoles; LiteLLM xoá deployment, vai trò về mô hình tại chỗ",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "—"
   },
   "GET /v1/admin/model-route-decisions": {
    "group": "Quản trị",

@@ -32393,6 +32393,21 @@
    },
    "ModelProviderCreate": {
     "properties": {
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "maxLength": 600,
+        "minLength": 1,
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key"
+     },
      "api_style": {
       "default": "openai_compatible",
       "enum": [
@@ -32500,6 +32515,50 @@
      "endpoint"
     ],
     "title": "ModelProviderCreate",
+    "type": "object"
+   },
+   "ModelProviderKey": {
+    "properties": {
+     "api_key": {
+      "format": "password",
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Api Key",
+      "type": "string",
+      "writeOnly": true
+     }
+    },
+    "required": [
+     "api_key"
+    ],
+    "title": "ModelProviderKey",
+    "type": "object"
+   },
+   "ModelProviderModels": {
+    "properties": {
+     "latency_ms": {
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "provider_id": {
+      "format": "uuid",
+      "title": "Provider Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_id",
+     "latency_ms",
+     "models"
+    ],
+    "title": "ModelProviderModels",
     "type": "object"
    },
    "ModelProviderPatch": {
@@ -32790,6 +32849,11 @@
       "title": "Endpoint",
       "type": "string"
      },
+     "has_api_key": {
+      "default": false,
+      "title": "Has Api Key",
+      "type": "boolean"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
@@ -32869,6 +32933,250 @@
      "updated_at"
     ],
     "title": "ModelProviderView",
+    "type": "object"
+   },
+   "ModelRoleAssign": {
+    "properties": {
+     "accept_data_exposure": {
+      "default": false,
+      "title": "Accept Data Exposure",
+      "type": "boolean"
+     },
+     "model_name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model Name",
+      "type": "string"
+     },
+     "provider_id": {
+      "format": "uuid",
+      "title": "Provider Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_id",
+     "model_name"
+    ],
+    "title": "ModelRoleAssign",
+    "type": "object"
+   },
+   "ModelRoleAssignment": {
+    "properties": {
+     "assigned_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assigned At"
+     },
+     "assigned_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assigned By"
+     },
+     "model_name": {
+      "title": "Model Name",
+      "type": "string"
+     },
+     "provider_id": {
+      "format": "uuid",
+      "title": "Provider Id",
+      "type": "string"
+     },
+     "provider_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider Kind"
+     },
+     "provider_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider Name"
+     }
+    },
+    "required": [
+     "provider_id",
+     "provider_name",
+     "provider_kind",
+     "model_name",
+     "assigned_by",
+     "assigned_at"
+    ],
+    "title": "ModelRoleAssignment",
+    "type": "object"
+   },
+   "ModelRoleView": {
+    "properties": {
+     "assignment": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ModelRoleAssignment"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "drift": {
+      "title": "Drift",
+      "type": "boolean"
+     },
+     "fixed_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fixed Reason"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "local": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ModelServing"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "local_only": {
+      "title": "Local Only",
+      "type": "boolean"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "served_externally": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Served Externally"
+     },
+     "serving": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ModelServing"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "task": {
+      "title": "Task",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "label",
+     "description",
+     "task",
+     "local_only",
+     "fixed_reason",
+     "served_externally",
+     "serving",
+     "local",
+     "assignment",
+     "drift"
+    ],
+    "title": "ModelRoleView",
+    "type": "object"
+   },
+   "ModelRoles": {
+    "properties": {
+     "assign_blocked_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assign Blocked Reason"
+     },
+     "can_assign": {
+      "title": "Can Assign",
+      "type": "boolean"
+     },
+     "gateway": {
+      "enum": [
+       "ok",
+       "no_data"
+      ],
+      "title": "Gateway",
+      "type": "string"
+     },
+     "gateway_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gateway Error"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/ModelRoleView"
+      },
+      "title": "Roles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "gateway",
+     "gateway_error",
+     "can_assign",
+     "assign_blocked_reason",
+     "roles"
+    ],
+    "title": "ModelRoles",
     "type": "object"
    },
    "ModelRouteDecisionView": {
@@ -33050,6 +33358,62 @@
      "decided_at"
     ],
     "title": "ModelRouteDecisionView",
+    "type": "object"
+   },
+   "ModelServing": {
+    "description": "A deployment LiteLLM serves a role with; never its key.",
+    "properties": {
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "max_input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Input Tokens"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "source": {
+      "enum": [
+       "local",
+       "assigned"
+      ],
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "model"
+    ],
+    "title": "ModelServing",
     "type": "object"
    },
    "ModelVersionView": {
@@ -37853,6 +38217,89 @@
     "title": "PrefsPut",
     "type": "object"
    },
+   "PresetModel": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "max_input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Input Tokens"
+     },
+     "max_output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Output Tokens"
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reasoning Effort"
+     },
+     "send_temperature": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Send Temperature"
+     },
+     "structured_output": {
+      "anyOf": [
+       {
+        "enum": [
+         "json_schema",
+         "prompt"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Structured Output"
+     },
+     "timeout_s": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Timeout S"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "PresetModel",
+    "type": "object"
+   },
    "PreviewRequest": {
     "additionalProperties": false,
     "properties": {
@@ -38397,6 +38844,85 @@
     "title": "ProposalSummary",
     "type": "object"
    },
+   "ProviderPreset": {
+    "properties": {
+     "api_style": {
+      "enum": [
+       "openai_compatible",
+       "anthropic_messages",
+       "google_genai"
+      ],
+      "title": "Api Style",
+      "type": "string"
+     },
+     "data_region": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Data Region"
+     },
+     "endpoint": {
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "key_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Url"
+     },
+     "kind": {
+      "enum": [
+       "on_prem",
+       "frontier"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/PresetModel"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "retention_note": {
+      "title": "Retention Note",
+      "type": "string"
+     },
+     "vendor": {
+      "title": "Vendor",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "vendor",
+     "kind",
+     "api_style",
+     "endpoint",
+     "key_url",
+     "data_region",
+     "retention_note",
+     "models"
+    ],
+    "title": "ProviderPreset",
+    "type": "object"
+   },
    "PublishedCatalogProduct": {
     "description": "The minimal cross-Data-Space shape used by the shared product picker.",
     "properties": {
@@ -38903,9 +39429,9 @@
       "anyOf": [
        {
         "enum": [
-         "low",
+         "high",
          "medium",
-         "high"
+         "low"
         ],
         "type": "string"
        },
@@ -39002,9 +39528,9 @@
       "anyOf": [
        {
         "enum": [
-         "low",
+         "high",
          "medium",
-         "high"
+         "low"
         ],
         "type": "string"
        },
@@ -44576,6 +45102,18 @@
    },
    "SettingPut": {
     "properties": {
+     "expected_version": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Version"
+     },
      "value": {
       "title": "Value"
      }
@@ -54948,6 +55486,17 @@
        "application/problem+json": {}
       },
       "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
      }
     },
     "security": [
@@ -56686,6 +57235,141 @@
     ]
    }
   },
+  "/v1/admin/model-provider-presets": {
+   "get": {
+    "operationId": "listModelProviderPresets",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProviderPreset"
+         },
+         "title": "Response Listmodelproviderpresets",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mẫu provider: hãng, kiểu API, endpoint, model gợi ý (thêm 28/12/2026)",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   }
+  },
   "/v1/admin/model-providers": {
    "get": {
     "operationId": "listModelProviders",
@@ -57185,6 +57869,17 @@
        "application/problem+json": {}
       },
       "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
      }
     },
     "security": [
@@ -57193,6 +57888,326 @@
      }
     ],
     "summary": "Sửa, bật tắt; đổi endpoint hoặc khoá thì cần duyệt lại",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   }
+  },
+  "/v1/admin/model-providers/{id}/api-key": {
+   "put": {
+    "description": "Store a pasted key and point the provider at it. A new path changes secret_ref, so a\nfrontier provider is switched off until approved again (model_provider_reapproval).",
+    "operationId": "putModelProviderKey",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelProviderKey"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelProviderView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Dán khoá API: lưu vào OpenBao, provider frontier cần duyệt lại; khoá không bao giờ trả về (thêm 28/12/2026)",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   }
+  },
+  "/v1/admin/model-providers/{id}/models": {
+   "get": {
+    "description": "The provider's own model list. No prompt is sent, so it checks a key before approval.",
+    "operationId": "listModelProviderModels",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelProviderModels"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Danh sách model của provider với khoá đã lưu, không gửi prompt (thêm 28/12/2026)",
     "tags": [
      "Quản trị"
     ],
@@ -57510,6 +58525,453 @@
      }
     ],
     "summary": "Gọi thử với prompt mẫu công khai",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   }
+  },
+  "/v1/admin/model-roles": {
+   "get": {
+    "operationId": "listModelRoles",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelRoles"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vai trò của agent và model đang phục vụ từng vai trò, tại chỗ hoặc đã gán (thêm 28/12/2026)",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   }
+  },
+  "/v1/admin/model-roles/{role}": {
+   "delete": {
+    "operationId": "revertModelRole",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "role",
+      "required": true,
+      "schema": {
+       "maxLength": 60,
+       "title": "Role",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelRoles"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Trả vai trò về mô hình tại chỗ (thêm 28/12/2026)",
+    "tags": [
+     "Quản trị"
+    ],
+    "x-capability": [
+     "admin"
+    ],
+    "x-use-cases": [
+     "UC-11-05"
+    ]
+   },
+   "put": {
+    "operationId": "assignModelRole",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "role",
+      "required": true,
+      "schema": {
+       "maxLength": 60,
+       "title": "Role",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelRoleAssign"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelRoles"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "model_unavailable"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Gán vai trò cho model của một provider, áp vào LiteLLM ngay (thêm 28/12/2026)",
     "tags": [
      "Quản trị"
     ],

@@ -725,8 +725,14 @@ agent-eval`); `dataagent_structured_output` (`json_schema`: giải mã ràng bu�
 trong prompt, kiểm và sửa một lần); `dataagent_think_tags` (bỏ `<think>…</think>` trước khi đọc JSON);
 `dataagent_reasoning_effort`; `dataagent_send_temperature`; `dataagent_timeout_s`. `llm.py` cắt `max_tokens` theo chỗ còn
 trong cửa sổ, ước lượng từ tỷ lệ token trên ký tự của lần gọi trước cùng vai. `model_profile.grown` cho các trần của prompt
-lớn theo cửa sổ của vai `planner`, có chặn trên. Đổi model cho một lần deploy: `LLM_ROLE_MODELS` (`CLAUDE.md`,
-[RUNBOOK](../RUNBOOK.md)).
+lớn theo cửa sổ của vai `planner`, có chặn trên. Hồ sơ đọc lại mỗi phút; trong các deployment của một vai, deployment
+có `order` nhỏ nhất (cái LiteLLM phục vụ) quyết định. Đổi model cho một lần deploy: `LLM_ROLE_MODELS` (`CLAUDE.md`,
+[RUNBOOK](../RUNBOOK.md)); đổi lúc chạy từ màn Quản trị > Mô hình AI: deployment `order` 1 qua `/model/new` của LiteLLM
+(D117, [spec](../specs/2026-12-28-ai-providers.md)).
+
+Worker gọi LiteLLM bằng virtual key `LITELLM_WORKER_KEY` (chỉ route suy luận và model của các vai). Mỗi lời gọi đọc
+header `x-litellm-model-id` (deployment đã trả lời) và ghi `frontier` vào `models` của turn trace theo
+`model_info.dataagent_frontier` của deployment đó; receipt có `frontier_used` khi một lời gọi như vậy có mặt.
 
 ## 17. Agent gọi agent và nghỉ hưu
 
