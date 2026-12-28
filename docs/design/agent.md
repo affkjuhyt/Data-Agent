@@ -687,6 +687,15 @@ khi bắt đầu. Mỗi `agent.agent_step` ghi ngay khi bước xong (`name = ac
 dấu vết hỏng chỉ ghi log. `GET /v1/questions/{id}/steps` trả các bước đã lưu của lượt mới nhất, chỉ cho người hỏi, cả khi
 lượt còn chạy; bước đang chạy chỉ có trên luồng sự kiện.
 
+**Run bị bỏ dở.** Worker chết giữa lượt thì run ở lại `running`. Có hai cách nó được đóng thành `failed`, `stop_reason
+error`, `error WorkerInterrupted` (`turn_trace.interrupted`):
+- Sự kiện được giao lại: lượt mới đóng run cũ trước khi mở run của nó.
+- Việc dọn hằng giờ (`housekeeping.abandoned_runs`) đóng run của câu hỏi đã hết mở (câu trả lời đã ghi nhưng dấu vết
+  chưa ghi), và run bắt đầu đã hơn một giờ (sự kiện của nó đã chết). Việc dọn này cũng đóng run của executor (`runs.py`)
+  khi sự kiện `run.status_changed` cuối của nó đã chết và nó không còn sự kiện nào chờ.
+
+Câu hỏi giữ trạng thái của nó. Khi sự kiện được phát lại, lượt chạy lại từ đầu.
+
 ### 15.2 Luồng sự kiện
 
 Worker phát lên cầu Redis (`wa/progress.publish`); api phục vụ `GET /v1/questions/{id}/stream` (SSE, [api](api.md)).

@@ -17,6 +17,10 @@ housekeeping): what expires, and what is late.
   it goes to the Data Space's backup steward (hitl.reassigned). Nothing answers it in their
   place: what waits on it keeps waiting (AC-07-07-05). An agent's checkpoint keeps its own
   reminders and timeout (runs.py).
+* A run its worker left behind is closed failed (WorkerInterrupted): an Ask turn's `running` run
+  whose question is no longer open (the answer written, the trace not) or that started over an
+  hour ago (its event dead, PL-02); an executor's run whose last run.status_changed is dead and
+  that has no event still to come. A replayed event starts the turn again.
 
 Every step runs again safely: a told owner is not told twice, a deleted record is gone.
 """
@@ -28,12 +32,13 @@ import logging
 import os
 import uuid
 from collections import Counter
+from typing import Any
 
 import aioboto3
 from sqlalchemy import delete, func, select, update
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, context, inbox, ingest, notify, org
+from libs.dataagent_db.models import agent, catalog, context, inbox, ingest, notify, org, qa
 from services.worker_agent.semantic_review import marked
 from services.worker_agent.uploads import store_config
 
@@ -53,6 +58,8 @@ LATE = "Quá hạn độ mới"
 REMIND = uuid.UUID("6f3c1a52-0d6e-4c7a-9a43-5e1b2c3d4e5f")
 OVERDUE = uuid.UUID("0b1f6c39-6d1e-4d7e-8f62-1c3b9a7e2d40")
 HAND_OVER_AFTER = datetime.timedelta(hours=1)
+# Three times the longest turn (deep, 1200 s, agentic/budget.py).
+TURN_ABANDONED_AFTER = datetime.timedelta(hours=1)
 
 
 async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[str, int]:
@@ -64,6 +71,7 @@ async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[s
         "proposals_expired": await expire_proposals(org_id, now),
         **await overdue_requests(org_id, now),
         **await _expire_rules(org_id, now),
+        **await abandoned_runs(org_id, now),
     }
 
 
@@ -416,6 +424,83 @@ async def overdue_requests(org_id: uuid.UUID, now: datetime.datetime) -> dict[st
             )
         handed += 1
     return {"requests_reminded": reminded, "requests_handed_over": handed}
+
+
+async def abandoned_runs(org_id: uuid.UUID, now: datetime.datetime) -> dict[str, int]:
+    from services.worker_agent import background_tasks, runs, turn_trace
+
+    run, o = agent.AgentRun, agent.Outbox
+    async with scoped_session(turn_trace.AGENT_ROLE, org_id) as session:
+        turns = (
+            await session.execute(
+                select(run.id, run.trigger_ref, run.started_at).where(
+                    run.org_id == org_id,
+                    run.status == "running",
+                    run.trigger_ref.like("question:%"),
+                )
+            )
+        ).all()
+    asked = {row.id: _question_of(row.trigger_ref) for row in turns}
+    async with scoped_session(turn_trace.QA_ROLE, org_id) as session:
+        still_open = set(
+            await session.scalars(
+                select(qa.Question.id).where(
+                    qa.Question.id.in_({q for q in asked.values() if q is not None}),
+                    qa.Question.status.in_(turn_trace.OPEN),
+                )
+            )
+        )
+    left = [
+        row.id
+        for row in turns
+        if asked[row.id] not in still_open or row.started_at < now - TURN_ABANDONED_AFTER
+    ]
+    last_event_dead = (
+        select(o.dead_at)
+        .where(o.aggregate_id == run.id, o.event_type == runs.EVENT_TYPE)
+        .order_by(o.created_at.desc(), o.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    still_to_come = select(o.id).where(
+        o.aggregate_id == run.id, o.published_at.is_(None), o.dead_at.is_(None)
+    )
+    async with scoped_session(turn_trace.AGENT_ROLE, org_id) as session:
+        closed = 0
+        if left:
+            result: Any = await session.execute(turn_trace.interrupted(now, run.id.in_(left)))
+            closed = result.rowcount
+        stranded = (
+            await session.scalars(
+                select(run)
+                .where(
+                    run.org_id == org_id,
+                    run.status.in_(("queued", "planning", "running")),
+                    last_event_dead.is_not(None),
+                    ~still_to_come.exists(),
+                )
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        for row in stranded:
+            previous = row.status
+            for name, value in turn_trace.INTERRUPTED.items():
+                setattr(row, name, value)
+            row.finished_at = now
+            session.add(runs.status_event(row, previous))
+    for row in stranded:
+        await background_tasks.finished(org_id, row.id)
+    return {
+        "turns_abandoned": closed,
+        "runs_abandoned": len(stranded),
+    }
+
+
+def _question_of(trigger_ref: str | None) -> uuid.UUID | None:
+    try:
+        return uuid.UUID((trigger_ref or "").removeprefix("question:"))
+    except ValueError:
+        return None
 
 
 def _hours(sla: datetime.timedelta) -> str:

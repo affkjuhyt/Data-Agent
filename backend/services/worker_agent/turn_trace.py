@@ -540,24 +540,27 @@ async def _start(trace: Trace) -> None:
             return
         # A run of this question still `running` belongs to a turn whose worker died: while a
         # handler lives its outbox row stays locked (FOR UPDATE SKIP LOCKED), so the event is only
-        # handed out again once that turn is gone. Left as it was, the timeline showed it running
-        # forever beside this one (13/12/2026).
+        # handed out again once that turn is gone.
         await session.execute(
-            update(agent.AgentRun)
-            .where(
+            interrupted(
+                _now(),
                 agent.AgentRun.org_id == trace.org_id,
                 agent.AgentRun.trigger_ref == f"question:{trace.question_id}",
-                agent.AgentRun.status == "running",
-            )
-            .values(
-                status="failed",
-                stop_reason="error",
-                error="WorkerInterrupted",
-                finished_at=_now(),
             )
         )
         session.add(_run(trace, run_id, agent_id, space_id, as_of, status="running"))
     trace.run_id = run_id
+
+
+# How a run its worker left behind is closed, here and by housekeeping.abandoned_runs.
+INTERRUPTED = {"status": "failed", "stop_reason": "error", "error": "WorkerInterrupted"}
+
+
+def interrupted(at: datetime.datetime, *where: Any) -> Any:
+    """Closes the Ask turns' runs `where` picks that are still `running`: compare-and-set, so a
+    turn that ends meanwhile keeps its outcome."""
+    run = agent.AgentRun
+    return update(run).where(run.status == "running", *where).values(**INTERRUPTED, finished_at=at)
 
 
 def _run(

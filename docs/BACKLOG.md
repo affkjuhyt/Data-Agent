@@ -28,7 +28,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-13 | Đối chiếu số tài liệu với dữ liệu: dung sai theo loại số, xung đột dạng phát biểu | agent | | todo | `documents/reconcile.py` |
 | AE-14 | Lớp ngữ nghĩa giữ quy tắc đọc: chiều bắt buộc, số dư hay phát sinh, dấu theo tài khoản | agent | | todo | Gộp AGC-12, AN-05 (sửa measure trên màn, mô tả measure) |
 | AE-17 | Truy vấn SQL Server chạy với SNAPSHOT isolation | agent | | todo | Phần còn của chạy theo danh tính người hỏi |
-| AE-18 | Dọn `agent_run` kẹt ở `running` khi pod chết giữa lượt | agent | | todo | |
 | AE-19 | Dùng lại kế hoạch cho câu hỏi lặp; đo `consistency_rate` trong `agentic/evaluate.py` | agent | | todo | Viết lại cho agent |
 | AE-21 | SQL thăm dò của agent chạy qua quality gate (`run_query(quality_gate=True)`) | agent | | todo | Hiện chỉ câu đã duyệt, tile, báo cáo bật |
 | AE-22 | Trí nhớ dài hạn: gộp định kỳ, đánh dấu mâu thuẫn và đã thay thế | agent | | todo | Gộp RES-10; xem và xoá đã có (`/v1/me/memories`) |

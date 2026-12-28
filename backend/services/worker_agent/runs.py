@@ -296,7 +296,7 @@ def _questions(goal: str, saved: Mapping[str, Any]) -> list[str]:
     return asked
 
 
-def _emit(run: agent.AgentRun, previous: str | None) -> agent.Outbox:
+def status_event(run: agent.AgentRun, previous: str | None) -> agent.Outbox:
     """The same event the api writes on a transition (routes._status_changed)."""
     return agent.Outbox(
         id=uuid7(),
@@ -408,7 +408,7 @@ class Run:
             if run.status == "queued":
                 run.status = "planning"
                 run.started_at = run.started_at or _now()
-                session.add(_emit(run, "queued"))
+                session.add(status_event(run, "queued"))
             elif run.status == "running" and previous in ("paused", "waiting_human", "retry"):
                 pass
             elif run.status in ("planning", "running") and status == "queued":
@@ -500,7 +500,7 @@ class Run:
             if run.status not in ("paused", *TERMINAL):
                 if then is not None:
                     previous, run.status = run.status, then
-                    session.add(_emit(run, previous))
+                    session.add(status_event(run, previous))
                 if also is not None:
                     # Written with the step, so a run never waits on a request or a timer that
                     # was not made.
@@ -626,7 +626,7 @@ class Run:
                 self._still_mine(run)
             if run is not None and run.status == "running":
                 run.status, run.waiting_since = "waiting_human", _now()
-                session.add(_emit(run, "running"))
+                session.add(status_event(run, "running"))
 
     async def end(
         self,
@@ -648,7 +648,7 @@ class Run:
             run.stop_detail = detail or {}
             if told:
                 run.narrative = _told(run.narrative, told, "done", run.finished_at)
-            session.add(_emit(run, previous))
+            session.add(status_event(run, previous))
             task = background_tasks.task_of(run.trigger_ref)
         if task is not None:
             # UC-08-05: the task follows its run, its result lands, its requester is told.
@@ -1389,7 +1389,7 @@ async def resume_after_checkpoint(event: Event) -> None:
             # Paused or cancelled meanwhile: the decision waits on the hit for the resume.
             return
         run.status, run.waiting_since = "running", None
-        session.add(_emit(run, "waiting_human"))
+        session.add(status_event(run, "waiting_human"))
 
 
 async def on_timer(event: Event) -> None:
@@ -1443,7 +1443,7 @@ async def _wait_timer(event: Event, timer: str, request_id: uuid.UUID) -> None:
             run.status, run.stop_reason, run.error = "cancelled", "waiting_timeout", message
             run.finished_at = now
             run.narrative = _told(run.narrative, message, "done", now)
-            session.add(_emit(run, "waiting_human"))
+            session.add(status_event(run, "waiting_human"))
             title, body = f"{owner.name}: lượt chạy tự huỷ vì không ai duyệt", message
             kind, link = "alert", f"/agents/run/{run.id}"
         org, space, owner_id = run.org_id, run.data_space_id, owner.owner_user_id
