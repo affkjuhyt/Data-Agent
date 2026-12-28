@@ -175,6 +175,15 @@ def test_a_public_name_answering_a_private_address_is_not_on_prem(
             assert vendors.endpoint_problem("http://gpu.lab.internal/v1", "on_prem")
 
 
+@pytest.mark.parametrize("dot", ["\u3002", "\uff0e", "\uff61"])
+def test_a_host_spelled_with_another_dot_is_refused(dot: str) -> None:
+    # One label to the name checks, attacker.example to the resolver that maps the dot.
+    url = f"http://attacker{dot}example:8000/v1"
+    with mock.patch.object(vendors.socket, "getaddrinfo", _answers("10.0.0.5")):
+        assert vendors.endpoint_problem(url, "on_prem") is not None
+        assert vendors.endpoint_url_problem(url, "on_prem") is not None
+
+
 @pytest.mark.parametrize(
     "url",
     [

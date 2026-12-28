@@ -6,6 +6,7 @@ import asyncio
 import datetime
 import decimal
 import hashlib
+import re
 import uuid
 from collections.abc import Iterable
 from typing import Annotated
@@ -194,6 +195,8 @@ async def create_model_provider(
         secret_ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
     try:
         async with transaction(ROLE, principal) as session:
+            if body.api_key is None:
+                await _refuse_borrowed_key(session, provider_id, secret_ref, body.endpoint)
             row = governance.ModelProvider(
                 id=provider_id,
                 org_id=principal.org_id,
@@ -235,6 +238,39 @@ async def _check_endpoint(url: str, kind: str) -> None:
         )
 
 
+_STORED_KEY = re.compile(r"secret/tenants/[^/]+/providers/([0-9a-f-]{36})/")
+
+
+async def _refuse_borrowed_key(
+    session: AsyncSession, provider_id: uuid.UUID, secret_ref: str | None, endpoint: str
+) -> None:
+    """A key named by path is bound to its host: never one the api stored for another provider,
+    nor one another provider sends to a different host."""
+    if secret_ref is None:
+        return
+    stored_for = _STORED_KEY.match(secret_ref)
+    if stored_for and stored_for.group(1) != str(provider_id):
+        raise Problem(
+            422,
+            "validation_failed",
+            "Khoá này được dán cho provider khác: dán khoá cho provider này.",
+            errors=[FieldError(field="secret_ref", code="invalid", message="other provider")],
+        )
+    others = await session.scalars(
+        select(governance.ModelProvider.endpoint).where(
+            governance.ModelProvider.secret_ref == secret_ref,
+            governance.ModelProvider.id != provider_id,
+        )
+    )
+    if any(vendors.endpoint_origin(e) != vendors.endpoint_origin(endpoint) for e in others):
+        raise Problem(
+            422,
+            "validation_failed",
+            "Khoá này đang được một provider khác gửi tới máy khác.",
+            errors=[FieldError(field="secret_ref", code="invalid", message="other host")],
+        )
+
+
 async def _store_key(principal: Principal, provider_id: uuid.UUID, api_key: str) -> str:
     try:
         return await asyncio.to_thread(
@@ -266,14 +302,13 @@ async def patch_model_provider(
             for field in ("endpoint", "secret_ref", "data_region", "zero_retention")
         )
         # A key is bound to the host it was pasted for: one moved elsewhere goes with no key,
-        # so a test or a model list never hands it to a host nobody chose it for.
+        # so a test or a model list never hands it to a host nobody chose it for. Judged on the
+        # values the row ends with, so resending the current secret_ref does not keep it.
         detached = None
-        if (
-            "endpoint" in body.model_fields_set
-            and "secret_ref" not in body.model_fields_set
-            and body.endpoint is not None
-            and vendors.endpoint_origin(str(body.endpoint)) != vendors.endpoint_origin(row.endpoint)
-        ):
+        new_endpoint = str(body.endpoint) if "endpoint" in body.model_fields_set else row.endpoint
+        new_ref = body.secret_ref if "secret_ref" in body.model_fields_set else row.secret_ref
+        moved = vendors.endpoint_origin(new_endpoint) != vendors.endpoint_origin(row.endpoint)
+        if moved and new_ref is not None and new_ref == row.secret_ref:
             if row.kind == "frontier":
                 raise Problem(
                     422,
@@ -283,6 +318,9 @@ async def patch_model_provider(
                     errors=[FieldError(field="endpoint", code="invalid", message="other host")],
                 )
             detached, row.secret_ref = row.secret_ref, None
+            body.secret_ref = None
+        elif new_ref != row.secret_ref:
+            await _refuse_borrowed_key(session, row.id, new_ref, new_endpoint)
         for field in (
             "display_name",
             "endpoint",

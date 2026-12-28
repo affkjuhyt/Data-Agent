@@ -156,6 +156,18 @@ def _blocked(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     )
 
 
+_HOST_LABELS = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.?"
+)
+
+
+def _plain_host(host: str) -> bool:
+    with contextlib.suppress(ValueError):
+        ipaddress.ip_address(host)
+        return True
+    return _HOST_LABELS.fullmatch(host) is not None
+
+
 def endpoint_url_problem(url: str, kind: str) -> str | None:
     """What is wrong with `url` as written, before any lookup; None when nothing is."""
     if secret_reference(url):
@@ -172,6 +184,10 @@ def endpoint_url_problem(url: str, kind: str) -> str | None:
             if kind == "frontier"
             else "Endpoint phải là http(s)://máy[:cổng]/đường."
         )
+    if not _plain_host(parts.hostname):
+        # IDNA maps U+3002, U+FF0E and U+FF61 to "." only when resolving, so "a。com" would pass
+        # the on-prem name checks as one label and still reach a.com.
+        return "Tên máy của endpoint chỉ gồm chữ, số, dấu chấm và gạch ngang (ASCII), hoặc là địa chỉ IP."
     if "@" in parts.netloc or parts.query or parts.fragment or "?" in url or "#" in url:
         return (
             "Endpoint không được chứa tên đăng nhập, tham số truy vấn hay phần # (khoá đi riêng)."

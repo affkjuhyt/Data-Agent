@@ -223,6 +223,37 @@ async def test_a_key_stays_with_the_host_it_was_pasted_for(
         assert moved.status_code == 200 and moved.json()["has_api_key"] is False, moved.text
         assert ref not in vault.kv
 
+        # Resending the current secret_ref with a new host does not keep the key either.
+        again = await api.put(
+            f"/v1/admin/model-providers/{provider}/api-key", json={"api_key": KEY}, headers=admin
+        )
+        ref = org.one("SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider)
+        moved = await api.patch(
+            f"/v1/admin/model-providers/{provider}",
+            json={"endpoint": "http://ollama:11434/v1", "secret_ref": ref},
+            headers=admin,
+        )
+        assert again.status_code == 200 and moved.status_code == 200, moved.text
+        assert moved.json()["has_api_key"] is False and ref not in vault.kv
+
+        # Another provider may not name a key the api stored for this one.
+        await api.put(
+            f"/v1/admin/model-providers/{provider}/api-key", json={"api_key": KEY}, headers=admin
+        )
+        ref = org.one("SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider)
+        borrowed = await api.post(
+            "/v1/admin/model-providers",
+            json={
+                "code": "borrower",
+                "display_name": "Borrower",
+                "kind": "on_prem",
+                "endpoint": "http://vllm:8000/v1",
+                "secret_ref": ref,
+            },
+            headers=admin,
+        )
+        assert borrowed.status_code == 422, borrowed.text
+
         frontier = _frontier(org, vault)
         moved = await api.patch(
             f"/v1/admin/model-providers/{frontier}",
