@@ -39,7 +39,9 @@ import type { Page } from '../../lib/v1/client';
 import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
 import { formatHour, formatLatency, pct } from './format';
 import { Dialog } from '../../design-system/Dialog';
-import { AddProviderDialog, ProvidersTab, RoutingLogTab } from './ModelProviders';
+import { ProvidersTab, RoutingLogTab } from './ModelProviders';
+import { AddProviderDialog } from './ProviderSetup';
+import { RolesTab } from './ModelServing';
 import { Table } from '../../design-system/Table';
 
 /*
@@ -64,9 +66,10 @@ const RATE_LIMITS = [
   { value: '120', label: '120 yêu cầu/phút' },
 ];
 
-type ModelsTab = 'tasks' | 'policy' | 'providers' | 'routing';
+type ModelsTab = 'roles' | 'tasks' | 'policy' | 'providers' | 'routing';
 
 const TAB_LABELS: Record<ModelsTab, string> = {
+  roles: 'Vai trò & model',
   tasks: 'Mô hình theo tác vụ',
   policy: 'Chính sách AI',
   providers: 'Provider',
@@ -77,7 +80,7 @@ export default function ModelsPage() {
   const toast = useToast();
   const { me } = useAuth();
   const auditsRouting = me?.capabilities.includes('compliance') ?? false;
-  const [tab, setTab] = useState<ModelsTab>('tasks');
+  const [tab, setTab] = useState<ModelsTab>('roles');
   const routes = useV1(['listModelRoutes'], listModelRoutes);
   const policy = useV1(['getAiPolicy'], getAiPolicy);
   const gpu = useV1(['getGpuLoad'], getGpuLoad);
@@ -156,6 +159,8 @@ export default function ModelsPage() {
           onChange={setTab}
         />
       </div>
+
+      {tab === 'roles' && <RolesTab policy={policy} />}
 
       {tab === 'tasks' && (
         <div className="flex flex-1 max-[1279px]:flex-col">

@@ -3,11 +3,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
-import { Dialog } from '../../design-system/Dialog';
-import { Field } from '../../design-system/Field';
-import { Icon } from '../../design-system/Icon';
-import { Input } from '../../design-system/Input';
-import { Select } from '../../design-system/Select';
+import { Menu } from '../../design-system/Menu';
 import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
@@ -18,9 +14,8 @@ import {
 } from '../../design-system/tableView';
 import { Toggle } from '../../design-system/Toggle';
 import { useToast } from '../../design-system/Toast';
-import { formatDate, formatNumber, parseNumber } from '../../lib/formatVN';
+import { formatDate, formatNumber } from '../../lib/formatVN';
 import {
-  addProvider,
   getRoutingLog,
   listProviders,
   saveAiPolicy,
@@ -34,6 +29,7 @@ import {
 import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
 import { formatHour, formatLatency, pct } from './format';
 import { Table } from '../../design-system/Table';
+import { ProviderKeyDialog, ProviderModelsDialog } from './ProviderSetup';
 
 type StatusTone = ComponentProps<typeof StatusChip>['tone'];
 
@@ -128,6 +124,8 @@ export function ProvidersTab({
     },
   );
   const testing = test.pending ? test.variables?.id : undefined;
+  const [keying, setKeying] = useState<AiProvider | null>(null);
+  const [listing, setListing] = useState<AiProvider | null>(null);
 
   return (
     <div className="flex flex-col gap-da-xl px-da-3xl pt-da-xl pb-da-3xl">
@@ -142,9 +140,34 @@ export function ProvidersTab({
           isEmpty={(p) => p.items.length === 0}
           empty={<p className="text-muted-foreground da-body-small">Chưa có provider nào.</p>}
         >
-          {(p) => <ProviderTable items={p.items} testing={testing} onTest={test.run} />}
+          {(p) => (
+            <ProviderTable
+              items={p.items}
+              testing={testing}
+              onTest={test.run}
+              onKey={setKeying}
+              onModels={setListing}
+            />
+          )}
         </AsyncRegion>
       </Card>
+      {keying && (
+        <ProviderKeyDialog
+          provider={keying}
+          onClose={() => setKeying(null)}
+          onSaved={(saved) => {
+            setKeying(null);
+            toast({
+              tone: 'success',
+              message:
+                saved.kind === 'frontier'
+                  ? `Đã lưu khoá của ${saved.name}; provider tắt tới khi AC06 duyệt lại.`
+                  : `Đã lưu khoá của ${saved.name}.`,
+            });
+          }}
+        />
+      )}
+      {listing && <ProviderModelsDialog provider={listing} onClose={() => setListing(null)} />}
 
       <div className="flex items-start gap-da-xl max-[1279px]:flex-col">
         <Card
@@ -287,14 +310,21 @@ function RoutingKpis({ log }: { log: RoutingLog }) {
   );
 }
 
+const keyLabel = (provider: AiProvider) =>
+  provider.has_api_key ? 'Đã lưu' : provider.kind === 'local' ? 'Không cần' : 'Chưa có';
+
 function ProviderTable({
   items,
   testing,
   onTest,
+  onKey,
+  onModels,
 }: {
   items: AiProvider[];
   testing: string | undefined;
   onTest: (provider: AiProvider) => void;
+  onKey: (provider: AiProvider) => void;
+  onModels: (provider: AiProvider) => void;
 }) {
   const view = useTableView(items, {
     search: (provider) => {
@@ -309,6 +339,7 @@ function ProviderTable({
       { id: 'model', value: (provider) => provider.model_name },
       { id: 'endpoint', value: (provider) => provider.endpoint_label },
       { id: 'retention', value: (provider) => retentionLabel(provider) },
+      { id: 'key', value: (provider) => keyLabel(provider) },
       { id: 'ac06', value: (provider) => AC06[provider.ac06_status].label },
       { id: 'cost', value: (provider) => provider.month_cost_vnd },
     ],
@@ -332,6 +363,9 @@ function ProviderTable({
               </SortableTh>
               <SortableTh view={view} column="retention" className={TH}>
                 Không lưu dữ liệu
+              </SortableTh>
+              <SortableTh view={view} column="key" className={TH}>
+                Khoá API
               </SortableTh>
               <SortableTh view={view} column="ac06" className={TH}>
                 Duyệt AC06
@@ -370,24 +404,52 @@ function ProviderTable({
                     )}
                   </td>
                   <td className={TD}>
+                    <StatusChip
+                      tone={
+                        provider.has_api_key
+                          ? 'success'
+                          : provider.kind === 'local'
+                            ? 'neutral'
+                            : 'warning'
+                      }
+                    >
+                      {keyLabel(provider)}
+                    </StatusChip>
+                  </td>
+                  <td className={TD}>
                     <StatusChip tone={ac06.tone}>{ac06.label}</StatusChip>
                   </td>
                   <td className={TD}>
                     <ProviderCost provider={provider} />
                   </td>
                   <td className={`${TD} text-right`}>
-                    <Button
-                      onClick={() => onTest(provider)}
-                      disabled={testing !== undefined}
-                      aria-label={`Gọi thử ${provider.name}`}
-                    >
-                      Gọi thử
-                    </Button>
+                    <div className="flex items-center justify-end gap-da-sm">
+                      <Button
+                        onClick={() => onTest(provider)}
+                        disabled={testing !== undefined}
+                        aria-label={`Gọi thử ${provider.name}`}
+                      >
+                        Gọi thử
+                      </Button>
+                      <Menu
+                        label={`Thao tác với ${provider.name}`}
+                        items={[
+                          {
+                            label: 'Kiểm tra khoá, lấy danh sách model',
+                            onSelect: () => onModels(provider),
+                          },
+                          {
+                            label: provider.has_api_key ? 'Thay khoá API' : 'Lưu khoá API',
+                            onSelect: () => onKey(provider),
+                          },
+                        ]}
+                      />
+                    </div>
                   </td>
                 </tr>
               );
             })}
-            {view.total === 0 && tableEmptyRow(7)}
+            {view.total === 0 && tableEmptyRow(8)}
           </tbody>
         </Table>
       </div>
@@ -543,103 +605,5 @@ export function RoutingLogTab() {
         )}
       </AsyncRegion>
     </div>
-  );
-}
-
-const KINDS = [
-  { value: 'frontier', label: 'Frontier (API bên ngoài)' },
-  { value: 'local', label: 'Tại chỗ' },
-] as const;
-
-export function AddProviderDialog({
-  onClose,
-  onAdded,
-}: {
-  onClose: () => void;
-  onAdded: (provider: AiProvider) => void;
-}) {
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<AiProvider['kind']>('frontier');
-  const [model, setModel] = useState('');
-  const [endpoint, setEndpoint] = useState('');
-  const [region, setRegion] = useState('');
-  const [budget, setBudget] = useState('');
-
-  const budgetMillions = parseNumber(budget) ?? NaN;
-  const budgetOk = kind === 'local' || (budget.trim() !== '' && budgetMillions > 0);
-
-  const add = useV1Mutation(
-    () =>
-      addProvider({
-        name: name.trim(),
-        kind,
-        model_name: model.trim(),
-        endpoint: endpoint.trim(),
-        region: region.trim(),
-        month_budget_vnd: kind === 'local' ? null : Math.round(budgetMillions * 1e6),
-      }),
-    { invalidates: [['listProviders']], onSuccess: onAdded },
-  );
-
-  return (
-    <Dialog
-      size="sm"
-      open
-      title="Thêm provider"
-      description="Provider frontier chỉ được định tuyến sau khi AC06 duyệt và chỉ nhận ngữ cảnh nhãn Công khai."
-      submitLabel="Thêm provider"
-      submitting={add.pending}
-      canSubmit={Boolean(name.trim() && model.trim() && endpoint.trim() && budgetOk)}
-      error={add.error?.message}
-      onSubmit={() => add.run()}
-      onClose={onClose}
-    >
-      <Field label="Tên">
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nhà cung cấp C (API)"
-        />
-      </Field>
-      <Field label="Loại">
-        <Select
-          label="Loại"
-          options={[...KINDS]}
-          value={kind}
-          onChange={(v) => setKind(v as AiProvider['kind'])}
-        />
-      </Field>
-      <Field label="Mô hình">
-        <Input
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-          placeholder="Mô hình frontier C"
-        />
-      </Field>
-      <Field label="Địa chỉ">
-        <Input
-          value={endpoint}
-          onChange={(e) => setEndpoint(e.target.value)}
-          placeholder="https://api.nhacungcap.example/v1"
-        />
-      </Field>
-      <Field label="Vùng dữ liệu">
-        <Input value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Singapore" />
-      </Field>
-      {kind === 'frontier' && (
-        <Field label="Ngân sách tháng (triệu đ)">
-          <Input
-            value={budget}
-            inputMode="decimal"
-            onChange={(e) => setBudget(e.target.value)}
-            placeholder="10"
-          />
-        </Field>
-      )}
-      <p className="flex items-start gap-da-md rounded-md bg-info-subtle px-da-md py-da-sm text-foreground da-caption">
-        <Icon name="agent" className="shrink-0 text-info" />
-        Sau khi thêm, hệ thống xác minh cam kết không lưu dữ liệu và gửi hồ sơ cho AC06 duyệt.
-      </p>
-    </Dialog>
   );
 }
