@@ -206,3 +206,23 @@ def test_the_deployment_litellm_serves_gives_the_profile() -> None:
         },
     ]
     assert model_profile.from_model_info(rows).for_role("responder").context_window == 1_000_000
+
+
+def test_each_deployment_says_whether_an_outside_model_serves_it() -> None:
+    rows: list[dict[str, Any]] = [
+        {"model_name": "responder", "model_info": {"id": "cfg"}},
+        {
+            "model_name": "responder",
+            "model_info": {"id": "dataagent-o-responder", "order": 1, "dataagent_frontier": True},
+        },
+        {"model_name": "planner", "model_info": {"id": "claude", "dataagent_frontier": "true"}},
+    ]
+    profiles = model_profile.from_model_info(rows)
+    assert profiles.for_role("responder").frontier is True
+    assert profiles.served_externally("responder", "cfg") is False
+    assert profiles.served_externally("responder", "dataagent-o-responder") is True
+    assert profiles.served_externally("planner", "claude") is True
+    # No header: the role's serving deployment decides; an unseen api deployment is outside.
+    assert profiles.served_externally("planner", None) is True
+    assert profiles.served_externally("judge", "dataagent-o-judge") is True
+    assert profiles.served_externally("judge", None) is False

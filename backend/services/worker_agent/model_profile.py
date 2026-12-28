@@ -28,6 +28,8 @@ Keys of model_info, all optional:
                                 Anthropic's thinking/effort)
     dataagent_send_temperature  false for models that refuse a temperature (reasoning models)
     dataagent_timeout_s         seconds one request may take (deep reasoning takes minutes)
+    dataagent_frontier          a model outside the organisation serves the deployment: a call it
+                                answers makes the receipt say so (frontier_used, invariant 14)
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ class ModelProfile:
     reasoning_effort: str | None = None
     send_temperature: bool = True
     timeout_s: float | None = None
+    frontier: bool = False
 
     @property
     def ratio(self) -> float:
@@ -97,6 +100,7 @@ _KEYS: dict[str, tuple[str, type]] = {
     "dataagent_reasoning_effort": ("reasoning_effort", str),
     "dataagent_send_temperature": ("send_temperature", bool),
     "dataagent_timeout_s": ("timeout_s", float),
+    "dataagent_frontier": ("frontier", bool),
 }
 
 
@@ -141,11 +145,27 @@ def profile_of(role: str, info: Mapping[str, Any] | None) -> ModelProfile:
 class Profiles:
     """The profile of each role; a role nobody described has its default."""
 
-    def __init__(self, by_role: Mapping[str, ModelProfile] | None = None) -> None:
+    def __init__(
+        self,
+        by_role: Mapping[str, ModelProfile] | None = None,
+        frontier_deployments: Mapping[str, bool] | None = None,
+    ) -> None:
         self._by_role = dict(by_role or {})
+        # model_info.id → served by a model outside the organisation.
+        self._frontier = dict(frontier_deployments or {})
 
     def for_role(self, role: str) -> ModelProfile:
         return self._by_role.get(role) or default_for(role)
+
+    def served_externally(self, role: str, deployment_id: str | None) -> bool:
+        """Whether the deployment that answered (LiteLLM's x-litellm-model-id) is outside the
+        organisation. One added since the profiles were read counts as outside when the api added
+        it (dataagent-…): the receipt may overstate an external call, never hide one."""
+        if deployment_id in self._frontier:
+            return self._frontier[deployment_id]
+        if deployment_id and deployment_id.startswith("dataagent-"):
+            return True
+        return self.for_role(role).frontier
 
     def described(self) -> bool:
         """Some role has a profile: what an unreachable /model/info never gives."""
@@ -176,15 +196,19 @@ def from_model_info(
     over them. Of a role's deployments the one LiteLLM serves counts: the lowest `order`, as its
     router picks (a role assigned on Quản trị > Mô hình AI has order 1 over config.yaml's)."""
     infos: dict[str, dict[str, Any]] = {}
+    frontier: dict[str, bool] = {}
     for row in sorted(rows, key=_order):
         role = row.get("model_name")
         info = row.get("model_info")
+        info = dict(info) if isinstance(info, Mapping) else {}
+        if info.get("id"):
+            frontier[str(info["id"])] = _flag(info.get("dataagent_frontier", False))
         if isinstance(role, str) and role not in infos:
-            infos[role] = dict(info) if isinstance(info, Mapping) else {}
+            infos[role] = info
     for role, keys in (overrides or {}).items():
         if isinstance(keys, Mapping):
             infos.setdefault(role, {}).update(keys)
-    return Profiles({role: profile_of(role, info) for role, info in infos.items()})
+    return Profiles({role: profile_of(role, info) for role, info in infos.items()}, frontier)
 
 
 def _env_overrides(env: Mapping[str, str]) -> dict[str, Mapping[str, Any]]:
