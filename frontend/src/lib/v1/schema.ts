@@ -18486,12 +18486,16 @@ export interface components {
             local_only: boolean;
             /** Role */
             role: string;
+            /** Served Externally */
+            served_externally: boolean | null;
             serving: components["schemas"]["ModelServing"] | null;
             /** Task */
             task: string;
         };
         /** ModelRoles */
         ModelRoles: {
+            /** Assign Blocked Reason */
+            assign_blocked_reason: string | null;
             /** Can Assign */
             can_assign: boolean;
             /**
@@ -23105,6 +23109,8 @@ export interface components {
         };
         /** SettingPut */
         SettingPut: {
+            /** Expected Version */
+            expected_version?: number | null;
             /** Value */
             value: unknown;
         };

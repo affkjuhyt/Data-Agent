@@ -385,6 +385,7 @@ function aiPolicyFixture(): AiPolicy {
     ],
     frontier_allowed: true,
     frontier: { tasks: [], data_space_ids: [] },
+    frontier_version: 1,
     routing_rules: [
       'Mặc định mọi lời gọi chạy trên vLLM tại chỗ.',
       'Chỉ gửi frontier khi mọi dữ liệu trong ngữ cảnh có nhãn Công khai, hoặc câu hỏi ngoài phạm vi data product và không kèm dữ liệu nội bộ.',
@@ -402,7 +403,7 @@ function providersFixture(): ProviderDisplay[] {
       kind: 'local',
       model_name: 'Qwen3.6-27B',
       model_note: 'Qwen3.6-35B-A3B',
-      endpoint_label: 'Cụm GPU nội bộ',
+      endpoint_label: 'llm.noibo.local',
       region_text: 'llm.noibo.local · trong ngân hàng',
       zero_retention: 'not_applicable',
       ac06_status: 'approved',
@@ -416,7 +417,7 @@ function providersFixture(): ProviderDisplay[] {
       kind: 'frontier',
       model_name: 'Mô hình frontier A',
       model_note: 'chỉ ngữ cảnh Công khai',
-      endpoint_label: 'Endpoint API nhà cung cấp A',
+      endpoint_label: 'api.nha-cung-cap-a.example',
       region_text: 'Vùng Singapore',
       zero_retention: 'committed',
       ac06_status: 'approved',
@@ -430,7 +431,7 @@ function providersFixture(): ProviderDisplay[] {
       kind: 'frontier',
       model_name: 'Mô hình frontier B',
       model_note: 'chưa được dùng',
-      endpoint_label: 'Endpoint API nhà cung cấp B',
+      endpoint_label: 'api.nha-cung-cap-b.example',
       region_text: 'Vùng chưa xác nhận',
       zero_retention: 'verifying',
       ac06_status: 'pending',
@@ -916,6 +917,7 @@ function modelRolesFixture(): Schemas['ModelRoles'] {
     task,
     local_only,
     fixed_reason: null,
+    served_externally: false,
     serving: LOCAL_QWEN,
     local: LOCAL_QWEN,
     assignment: null,
@@ -925,6 +927,7 @@ function modelRolesFixture(): Schemas['ModelRoles'] {
     gateway: 'ok',
     gateway_error: null,
     can_assign: true,
+    assign_blocked_reason: null,
     roles: [
       role('planner', 'Lập kế hoạch', 'planning'),
       role('responder', 'Viết câu trả lời', 'answer_writing'),
@@ -1141,6 +1144,7 @@ export function createAdminPlatformHandlers() {
         ...aiSettings,
         {
           key: 'frontier_routing',
+          version: policy.frontier_version,
           value: {
             enabled: policy.frontier_allowed,
             tasks: policy.frontier.tasks,
@@ -1152,7 +1156,10 @@ export function createAdminPlatformHandlers() {
     http.put('*/v1/admin/ai-settings/frontier_routing', async ({ request }) => {
       const body = (await request.json()) as {
         value?: { enabled?: boolean; tasks?: string[]; data_space_ids?: string[] };
+        expected_version?: number | null;
       };
+      if (body.expected_version != null && body.expected_version !== policy.frontier_version)
+        return problem(409, 'conflict', 'Cài đặt vừa được người khác đổi; tải lại rồi thử lại.');
       policy = {
         ...policy,
         frontier_allowed: body.value?.enabled === true,
@@ -1160,8 +1167,13 @@ export function createAdminPlatformHandlers() {
           tasks: body.value?.tasks ?? [],
           data_space_ids: body.value?.data_space_ids ?? [],
         },
+        frontier_version: policy.frontier_version + 1,
       };
-      return HttpResponse.json({ key: 'frontier_routing', value: body.value ?? {} });
+      return HttpResponse.json({
+        key: 'frontier_routing',
+        value: body.value ?? {},
+        version: policy.frontier_version,
+      });
     }),
     http.put('*/v1/admin/ai-settings/:key', async ({ params, request }) => {
       const key = String(params.key);
@@ -1218,6 +1230,7 @@ export function createAdminPlatformHandlers() {
             ? r
             : {
                 ...r,
+                served_externally: provider.kind === 'frontier',
                 serving: { source: 'assigned', model: body.model_name, profile: body.model_name },
                 assignment: {
                   provider_id: provider.id,
@@ -1236,7 +1249,9 @@ export function createAdminPlatformHandlers() {
       roles = {
         ...roles,
         roles: roles.roles.map((r) =>
-          r.role === params.role ? { ...r, serving: r.local, assignment: null, drift: false } : r,
+          r.role === params.role
+            ? { ...r, served_externally: false, serving: r.local, assignment: null, drift: false }
+            : r,
         ),
       };
       return HttpResponse.json(roles);

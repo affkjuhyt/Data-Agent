@@ -10,6 +10,7 @@ import {
   addProvider,
   listProviderModels,
   listProviderPresets,
+  endpointHost,
   setProviderKey,
   type AiProvider,
   type ProviderPreset,
@@ -71,16 +72,26 @@ export function AddProviderDialog({
     budget: '',
     zeroRetention: false,
   });
+  const [keyCleared, setKeyCleared] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  // A key pasted for one vendor or host is never sent to another.
   const choose = (p: ProviderPreset) => {
     setPresetId(p.id);
+    setKeyCleared(false);
     setForm((f) => ({
       ...f,
       name: p.vendor,
       endpoint: p.endpoint,
       region: p.data_region ?? '',
       model: p.models[0]?.id ?? '',
+      key: '',
+      zeroRetention: false,
     }));
+  };
+  const setEndpoint = (endpoint: string) => {
+    const moved = form.key !== '' && endpointHost(endpoint) !== endpointHost(form.endpoint);
+    if (moved) setKeyCleared(true);
+    set(moved ? { endpoint, key: '' } : { endpoint });
   };
 
   const frontier = preset?.kind === 'frontier';
@@ -149,19 +160,26 @@ export function AddProviderDialog({
           >
             <Input
               value={form.endpoint}
-              onChange={(e) => set({ endpoint: e.target.value })}
+              onChange={(e) => setEndpoint(e.target.value)}
               placeholder="https://api.nhacungcap.example/v1"
             />
           </Field>
           <Field
             label={frontier ? 'Khoá API' : 'Khoá API (nếu máy chủ yêu cầu)'}
-            hint="Dán một lần; được lưu ở kho bí mật OpenBao và không bao giờ hiện lại."
+            hint={
+              keyCleared
+                ? 'Máy chủ đã đổi nên khoá vừa dán đã được xoá: dán khoá của máy chủ mới.'
+                : 'Dán một lần; được lưu ở kho bí mật OpenBao và không bao giờ hiện lại.'
+            }
           >
             <Input
               type="password"
               autoComplete="off"
               value={form.key}
-              onChange={(e) => set({ key: e.target.value })}
+              onChange={(e) => {
+                setKeyCleared(false);
+                set({ key: e.target.value });
+              }}
               placeholder="sk-…"
             />
           </Field>

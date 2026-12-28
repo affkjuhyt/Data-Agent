@@ -466,6 +466,8 @@ export interface AiPolicy {
   frontier_allowed: boolean;
   /** frontier_routing's tasks and Data Spaces, kept as they are when the switch is turned. */
   frontier: { tasks: string[]; data_space_ids: string[] };
+  /** frontier_routing's version as read (0: never set); a write naming another one is refused. */
+  frontier_version: number;
   /** The frontier routing in words: which tasks and Data Spaces may go out. */
   routing_rules: string[];
 }
@@ -563,6 +565,7 @@ export const taskLabel = (task: string) => TASK_LABEL.get(task) ?? task;
 export const getAiPolicy = async (): Promise<AiPolicy> => {
   const rows = await ok<Schemas['AiSettingView'][]>(api.GET('/v1/admin/ai-settings'));
   const value = new Map(rows.map((r) => [r.key, r.value as unknown]));
+  const frontierRow = rows.find((r) => r.key === 'frontier_routing');
   const frontier = (value.get('frontier_routing') ?? {}) as {
     enabled?: boolean;
     tasks?: string[];
@@ -585,6 +588,7 @@ export const getAiPolicy = async (): Promise<AiPolicy> => {
     }),
     frontier_allowed: frontier.enabled === true,
     frontier: { tasks, data_space_ids: spaces },
+    frontier_version: frontierRow?.version ?? 0,
     routing_rules: [
       tasks.length
         ? `Tác vụ được gửi frontier: ${tasks.map((t) => TASK_LABEL.get(t) ?? t).join(', ')}.`
@@ -686,7 +690,10 @@ export const saveAiPolicyRules = async (changes: { key: string; value: number | 
   }
 };
 
-/** Turning frontier on or off is PUT /v1/admin/ai-settings/frontier_routing; it is audited. */
+/**
+ * Turning frontier on or off is PUT /v1/admin/ai-settings/frontier_routing; it is audited. It names
+ * the version `policy` was read at, so a change another admin made since is refused (409), not lost.
+ */
 export const saveAiPolicy = async (policy: AiPolicy) => {
   await v1Send<Schemas['AiSettingView']>('PUT', '/admin/ai-settings/frontier_routing', {
     value: {
@@ -694,8 +701,18 @@ export const saveAiPolicy = async (policy: AiPolicy) => {
       tasks: policy.frontier.tasks,
       data_space_ids: policy.frontier.data_space_ids,
     },
+    expected_version: policy.frontier_version,
   });
   return getAiPolicy();
+};
+
+/** "https://api.example.com:8443/v1" → "api.example.com:8443"; what is not a URL, as written. */
+export const endpointHost = (endpoint: string) => {
+  try {
+    return new URL(endpoint).host || endpoint;
+  } catch {
+    return endpoint;
+  }
 };
 
 /* ─── Provider và định tuyến theo độ nhạy (UC-11-05, BR-180, BR-181) ───── */

@@ -14,6 +14,8 @@ import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
 import {
   assignModelRole,
+  endpointHost,
+  getAiPolicy,
   listModelRoles,
   listProviderModels,
   listProviders,
@@ -60,7 +62,7 @@ function statusOf(role: ModelRole): {
   label: string;
 } {
   if (role.drift) return { tone: 'warning', label: 'Cổng mô hình chưa khớp' };
-  if (role.assignment?.provider_kind === 'frontier')
+  if (role.served_externally ?? role.assignment?.provider_kind === 'frontier')
     return { tone: 'info', label: 'Model bên ngoài' };
   if (role.assignment) return { tone: 'success', label: 'Provider tại chỗ' };
   return { tone: 'neutral', label: 'Mặc định tại chỗ' };
@@ -89,11 +91,8 @@ export function RolesTab({ policy }: { policy: V1State<AiPolicy> }) {
                 Không đọc được cổng mô hình LiteLLM: {data.gateway_error}
               </Notice>
             )}
-            {!data.can_assign && (
-              <Notice tone="info">
-                Cổng mô hình phục vụ cả hệ thống; chỉ tổ chức được cấu hình (LLM_GATEWAY_ORG_ID) mới
-                đổi được model của vai trò.
-              </Notice>
+            {data.assign_blocked_reason && (
+              <Notice tone="info">{data.assign_blocked_reason}</Notice>
             )}
             <LocalModels roles={data.roles} />
             <Card size="sm" title={`Vai trò của agent · ${data.roles.length}`}>
@@ -147,7 +146,7 @@ export function RolesTab({ policy }: { policy: V1State<AiPolicy> }) {
                             <div className="flex justify-end gap-da-sm">
                               {(role.assignment || role.drift) && (
                                 <Button
-                                  disabled={!data.can_assign}
+                                  disabled={!data.can_assign && !role.assignment}
                                   onClick={() => {
                                     revert.reset();
                                     setReverting(role);
@@ -264,23 +263,38 @@ function AssignDialog({
     ['listProviderModels', providerId],
     providerId ? () => listProviderModels(providerId) : null,
   );
-  const [model, setModel] = useState(role.assignment?.model_name ?? '');
+  const [model, setModelName] = useState(role.assignment?.model_name ?? '');
+  // What was accepted was this provider and this model: another choice asks again.
   const [accepted, setAccepted] = useState(false);
+  const [allowTask, setAllowTask] = useState(false);
+  const setModel = (next: string) => {
+    setModelName(next);
+    setAccepted(false);
+  };
   const frontier = provider?.kind === 'frontier';
   const taskAllowed = policy.frontier_allowed && policy.frontier.tasks.includes(role.task);
-  const [allowTask, setAllowTask] = useState(false);
+  // Turning frontier on for the organisation also lets out the tasks it allowed before.
+  const alsoEnabled = policy.frontier_allowed
+    ? []
+    : policy.frontier.tasks.filter((t) => t !== role.task);
 
   const assign = useV1Mutation(
     async () => {
-      if (frontier && !taskAllowed)
+      if (frontier && !taskAllowed) {
+        const current = await getAiPolicy();
+        if (current.frontier_version !== policy.frontier_version)
+          throw new Error(
+            'Chính sách AI vừa được người khác đổi: đóng hộp thoại, xem lại rồi thử lại.',
+          );
         await saveAiPolicy({
-          ...policy,
+          ...current,
           frontier_allowed: true,
           frontier: {
-            ...policy.frontier,
-            tasks: [...new Set([...policy.frontier.tasks, role.task])],
+            ...current.frontier,
+            tasks: [...new Set([...current.frontier.tasks, role.task])],
           },
         });
+      }
       return assignModelRole(role.role, {
         provider_id: providerId ?? '',
         model_name: model.trim(),
@@ -331,9 +345,16 @@ function AssignDialog({
           onChange={(id) => {
             setProviderId(id);
             setModel(usable.find((p) => p.id === id)?.model_name ?? '');
+            setAllowTask(false);
           }}
         />
       </Field>
+      {provider && (
+        <p className="text-muted-foreground da-caption">
+          Máy chủ: <span className="da-mono">{endpointHost(provider.endpoint_label)}</span>
+          {provider.region_text ? ` · ${provider.region_text}` : ''}
+        </p>
+      )}
       {provider && (
         <Field
           label="Model"
@@ -358,13 +379,17 @@ function AssignDialog({
           <Notice tone="warning">
             Vai trò “{role.label}” đọc dữ liệu nội bộ của mọi Data Space ({role.description}). Gán
             cho model bên ngoài nghĩa là toàn bộ ngữ cảnh đó, kể cả dữ liệu nội bộ và mật, được gửi
-            tới {provider?.name} ({provider?.region_text}); lời gọi không còn lọc theo nhãn Công
-            khai. Mỗi thay đổi được ghi kiểm toán.
+            tới {provider?.name} ({provider && endpointHost(provider.endpoint_label)},{' '}
+            {provider?.region_text}); lời gọi không còn lọc theo nhãn Công khai. Mỗi thay đổi được
+            ghi kiểm toán.
           </Notice>
           {!taskAllowed && (
             <Checkbox checked={allowTask} onChange={setAllowTask}>
-              Cho phép tác vụ “{taskLabel(role.task)}” dùng model bên ngoài (bật trong Chính sách
-              AI)
+              {policy.frontier_allowed
+                ? `Cho phép tác vụ “${taskLabel(role.task)}” dùng model bên ngoài (Chính sách AI)`
+                : `Bật model bên ngoài cho cả tổ chức và cho phép tác vụ “${taskLabel(role.task)}” (Chính sách AI)`}
+              {alsoEnabled.length > 0 &&
+                `; các tác vụ đã cho phép trước đó cũng sẽ dùng được: ${alsoEnabled.map(taskLabel).join(', ')}`}
             </Checkbox>
           )}
           <Checkbox checked={accepted} onChange={setAccepted}>

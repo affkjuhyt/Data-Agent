@@ -32407,7 +32407,7 @@
       "anyOf": [
        {
         "format": "password",
-        "maxLength": 4000,
+        "maxLength": 600,
         "minLength": 1,
         "type": "string",
         "writeOnly": true
@@ -32531,7 +32531,7 @@
     "properties": {
      "api_key": {
       "format": "password",
-      "maxLength": 4000,
+      "maxLength": 600,
       "minLength": 1,
       "title": "Api Key",
       "type": "string",
@@ -33093,6 +33093,17 @@
       "title": "Role",
       "type": "string"
      },
+     "served_externally": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Served Externally"
+     },
      "serving": {
       "anyOf": [
        {
@@ -33115,6 +33126,7 @@
      "task",
      "local_only",
      "fixed_reason",
+     "served_externally",
      "serving",
      "local",
      "assignment",
@@ -33125,6 +33137,17 @@
    },
    "ModelRoles": {
     "properties": {
+     "assign_blocked_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assign Blocked Reason"
+     },
      "can_assign": {
       "title": "Can Assign",
       "type": "boolean"
@@ -33160,6 +33183,7 @@
      "gateway",
      "gateway_error",
      "can_assign",
+     "assign_blocked_reason",
      "roles"
     ],
     "title": "ModelRoles",
@@ -45088,6 +45112,18 @@
    },
    "SettingPut": {
     "properties": {
+     "expected_version": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Version"
+     },
      "value": {
       "title": "Value"
      }

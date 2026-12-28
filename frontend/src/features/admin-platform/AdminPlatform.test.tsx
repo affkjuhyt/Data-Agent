@@ -233,6 +233,37 @@ describe('ModelsPage tabs', () => {
     expect(within(row).queryByText('sk-ant-test')).toBeNull();
   });
 
+  it('drops a pasted key when the vendor or the endpoint host changes', async () => {
+    renderPage(<ModelsPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Provider' }));
+    await screen.findByText('Provider · 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm provider' }));
+    const dialog = screen.getByRole('dialog', { name: 'Thêm provider' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Hãng/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Anthropic (Claude)' }));
+    const key = () => within(dialog).getByLabelText('Khoá API');
+    fireEvent.change(key(), { target: { value: 'sk-ant-test' } });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /zero retention/ }));
+    // The path may change; the host may not, with the key still in the field.
+    fireEvent.change(within(dialog).getByLabelText('Endpoint'), {
+      target: { value: 'https://api.anthropic.com/v2' },
+    });
+    expect(key()).toHaveValue('sk-ant-test');
+    fireEvent.change(within(dialog).getByLabelText('Endpoint'), {
+      target: { value: 'https://attacker.example/v1' },
+    });
+    expect(key()).toHaveValue('');
+    expect(within(dialog).getByText(/khoá vừa dán đã được xoá/)).toBeInTheDocument();
+
+    fireEvent.change(key(), { target: { value: 'sk-ant-test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hãng/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Ollama tại chỗ · tại chỗ' }));
+    expect(within(dialog).getByLabelText(/Khoá API/)).toHaveValue('');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hãng/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Anthropic (Claude)' }));
+    expect(within(dialog).getByRole('checkbox', { name: /zero retention/ })).not.toBeChecked();
+  });
+
   it('neither offers nor loads the routing audit without compliance', async () => {
     capabilities = ['admin'];
     const routed: string[] = [];
@@ -322,6 +353,141 @@ describe('ModelsPage roles', () => {
       await screen.findByText('“Viết câu trả lời” đã về mô hình tại chỗ.'),
     ).toBeInTheDocument();
     expect(await within(row).findByText('Mặc định tại chỗ')).toBeInTheDocument();
+  });
+
+  it('names the host, and asks again for consent when the model changes', async () => {
+    renderPage(<ModelsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi model cho Viết câu trả lời' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi model · Viết câu trả lời' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Provider/ }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Nhà cung cấp A (API) · bên ngoài' }),
+    );
+    expect(within(dialog).getAllByText(/api\.nha-cung-cap-a\.example/).length).toBeGreaterThan(0);
+    const apply = within(dialog).getByRole('button', { name: 'Áp dụng' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Cho phép tác vụ/ }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /chấp nhận/ }));
+    expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(within(dialog).getByLabelText('Model'), {
+      target: { value: 'Mô hình frontier A-mini' },
+    });
+    expect(within(dialog).getByRole('checkbox', { name: /chấp nhận/ })).not.toBeChecked();
+    expect(apply).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('turns frontier on for the organisation only when said so, at the version it read', async () => {
+    const written: Record<string, unknown>[] = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PUT' && request.url.endsWith('/ai-settings/frontier_routing'))
+        written.push((await request.clone().json()) as Record<string, unknown>);
+    });
+    server.use(
+      http.get('*/v1/admin/ai-settings', () =>
+        HttpResponse.json([
+          {
+            key: 'frontier_routing',
+            version: 4,
+            value: { enabled: false, tasks: ['planning'], data_space_ids: [] },
+          },
+        ]),
+      ),
+    );
+    renderPage(<ModelsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi model cho Viết câu trả lời' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi model · Viết câu trả lời' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Provider/ }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Nhà cung cấp A (API) · bên ngoài' }),
+    );
+    const allow = within(dialog).getByRole('checkbox', {
+      name: /Bật model bên ngoài cho cả tổ chức/,
+    });
+    expect(allow).toHaveAccessibleName(/Lập kế hoạch/);
+    fireEvent.click(allow);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /chấp nhận/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toMatchObject({
+      expected_version: 4,
+      value: { enabled: true, tasks: ['planning', 'answer_writing'] },
+    });
+  });
+
+  it('writes no policy read before another admin changed it', async () => {
+    let reads = 0;
+    const written: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'PUT') written.push(request.url);
+    });
+    server.use(
+      http.get('*/v1/admin/ai-settings', () => {
+        reads += 1;
+        return HttpResponse.json([
+          {
+            key: 'frontier_routing',
+            version: reads === 1 ? 4 : 5,
+            value: { enabled: false, tasks: [], data_space_ids: [] },
+          },
+        ]);
+      }),
+    );
+    renderPage(<ModelsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi model cho Viết câu trả lời' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi model · Viết câu trả lời' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Provider/ }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Nhà cung cấp A (API) · bên ngoài' }),
+    );
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Bật model bên ngoài/ }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /chấp nhận/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
+    expect(await within(dialog).findByText(/vừa được người khác đổi/)).toBeInTheDocument();
+    expect(written).toEqual([]);
+  });
+
+  it('says why roles cannot be assigned, and still lets an assignment go back', async () => {
+    server.use(
+      http.get('*/v1/admin/model-roles', () =>
+        HttpResponse.json({
+          gateway: 'ok',
+          gateway_error: null,
+          can_assign: false,
+          assign_blocked_reason: 'Cài đặt này phục vụ nhiều tổ chức.',
+          roles: [
+            {
+              role: 'responder',
+              label: 'Viết câu trả lời',
+              description: 'Vai trò viết câu trả lời.',
+              task: 'answer_writing',
+              local_only: false,
+              fixed_reason: null,
+              served_externally: true,
+              serving: null,
+              local: null,
+              assignment: {
+                provider_id: 'prov-a',
+                provider_name: 'Nhà cung cấp A (API)',
+                provider_kind: 'frontier',
+                model_name: 'Mô hình frontier A',
+                assigned_by: null,
+                assigned_at: '2026-10-01T09:00:00+07:00',
+              },
+              drift: true,
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage(<ModelsPage />);
+    expect(await screen.findByText('Cài đặt này phục vụ nhiều tổ chức.')).toBeInTheDocument();
+    const row = screen.getByText('Viết câu trả lời').closest('tr')!;
+    expect(
+      within(row).getByRole('button', { name: 'Đổi model cho Viết câu trả lời' }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    expect(within(row).getByRole('button', { name: 'Về tại chỗ' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('offers only on-site providers to a local-only role', async () => {
