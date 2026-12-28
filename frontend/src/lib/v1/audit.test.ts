@@ -78,7 +78,7 @@ afterAll(() => server.close());
 
 describe('audit log', () => {
   it('reads a row into who, what and the data touched, names joined from the users', async () => {
-    const page = await searchAudit({ outcome: 'denied', date: '2026-10-12' });
+    const page = await searchAudit({ outcome: 'denied', from: '2026-10-12', to: '2026-10-12' });
     expect(page.items[0]).toEqual({
       id: 'a-1',
       at: '2026-10-12T03:00:00Z',
@@ -104,13 +104,17 @@ describe('audit log', () => {
   });
 
   it('exports the same filters the list used, as ExportIn', async () => {
-    const res = await exportAudit({ action: 'audit.searched', date: '2026-10-12' });
+    const res = await exportAudit({
+      action: 'audit.searched',
+      from: '2026-10-12',
+      to: '2026-10-14',
+    });
     expect(res.status).toBe('waiting_approval');
     expect(exportBody).toEqual({
       filters: {
         action: 'audit.searched',
         from: new Date(2026, 9, 12).toISOString(),
-        to: new Date(2026, 9, 13).toISOString(),
+        to: new Date(2026, 9, 15).toISOString(),
       },
       format: 'csv',
     });

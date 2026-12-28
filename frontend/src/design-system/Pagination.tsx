@@ -1,19 +1,28 @@
 import { cn } from '../lib/utils';
+import { Select } from './Select';
+
+/** The rows-per-page a pager offers; a table's own size joins them when it is not one. */
+const PAGE_SIZES = [20, 50, 100];
 
 /*
  * Figma "Pagination" (2080:730): "1–8 / 286", then 28px page cells, the current one on accent.
  * Pages are 1-based; shows first, last, and one either side of the current page with "…" gaps.
+ * With onPageSize, a select of rows per page sits at the left.
  */
 export function Pagination({
   page,
   pageSize,
   total,
   onPage,
+  onPageSize,
+  className,
 }: {
   page: number;
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
+  onPageSize?: (size: number) => void;
+  className?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -30,7 +39,18 @@ export function Pagination({
 
   const cell = 'inline-flex size-7 items-center justify-center rounded-md da-body-small';
   return (
-    <nav aria-label="Phân trang" className="flex items-center gap-da-xs">
+    <nav aria-label="Phân trang" className={cn('flex flex-wrap items-center gap-da-xs', className)}>
+      {onPageSize && (
+        <Select
+          label="Số dòng mỗi trang"
+          className="mr-da-md w-[112px]"
+          value={String(pageSize)}
+          onChange={(value) => onPageSize(Number(value))}
+          options={[...new Set([...PAGE_SIZES, pageSize])]
+            .sort((a, b) => a - b)
+            .map((size) => ({ value: String(size), label: `${size} / trang` }))}
+        />
+      )}
       <span className="mr-da-xl text-muted-foreground da-caption">
         {from.toLocaleString('vi-VN')}–{to.toLocaleString('vi-VN')} /{' '}
         {total.toLocaleString('vi-VN')}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
@@ -68,7 +69,7 @@ export default function UsersPage() {
   });
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Người dùng & vai trò']}
@@ -97,8 +98,8 @@ export default function UsersPage() {
           </>
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-da-lg pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
+      <div className={SIDE_PANEL_ROW}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-lg pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
           <SelfApprovalSwitch />
           <AsyncRegion
             state={users}
@@ -120,7 +121,7 @@ export default function UsersPage() {
             {(p) => <UsersTable users={p.items} />}
           </AsyncRegion>
         </div>
-        <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
+        <SidePanel>
           <h2 className="text-foreground da-heading-3">Vai trò làm được gì</h2>
           <AsyncRegion state={roles} what="vai trò">
             {(p) => <RoleTable roles={p.items} />}
@@ -130,7 +131,7 @@ export default function UsersPage() {
             của người sở hữu agent.
           </p>
           <p className="text-muted-foreground da-caption">UC-11-01 · UC-11-08</p>
-        </aside>
+        </SidePanel>
       </div>
       <InviteDialog
         open={inviting}
@@ -169,9 +170,9 @@ function UsersTable({ users }: { users: AdminUser[] }) {
     pageSize: 50,
   });
   return (
-    <div className="flex flex-col gap-da-lg">
+    <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm người, vai trò…" searchLabel="Tìm người" />
-      <Table className="w-full border-collapse">
+      <Table fill className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">

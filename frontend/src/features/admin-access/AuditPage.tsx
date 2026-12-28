@@ -1,44 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
+import { DateRangePicker, type DateRange } from '../../design-system/DatePicker';
 import { EmptyState } from '../../design-system/EmptyState';
+import { FacetFilter } from '../../design-system/FacetFilter';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
+import { Table } from '../../design-system/Table';
 import {
+  FILTER_WIDTH,
+  SEARCH_WIDTH,
   SortableTh,
   TablePager,
   TableToolbar,
   tableEmptyRow,
   useTableView,
+  type TableView,
 } from '../../design-system/tableView';
 import { Tabs } from '../../design-system/Tabs';
 import { useToast } from '../../design-system/Toast';
-import { formatDateTime, formatNumber, formatTime } from '../../lib/formatVN';
+import { formatDate, formatDateTime, formatNumber, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
+import type { Page } from '../../lib/v1/client';
 import {
   exportAudit,
   getAuditExport,
   listSecurityEvents,
   searchAudit,
   verifyAuditChain,
-  type AuditExport,
   type AuditQuery,
   type SecurityEvent,
 } from '../../lib/v1/adminAccess';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { dayMonth, isoDay } from './format';
-import { DateField } from '../../design-system/DateField';
-import { Table } from '../../design-system/Table';
+import { useV1, useV1Mutation, useV1Pages } from '../../lib/v1/useV1';
+import { isoDay } from './format';
 
 /*
  * "P11 · Kiểm toán" (2306:19586, UC-11-03): the append-only audit log and the security events.
- * GET /v1/audit filters by exact action, outcome and time (no free text, actor kind or channel),
- * so the screen offers those; a blocked action is drawn in warning. "Kiểm chuỗi băm" recomputes
- * the hash chain. "Xuất cho kiểm toán" asks for a signed CSV of the current filters and follows
- * the export job until it is ready or waits for a second person's approval (BR-138).
+ * GET /v1/audit filters by exact action, outcome and a range of days (no free text, actor kind or
+ * channel), so the screen offers those in one row; a blocked action is drawn in warning. Both lists
+ * are read a cursor page at a time ("Tải thêm"). "Kiểm chuỗi băm" recomputes the hash chain.
+ * "Xuất cho kiểm toán" asks for a signed CSV of the current filters and follows the export job
+ * until its file can be downloaded or it waits for a second person's approval (BR-138).
  */
 type Tab = 'log' | 'security';
 type Outcome = 'all' | NonNullable<AuditQuery['outcome']>;
@@ -63,7 +68,10 @@ export default function AuditPage() {
   const [text, setText] = useState('');
   const [action, setAction] = useState('');
   const [outcome, setOutcome] = useState<Outcome>('all');
-  const [date, setDate] = useState(isoDay(new Date()));
+  const [range, setRange] = useState<DateRange>(() => {
+    const today = isoDay(new Date());
+    return { from: today, to: today };
+  });
   const [exportId, setExportId] = useState<{ id: string; poll_after_ms: number } | null>(null);
 
   useEffect(() => {
@@ -74,7 +82,8 @@ export default function AuditPage() {
   const query: AuditQuery = {
     action: action || undefined,
     outcome: outcome === 'all' ? undefined : outcome,
-    date: date || undefined,
+    from: range.from || undefined,
+    to: range.to || undefined,
   };
 
   const runExport = useV1Mutation(exportAudit, {
@@ -99,7 +108,7 @@ export default function AuditPage() {
   });
 
   return (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Kiểm toán']}
@@ -116,38 +125,34 @@ export default function AuditPage() {
           </>
         }
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-lg pb-da-xl">
+      <div className="flex min-h-0 flex-1 flex-col gap-da-lg px-da-3xl pt-da-lg pb-da-xl">
         {exportId && <ExportStatus key={exportId.id} {...exportId} />}
         <Tabs<Tab> label="Kiểm toán" items={TABS} value={tab} onChange={setTab} />
         {tab === 'log' ? (
-          <>
-            <div className="flex flex-wrap items-center gap-da-md">
-              <Input
-                icon="search"
-                aria-label="Mã hành động"
-                placeholder="Mã hành động, ví dụ audit.export_requested"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className="w-[360px]"
-              />
-              <Select<Outcome>
-                label="Kết quả"
-                className="w-[200px]"
-                options={OUTCOMES}
-                value={outcome}
-                onChange={setOutcome}
-              />
-              <DateField
-                label="Ngày"
-                clearable
-                value={date}
-                max={isoDay(new Date())}
-                onChange={setDate}
-                className="w-[160px]"
-              />
-            </div>
-            <AuditLog query={query} deps={[action, outcome, date]} />
-          </>
+          <AuditLog query={query}>
+            <Input
+              icon="search"
+              aria-label="Mã hành động"
+              placeholder="Mã hành động, ví dụ audit.export_requested"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className={SEARCH_WIDTH}
+            />
+            <Select<Outcome>
+              label="Kết quả"
+              className={FILTER_WIDTH}
+              options={OUTCOMES}
+              value={outcome}
+              onChange={setOutcome}
+            />
+            <DateRangePicker
+              label="Khoảng ngày"
+              clearable
+              value={range}
+              max={isoDay(new Date())}
+              onChange={setRange}
+            />
+          </AuditLog>
         ) : (
           <SecurityEvents />
         )}
@@ -160,12 +165,39 @@ export default function AuditPage() {
   );
 }
 
-function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
-  const log = useV1(['searchAudit', query, ...deps], () => searchAudit(query));
+/** Where a cursor list stands: what is loaded, and the next page when there is one. */
+function LoadMore<T>({
+  view,
+  state,
+}: {
+  view: TableView<T>;
+  state: { data: Page<T> | undefined; more: (() => void) | undefined; loadingMore: boolean };
+}) {
+  const loaded = formatNumber(state.data?.items.length ?? 0);
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-da-md">
+      <TablePager view={view} />
+      <span className="ml-auto text-muted-foreground da-caption">
+        {state.more ? `Đã tải ${loaded} dòng mới nhất, còn nữa` : `Đã tải hết ${loaded} dòng`}
+      </span>
+      {state.more && (
+        <Button kind="secondary" size="sm" loading={state.loadingMore} onClick={state.more}>
+          Tải thêm
+        </Button>
+      )}
+    </div>
+  );
+}
+
+const exactTime = (at: string) => `${formatDate(at)} ${formatTime(at, true)}`;
+
+function AuditLog({ query, children }: { query: AuditQuery; children: ReactNode }) {
+  const log = useV1Pages(['searchAudit', query], (page_token) =>
+    searchAudit({ ...query, page_token }),
+  );
   const items = log.data?.items ?? [];
   const view = useTableView(items, {
-    search: (e) =>
-      `${formatTime(e.at, true)} ${e.actor_label} ${e.action_text} ${e.action_code ?? ''} ${e.data_text} ${e.service}`,
+    search: () => '',
     filters: [{ id: 'service', label: 'Dịch vụ', value: (e) => e.service }],
     sorts: [
       { id: 'at', value: (e) => e.at },
@@ -177,95 +209,98 @@ function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
     pageSize: 50,
   });
   return (
-    <AsyncRegion
-      state={log}
-      what="nhật ký kiểm toán"
-      skeletonRows={6}
-      isEmpty={(p) => p.items.length === 0}
-      empty={
-        <EmptyState
-          icon="file"
-          title="Không có sự kiện nào khớp"
-          description="Thử bỏ bớt bộ lọc hoặc chọn ngày khác."
-        />
-      }
-    >
-      {() => (
-        <div className="flex flex-col gap-da-lg">
-          <TableToolbar
-            view={view}
-            placeholder="Tìm trong nhật ký…"
-            searchLabel="Tìm trong nhật ký"
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-da-md">
+        {children}
+        <FacetFilter view={view} spec={view.filters[0]} />
+      </div>
+      <AsyncRegion
+        state={log}
+        what="nhật ký kiểm toán"
+        skeletonRows={6}
+        isEmpty={(p) => p.items.length === 0}
+        empty={
+          <EmptyState
+            icon="file"
+            title="Không có sự kiện nào khớp"
+            description="Thử bỏ bớt bộ lọc hoặc chọn khoảng ngày khác."
           />
-          <Table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                <SortableTh
-                  view={view}
-                  column="at"
-                  className="w-[114px] px-da-lg py-da-md font-normal"
-                >
-                  Thời gian
-                </SortableTh>
-                <SortableTh
-                  view={view}
-                  column="actor"
-                  className="w-[202px] px-da-lg py-da-md font-normal"
-                >
-                  Ai
-                </SortableTh>
-                <SortableTh view={view} column="action" className="px-da-lg py-da-md font-normal">
-                  Làm gì
-                </SortableTh>
-                <SortableTh
-                  view={view}
-                  column="data"
-                  className="w-[232px] px-da-lg py-da-md font-normal"
-                >
-                  Dữ liệu
-                </SortableTh>
-                <SortableTh
-                  view={view}
-                  column="service"
-                  className="w-[120px] px-da-lg py-da-md font-normal"
-                >
-                  Dịch vụ
-                </SortableTh>
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((e) => (
-                <tr key={e.id} className="border-b border-border align-middle">
-                  <td className="px-da-lg py-da-md text-muted-foreground da-mono">
-                    {formatTime(e.at, true)}
-                  </td>
-                  <td className="px-da-lg py-da-md text-foreground da-body-small">
-                    {e.actor_label}
-                  </td>
-                  <td
-                    className={cn(
-                      'px-da-lg py-da-md da-body-small',
-                      e.outcome === 'blocked' && 'text-warning',
-                      e.outcome === 'error' && 'text-error',
-                      e.outcome === 'ok' && 'text-foreground',
-                    )}
-                    title={e.action_code}
+        }
+      >
+        {() => (
+          <>
+            <Table fill className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                  <SortableTh
+                    view={view}
+                    column="at"
+                    className="w-[164px] px-da-lg py-da-md font-normal"
                   >
-                    {e.action_text}
-                  </td>
-                  <td className="px-da-lg py-da-md text-muted-foreground da-mono">{e.data_text}</td>
-                  <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
-                    {e.service}
-                  </td>
+                    Thời gian
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="actor"
+                    className="w-[202px] px-da-lg py-da-md font-normal"
+                  >
+                    Ai
+                  </SortableTh>
+                  <SortableTh view={view} column="action" className="px-da-lg py-da-md font-normal">
+                    Làm gì
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="data"
+                    className="w-[232px] px-da-lg py-da-md font-normal"
+                  >
+                    Dữ liệu
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="service"
+                    className="w-[120px] px-da-lg py-da-md font-normal"
+                  >
+                    Dịch vụ
+                  </SortableTh>
                 </tr>
-              ))}
-              {view.total === 0 && tableEmptyRow(5)}
-            </tbody>
-          </Table>
-          <TablePager view={view} />
-        </div>
-      )}
-    </AsyncRegion>
+              </thead>
+              <tbody>
+                {view.rows.map((e) => (
+                  <tr key={e.id} className="border-b border-border align-middle">
+                    <td className="px-da-lg py-da-md text-muted-foreground da-mono">
+                      {exactTime(e.at)}
+                    </td>
+                    <td className="px-da-lg py-da-md text-foreground da-body-small">
+                      {e.actor_label}
+                    </td>
+                    <td
+                      className={cn(
+                        'px-da-lg py-da-md da-body-small',
+                        e.outcome === 'blocked' && 'text-warning',
+                        e.outcome === 'error' && 'text-error',
+                        e.outcome === 'ok' && 'text-foreground',
+                      )}
+                      title={e.action_code}
+                    >
+                      {e.action_text}
+                    </td>
+                    <td className="px-da-lg py-da-md text-muted-foreground da-mono">
+                      {e.data_text}
+                    </td>
+                    <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
+                      {e.service}
+                    </td>
+                  </tr>
+                ))}
+                {view.total === 0 && tableEmptyRow(5)}
+              </tbody>
+            </Table>
+            <LoadMore view={view} state={log} />
+          </>
+        )}
+      </AsyncRegion>
+    </>
   );
 }
 
@@ -273,6 +308,8 @@ function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
 const POLLED = ['queued', 'running'];
 
 function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number }) {
+  const toast = useToast();
+  const [fetching, setFetching] = useState(false);
   // Read at once (the job may already wait for approval), then every poll_after_ms while the
   // worker runs it; TanStack Query pauses that while the tab is hidden.
   const read = useV1(['getAuditExport', id], () => getAuditExport(id), {
@@ -281,6 +318,17 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
   });
   const job = read.data ?? null;
   const error = read.error?.message ?? null;
+  // A link lives 15 minutes and each one is logged: a fresh one is asked for at the click.
+  const download = () => {
+    setFetching(true);
+    getAuditExport(id)
+      .then((fresh) => {
+        if (fresh.download_url) window.location.assign(fresh.download_url);
+        else toast({ tone: 'error', message: 'Chưa lấy được liên kết tải. Thử lại sau.' });
+      })
+      .catch((e: Error) => toast({ tone: 'error', message: `Không tải được: ${e.message}` }))
+      .finally(() => setFetching(false));
+  };
 
   if (error) return <Notice tone="error">Không đọc được bản xuất: {error}</Notice>;
   if (!job) return <Notice tone="info">Đang tạo bản xuất…</Notice>;
@@ -302,11 +350,17 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
       );
     case 'ready':
       return (
-        <Notice tone="success">
+        <Notice
+          tone="success"
+          action={
+            <Button kind="secondary" size="sm" loading={fetching} onClick={download}>
+              Tải tệp CSV
+            </Button>
+          }
+        >
           Tệp CSV {rows} đã ký
           {job.signature ? ` (chữ ký ${job.signature.slice(0, 12)}…)` : ''}
-          {job.expires_at ? `, giữ đến ${dayMonth(job.expires_at)}` : ''}. Liên kết tải được gửi cho
-          bạn.
+          {job.expires_at ? `, tải được đến ${formatDateTime(job.expires_at)}` : ''}.
         </Notice>
       );
     case 'failed':
@@ -357,7 +411,9 @@ function detailText(event: SecurityEvent): string {
 }
 
 function SecurityEvents() {
-  const events = useV1(['listSecurityEvents', {}], () => listSecurityEvents({}));
+  const events = useV1Pages(['listSecurityEvents'], (page_token) =>
+    listSecurityEvents({ page_token }),
+  );
   const items = events.data?.items ?? [];
   const view = useTableView(items, {
     search: (e) =>
@@ -393,9 +449,9 @@ function SecurityEvents() {
       }
     >
       {() => (
-        <div className="flex flex-col gap-da-lg">
+        <>
           <TableToolbar view={view} placeholder="Tìm sự kiện…" searchLabel="Tìm sự kiện" />
-          <Table className="w-full border-collapse">
+          <Table fill className="w-full border-collapse">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground da-caption">
                 <SortableTh
@@ -457,8 +513,8 @@ function SecurityEvents() {
               {view.total === 0 && tableEmptyRow(5)}
             </tbody>
           </Table>
-          <TablePager view={view} />
-        </div>
+          <LoadMore view={view} state={events} />
+        </>
       )}
     </AsyncRegion>
   );

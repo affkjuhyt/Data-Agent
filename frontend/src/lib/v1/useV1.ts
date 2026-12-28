@@ -1,13 +1,14 @@
 import {
   keepPreviousData,
   skipToken,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   type MutateOptions,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useCallback } from 'react';
-import { currentDataSpace, V1Error } from './client';
+import { useCallback, useMemo } from 'react';
+import { currentDataSpace, V1Error, type Page } from './client';
 import { queryClient } from './queryClient';
 
 /*
@@ -75,6 +76,46 @@ export function useV1<T>(
     error: query.error ?? undefined,
     loading: query.isFetching,
     reload,
+  };
+}
+
+/*
+ * A cursor list read a page at a time (A1.4), for a list too long to read whole (the audit log):
+ * `data` holds every page loaded so far, `more` reads the next one and is undefined on the last.
+ */
+export function useV1Pages<T>(
+  key: QueryKey,
+  load: (pageToken: string | undefined) => Promise<Page<T>>,
+): V1State<Page<T>> & { more: (() => void) | undefined; loadingMore: boolean } {
+  const query = useInfiniteQuery(
+    {
+      queryKey: ['v1', currentDataSpace(), ...key],
+      queryFn: ({ pageParam }) => load(pageParam || undefined),
+      initialPageParam: '',
+      getNextPageParam: (last) => last.next_page_token || undefined,
+      placeholderData: keepPreviousData,
+    },
+    queryClient,
+  );
+  const { refetch, fetchNextPage, data } = query;
+  const pages = data?.pages;
+  const merged = useMemo(
+    () =>
+      pages && {
+        items: pages.flatMap((page) => page.items),
+        next_page_token: pages[pages.length - 1]?.next_page_token ?? '',
+      },
+    [pages],
+  );
+  const reload = useCallback(() => void refetch(), [refetch]);
+  const next = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  return {
+    data: merged,
+    error: query.error ?? undefined,
+    loading: query.isFetching,
+    reload,
+    more: query.hasNextPage ? next : undefined,
+    loadingMore: query.isFetchingNextPage,
   };
 }
 

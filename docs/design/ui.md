@@ -26,7 +26,7 @@ hiệu của họ.
 | --- | --- |
 | Kiểu dáng | Tailwind 4 theo giao diện shadcn/ui; biến thể bằng `class-variance-authority`, gộp lớp bằng `cn()` (`lib/utils.ts`) |
 | Lớp Adapter | `frontend/src/design-system/`: màn chỉ import từ đây (`Button`, `Dialog`, `ManagePage`, `AsyncRegion`, `StatusChip`, …) |
-| Lớp nổi | React Aria Components cho Dialog, Drawer, Select, Menu, Popover, Tooltip, Tabs, Segmented, DateField. Không dùng Radix: một dialog Radix giành focus khỏi danh sách bật lên của React Aria bên trong nó |
+| Lớp nổi | React Aria Components cho Dialog, Drawer, Select, Menu, Popover, Tooltip, Tabs, Segmented, DateField, DatePicker, DateRangePicker. Không dùng Radix: một dialog Radix giành focus khỏi danh sách bật lên của React Aria bên trong nó |
 | Bảng | TanStack Table v8 qua `useTableView` (`design-system/tableView.tsx`): lọc theo nhóm có số đếm, sắp xếp, phân trang |
 | Toast | `sonner` (`design-system/Toast.tsx`): thẻ sáng góc dưới phải, 2,5 giây, 5 giây khi có "Hoàn tác" |
 | Form | `react-hook-form` + `zod` (`design-system/Form.tsx`, §4.3) |
@@ -271,6 +271,29 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
   chỉ đặt chỗ.
 - Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở
   hay đổi tiêu đề lúc người dùng đang gõ trong một ô chữ (textarea, input chữ) thì focus ở lại ô đó.
+- Bảng vừa màn: trang quản lý đặt gốc `flex h-full min-h-0 flex-col` (vùng cuộn của `AppShell` cho nó chiều cao),
+  vùng nội dung `flex min-h-0 flex-1 flex-col`, và bảng nhận `fill` (`Table`, `RecordTable`, `ManagePage`):
+  khung bảng lấy phần cao còn lại (tối thiểu 240px), thân bảng cuộn dưới tiêu đề cột dính, thanh công cụ ở
+  trên và thanh phân trang ở dưới luôn trong tầm nhìn. Số dòng mỗi trang cố định và chọn được ở thanh phân
+  trang (20 / 50 / 100, `useTableView.setPageSize`, `?size=` khi bảng giữ trạng thái trên địa chỉ), không tự
+  tính theo chiều cao cửa sổ: số trang không nhảy khi đổi cỡ cửa sổ. Trang nhiều khối (giám sát, ma trận
+  quyền, bảng phụ trong panel) giữ chiều cao tự nhiên.
+- Hàng lọc: mọi control cao 32px; ô tìm co giãn 240–360px (`SEARCH_WIDTH`), ô chọn rộng theo nội dung trong
+  160–240px (`FILTER_WIDTH`), nên hàng chỉ xuống dòng khi đã hết chỗ ngang. Một trang có một hàng lọc: bộ lọc
+  gửi lên API và bộ lọc trên các dòng đã tải nằm cùng hàng.
+- Ngày: `DateField` là ô gõ dd/MM/yyyy; `DatePicker` thêm nút mở lịch tháng; `DateRangePicker` chọn khoảng
+  hai ngày (cả hai đều tính) kèm mốc nhanh Hôm nay / 7 ngày / 30 ngày / Tháng này. Cả ba nhận và trả chuỗi ISO
+  ngày; trang đổi khoảng ngày thành [0 giờ ngày đầu, 0 giờ ngày sau ngày cuối) theo giờ địa phương khi gọi API.
+- Danh sách quá dài để đọc hết (nhật ký kiểm toán, sự kiện bảo mật) đọc từng trang cursor bằng `useV1Pages`:
+  thanh phân trang chia các dòng đã tải, bên cạnh ghi "Đã tải N dòng mới nhất, còn nữa" và nút "Tải thêm".
+  Danh sách nhỏ mà màn đếm và tìm trọn (người dùng, Data Space, thành viên, yêu cầu quyền, DSR) đọc đến
+  trang cuối bằng `allPages`.
+- Panel bên phải (`SidePanel`): dưới 1280px không ẩn mà xếp xuống dưới nội dung, hoặc lên trên với
+  `firstWhenNarrow` (cảnh báo của Giám sát); hàng chứa nó dùng `SIDE_PANEL_ROW`.
+- Tải tệp dựng ở trình duyệt đi qua `lib/csv.ts` (`downloadBlob`, `downloadCsv`: BOM, CRLF, ô chống công
+  thức): thẻ `a` gắn vào trang và URL chỉ thu hồi sau lượt bấm, vì thu hồi ngay trên thẻ rời trang làm
+  Firefox và Safari huỷ tải. Tệp do server tạo (bản xuất câu trả lời, bản xuất kiểm toán) tải bằng link ký
+  route cấp cho người yêu cầu ngay lúc bấm.
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
   khôi phục) gọi API từng hàng một, toast nói hàng nào đã xong; có `confirm` thì hỏi trước, và hàng bị từ
   chối ở lại trong dialog kèm lý do. Một thao tác trên một hàng đi qua đúng hàm đó với một hàng.

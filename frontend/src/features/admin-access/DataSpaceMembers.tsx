@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AgentChip } from '../../design-system/AgentChip';
@@ -93,7 +94,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
         </div>
       )}
       {member !== false && !space.error && (
-        <div className="flex min-h-0 flex-1">
+        <div className={SIDE_PANEL_ROW}>
           <div className="flex min-w-0 flex-1 flex-col gap-da-md px-da-2xl py-da-xl">
             <AsyncRegion state={matrix} what="ma trận quyền" skeletonRows={5}>
               {(m) => (
@@ -118,7 +119,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
               )}
             </AsyncRegion>
           </div>
-          <aside className="flex w-[340px] shrink-0 flex-col gap-da-md border-l border-border bg-card px-da-xl py-da-lg max-[1279px]:hidden">
+          <SidePanel className="gap-da-md bg-card px-da-xl py-da-lg">
             <h2 className="text-foreground da-heading-3">
               Thành viên
               {space.data?.member_count != null ? ` · ${count(space.data.member_count)}` : ''}
@@ -148,7 +149,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
                 </span>
               </Button>
             )}
-          </aside>
+          </SidePanel>
         </div>
       )}
       <MemberAddDialog

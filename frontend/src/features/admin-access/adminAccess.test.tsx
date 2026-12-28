@@ -2,7 +2,7 @@
  * Quản trị · người, quyền và tuân thủ against the v1 mock: users and roles, a Data Space's
  * matrix and members, deciding access requests, policies, the audit log and DSRs.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -149,6 +149,10 @@ describe('DataSpacesPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Vùng (region)' }));
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Bắc' }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Trung' }));
+    // A last day of access, so the grant lapses by itself.
+    const user = userEvent.setup();
+    act(() => within(dialog).getAllByRole('spinbutton')[0].focus());
+    await user.keyboard('31122099');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
 
     expect(
@@ -158,8 +162,10 @@ describe('DataSpacesPage', () => {
     // The space's own calls name it in X-Data-Space, whatever the app sidebar holds (same_space).
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/members')).toBe('ds-rui-ro-tin-dung');
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/permissions')).toBe('ds-rui-ro-tin-dung');
-    const members = (put?.body as { members: { row_scope: unknown }[] }).members;
+    const members = (put?.body as { members: { row_scope: unknown; valid_until: unknown }[] })
+      .members;
     expect(members).toHaveLength(6);
+    expect(members[5].valid_until).toBe(new Date(2099, 11, 31, 23, 59, 59).toISOString());
     // The members already there keep their own scope; the new one carries the chosen values.
     expect(members.map((m) => m.row_scope)).toEqual([
       null,
@@ -422,11 +428,67 @@ describe('AuditPage', () => {
     expect(Object.keys(body.filters).sort()).toEqual(['from', 'to']);
   });
 
+  it('downloads a signed export through a fresh link of the api', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    try {
+      wrap(<AuditPage />);
+      await screen.findByText('Bị chặn: xem cột id_number');
+      fireEvent.click(screen.getByRole('button', { name: 'Xuất cho kiểm toán' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Tải tệp CSV' }));
+      await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+      expect(assign.mock.calls[0][0]).toMatch(/^\/mock-files\/audit\/.+\.csv$/);
+      expect(screen.queryByText(/Liên kết tải được gửi cho bạn/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reads the next cursor page on Tải thêm', async () => {
+    server.use(
+      http.get('*/v1/audit', ({ request }) => {
+        const token = new URL(request.url).searchParams.get('page_token');
+        const row = (id: string) => ({
+          id,
+          seq: 1,
+          occurred_at: '2026-10-12T03:00:00Z',
+          actor_kind: 'system',
+          actor_id: null,
+          on_behalf_of: null,
+          data_space_id: null,
+          service: 'api',
+          action: token ? 'audit.verified' : 'audit.searched',
+          object_kind: null,
+          object_id: null,
+          outcome: 'ok',
+          before: null,
+          after: null,
+          agent_run_id: null,
+          ip: null,
+          prev_hash: '',
+          hash: '',
+        });
+        return HttpResponse.json(
+          token
+            ? { items: [row('a-2')], next_page_token: '' }
+            : { items: [row('a-1')], next_page_token: 'p2' },
+        );
+      }),
+    );
+    wrap(<AuditPage />);
+    expect(await screen.findByText('Tra cứu nhật ký kiểm toán')).toBeInTheDocument();
+    expect(screen.getByText('Đã tải 1 dòng mới nhất, còn nữa')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    expect(await screen.findByText('Kiểm chuỗi băm của nhật ký')).toBeInTheDocument();
+    expect(screen.getByText('Đã tải hết 2 dòng')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải thêm' })).toBeNull();
+  });
+
   it('says an export over 100.000 rows waits for a second person', async () => {
     wrap(<AuditPage />);
     await screen.findByText('Bị chặn: xem cột id_number');
-    // No day: the export covers every day.
-    fireEvent.click(screen.getByRole('button', { name: 'Xoá ngày' }));
+    // No range: the export covers every day.
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá khoảng ngày' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xuất cho kiểm toán' }));
     expect(
       await screen.findByText(/Bản xuất 1\.240\.000 dòng vượt 100\.000 dòng trong ngày/),

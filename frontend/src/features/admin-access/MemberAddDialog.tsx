@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DatePicker } from '../../design-system/DatePicker';
 import { Field } from '../../design-system/Field';
 import { Select } from '../../design-system/Select';
 import {
@@ -11,13 +12,21 @@ import {
   type PermissionMatrix,
 } from '../../lib/v1/adminAccess';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { isoDay } from './format';
 import { completeScope, RowScopePicker } from './RowScopePicker';
 import { Dialog } from '../../design-system/Dialog';
 
 /*
- * "Hộp thoại · memberAdd" (2095:9350): a person or an AD group, a role, a row scope. A2 only has
- * PUT /v1/data-spaces/{id}/members, so the dialog sends the current list plus the new member.
+ * "Hộp thoại · memberAdd" (2095:9350): a person or an AD group, a role, a row scope and an optional
+ * last day, after which the access lapses by itself. A2 only has PUT /v1/data-spaces/{id}/members,
+ * so the dialog sends the current list plus the new member.
  */
+
+/** The last day of access as an instant: the end of that local day. */
+const endOfDay = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59).toISOString();
+};
 export function MemberAddDialog({
   open,
   dataSpaceId,
@@ -38,6 +47,7 @@ export function MemberAddDialog({
   const [principal, setPrincipal] = useState<string | null>(null);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [scope, setScope] = useState<RowScope | null>(null);
+  const [lastDay, setLastDay] = useState('');
   const [invalid, setInvalid] = useState<string>();
   const add = useV1Mutation(
     ({ list }: { list: MemberInput[]; who: string }) => putMembers(dataSpaceId, list),
@@ -55,6 +65,7 @@ export function MemberAddDialog({
     setPrincipal(null);
     setRoleId(null);
     setScope(null);
+    setLastDay('');
     setInvalid(undefined);
     add.reset();
   }, [open]);
@@ -101,7 +112,7 @@ export function MemberAddDialog({
           principal_id: principalId,
           role_id: roleId,
           row_scope: scope,
-          valid_until: null,
+          valid_until: lastDay ? endOfDay(lastDay) : null,
         },
       ],
       who: options.find((o) => o.value === principal)?.label.split(' · ')[0] ?? principalId,
@@ -138,6 +149,16 @@ export function MemberAddDialog({
         />
       </Field>
       <RowScopePicker spaceId={dataSpaceId} value={scope} onChange={setScope} />
+      <Field label="Hết hạn" hint="Để trống nếu không có hạn">
+        <DatePicker
+          label="Hết hạn"
+          clearable
+          value={lastDay}
+          min={isoDay(new Date())}
+          onChange={setLastDay}
+          className="w-[200px]"
+        />
+      </Field>
     </Dialog>
   );
 }

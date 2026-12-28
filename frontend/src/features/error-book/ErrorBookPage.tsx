@@ -13,7 +13,7 @@ import { Select } from '../../design-system/Select';
 import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
-import { csvCell } from '../../lib/csv';
+import { downloadCsv } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import {
   createErrorBookEntry,
@@ -105,13 +105,7 @@ export default function ErrorBookPage() {
       e.assignee_name ?? '',
       e.title,
     ]);
-    const csv = [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'error-book.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv('error-book.csv', [head, ...rows]);
     toast({ tone: 'success', message: `Đã xuất ${rows.length} mục` });
   };
 

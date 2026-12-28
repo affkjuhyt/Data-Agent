@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -202,7 +203,7 @@ function RequestDetail({
           <Notice tone="error">Không gửi được quyết định: {error}</Notice>
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div className={SIDE_PANEL_ROW}>
         <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
           <h2 className="text-foreground da-heading-3">Yêu cầu</h2>
           <dl className="flex flex-col gap-[14px] da-body-small">
@@ -276,7 +277,7 @@ function RequestDetail({
             </>
           )}
         </div>
-        <aside className="flex w-[320px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
+        <SidePanel className="w-[320px]">
           <h2 className="text-foreground da-heading-3">Hàng chờ của bạn</h2>
           <ul className="flex flex-col">
             {queue.map((q) => (
@@ -286,7 +287,7 @@ function RequestDetail({
           <p className="text-muted-foreground da-caption">
             UC-11-07 · quyền cấp tạm có hạn và tự thu hồi; người xin nhận thông báo kết quả
           </p>
-        </aside>
+        </SidePanel>
       </div>
       <ConfirmDialog
         open={dialog !== null}

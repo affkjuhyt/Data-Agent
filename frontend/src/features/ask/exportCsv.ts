@@ -10,7 +10,7 @@
  * fallback for the rows already present in the chat stream.
  */
 
-import { csvCell } from '../../lib/csv';
+import { csvCell, downloadBlob } from '../../lib/csv';
 
 const BOM = '﻿';
 
@@ -37,21 +37,5 @@ export function csvFileName(question: string, when: Date = new Date()): string {
 }
 
 /** Trigger a browser download. No-op where Blob URLs are unavailable (tests). */
-export function downloadCsv(fileName: string, csv: string): boolean {
-  if (
-    typeof URL === 'undefined' ||
-    typeof URL.createObjectURL !== 'function' ||
-    typeof document === 'undefined'
-  )
-    return false;
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-  return true;
-}
+export const downloadCsv = (fileName: string, csv: string): boolean =>
+  downloadBlob(fileName, new Blob([csv], { type: 'text/csv;charset=utf-8' }));

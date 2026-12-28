@@ -21,6 +21,7 @@ import {
 import { useV1 } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
+import { downloadBlob } from '../../lib/csv';
 import {
   NODE_H,
   NODE_W,
@@ -382,12 +383,7 @@ function exportSvg(graph: LineageGraph) {
     font: token('--font-sans'),
     tiles,
   });
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dong-du-lieu-${graph.target_id}.svg`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(`dong-du-lieu-${graph.target_id}.svg`, new Blob([svg], { type: 'image/svg+xml' }));
 }
 
 // The icons are React components; rendering one off-screen is how its SVG becomes text.

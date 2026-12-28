@@ -135,6 +135,9 @@ lỗi thì bước duyệt cũng rollback.
 `ready`/`failed`; không đổi người duyệt, chỉ bản `ready` mới ghi `object_key`, `signature`, `expires_at`.
 `signature` là HMAC-SHA256 trên SHA-256 của tệp, khoá theo tổ chức dẫn từ `AUDIT_EXPORT_SIGNING_KEY`; thiếu khoá
 thì bản xuất `failed`.
+Tệp tải qua `GET /v1/audit/exports/{id}`: job `ready` của chính người gọi có `download_url` ký 15 phút
+(`kernel/export_links.py`, chung với bản xuất câu trả lời; khoá phải nằm dưới `{org_id}/`), mỗi link cấp ra ghi
+`export.download_link_issued`; job quá `expires_at` đọc là `expired` và không có link.
 
 ### 4.3 Chủ thể DSR
 

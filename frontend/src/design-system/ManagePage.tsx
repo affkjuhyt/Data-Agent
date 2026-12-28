@@ -7,7 +7,15 @@ import { FacetFilter } from './FacetFilter';
 import { Input } from './Input';
 import { Menu, type MenuEntry } from './Menu';
 import { SkeletonRows } from './SkeletonRow';
-import { SortableTh, tableEmptyRow, TablePager, toggled, type TableView } from './tableView';
+import { FILL_FRAME } from './Table';
+import {
+  SEARCH_WIDTH,
+  SortableTh,
+  tableEmptyRow,
+  TablePager,
+  toggled,
+  type TableView,
+} from './tableView';
 
 const TEXT_BUTTON =
   'text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline';
@@ -47,6 +55,7 @@ export function ManagePage<T>({
   toolbar,
   body,
   nav,
+  fill = false,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -79,6 +88,8 @@ export function ManagePage<T>({
   body?: ReactNode;
   /** A column left of the list: the page's own navigation (a collection list). */
   nav?: ReactNode;
+  /** The table takes the height left on the screen: the body scrolls, the pager stays in view. */
+  fill?: boolean;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // A selection belongs to the rows in view: a new page, search or filter starts it again.
@@ -132,7 +143,7 @@ export function ManagePage<T>({
 
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            className="w-[360px] max-[639px]:w-full"
+            className={SEARCH_WIDTH}
             icon="search"
             placeholder={searchPlaceholder}
             aria-label={`Tìm ${noun}`}
@@ -161,7 +172,12 @@ export function ManagePage<T>({
         ) : body ? (
           body
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div
+            className={cn(
+              'overflow-x-auto rounded-lg border border-border bg-card',
+              fill && FILL_FRAME,
+            )}
+          >
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="border-b border-border text-left text-[12px] text-muted-foreground">

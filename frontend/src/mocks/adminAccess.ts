@@ -1107,13 +1107,16 @@ export function createAdminAccessHandlers() {
           ...job,
           status: 'ready',
           signature: 'MEUCIQDx3sYk8b',
-          expires_at: daysFromNow(7),
+          expires_at: daysFromNow(1),
           updated_at: new Date().toISOString(),
         };
         exports.set(job.id, ready);
-        return HttpResponse.json(ready);
+        return HttpResponse.json({ ...ready, download_url: `/mock-files/audit/${job.id}.csv` });
       }
-      return HttpResponse.json(job);
+      // The requester of a ready file gets a fresh signed link on every read (BR-86).
+      return HttpResponse.json(
+        job.status === 'ready' ? { ...job, download_url: `/mock-files/audit/${job.id}.csv` } : job,
+      );
     }),
     http.get('*/v1/security-events', ({ request }) => {
       const url = new URL(request.url);

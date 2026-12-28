@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
@@ -83,7 +84,7 @@ export default function PolicyDetail({ id }: { id: string }) {
                 <Notice tone="error">{rerun.error.message}</Notice>
               </div>
             )}
-            <div className="flex min-h-0 flex-1">
+            <div className={SIDE_PANEL_ROW}>
               <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
                 <h2 className="text-foreground da-heading-3">Quy tắc</h2>
                 <Textarea
@@ -102,7 +103,7 @@ export default function PolicyDetail({ id }: { id: string }) {
                 <h2 className="text-foreground da-heading-3">Mô phỏng: một người sẽ thấy gì</h2>
                 <Simulation policy={p} />
               </div>
-              <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
+              <SidePanel>
                 <h2 className="text-foreground da-heading-3">
                   Chạy thử trên {backtest?.window_days ?? 7} ngày truy vấn
                 </h2>
@@ -132,7 +133,7 @@ export default function PolicyDetail({ id }: { id: string }) {
                   chính sách.
                 </p>
                 <p className="text-muted-foreground da-caption">UC-11-02</p>
-              </aside>
+              </SidePanel>
             </div>
           </>
         )}

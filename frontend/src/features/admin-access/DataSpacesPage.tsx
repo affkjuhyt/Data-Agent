@@ -57,7 +57,7 @@ function DataSpaceList() {
   });
 
   return (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Data Space']}
@@ -73,7 +73,7 @@ function DataSpaceList() {
           </LinkButton>
         }
       />
-      <div className="px-da-3xl pt-da-xl">
+      <div className="flex min-h-0 flex-1 flex-col px-da-3xl pt-da-xl pb-da-xl">
         <AsyncRegion
           state={spaces}
           what="Data Space"
@@ -92,13 +92,13 @@ function DataSpaceList() {
           }
         >
           {() => (
-            <div className="flex flex-col gap-da-lg">
+            <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
               <TableToolbar
                 view={view}
                 placeholder="Tìm Data Space…"
                 searchLabel="Tìm Data Space"
               />
-              <Table className="w-full border-collapse">
+              <Table fill className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
