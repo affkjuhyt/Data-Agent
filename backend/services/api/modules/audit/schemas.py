@@ -84,7 +84,8 @@ class ExportAccepted(BaseModel):
 
 
 class ExportJobView(BaseModel):
-    """ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path."""
+    """ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path.
+    `expired` is read from expires_at; download_url is set for the requester of a ready job."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -100,6 +101,7 @@ class ExportJobView(BaseModel):
     expires_at: datetime.datetime | None
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    download_url: str | None = None
 
 
 class SecurityEventView(BaseModel):

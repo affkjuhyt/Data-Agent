@@ -82,8 +82,10 @@ class _Tokens:
         return {"sub": token, "org_id": str(self.org_id)}
 
 
-def client(org: Org, who: str = "kc-ac06") -> httpx.AsyncClient:
+def client(org: Org, who: str = "kc-ac06", links: Any = None) -> httpx.AsyncClient:
     app = create_app(Settings(), token_verifier=_Tokens(org.id))
+    # The download-link signer a deploy sets from MINIO_URL (kernel/export_links.py).
+    app.state.export_links = links
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://api",
@@ -295,3 +297,76 @@ async def test_br_138_parallel_exports_cannot_all_slip_under_the_threshold(
         )
     # 1 row each: at most two fit under 2 rows a day, whatever the interleaving.
     assert sorted(r.json()["status"] for r in answers).count("queued") == 2
+
+
+class _Links:
+    def __init__(self) -> None:
+        self.signed: list[str] = []
+
+    async def sign(self, key: str) -> str | None:
+        self.signed.append(key)
+        return f"https://minio.local/da-exports/{key}?X-Amz-Expires=900"
+
+
+@pytest.mark.req("AC-01-06-05")
+async def test_br_86_a_ready_export_is_downloaded_by_its_requester_only_and_each_link_is_logged(
+    seed: Seed, audit_db: AuditDb
+) -> None:
+    org = build(seed)
+    second = seed.row(
+        "org.app_user", org_id=org.id, external_id="kc-ac07", username="ac07", display_name="KT 2"
+    )
+    role = seed.row(
+        "org.role", org_id=org.id, code="AC07", name="Kiểm toán", capabilities=["audit_read"]
+    )
+    seed.row("org.user_role", org_id=org.id, user_id=second, role_id=role, source="manual")
+    audit_db.log(org.id, "query.executed", org.controller)
+    links = _Links()
+    async with client(org, links=links) as c:
+        made = await c.post("/v1/audit:export", json={"filters": {}})
+        job, where = made.json()["id"], made.headers["Location"]
+        queued = (await c.get(where)).json()
+        assert queued["download_url"] is None and links.signed == []
+
+        key = f"{org.id}/audit/{job}.csv"
+        audit_db.one(
+            "UPDATE audit.export_job SET status = 'ready', object_key = %s, signature = 'v1;x',"
+            " expires_at = now() + interval '1 day' WHERE id = %s RETURNING id",
+            key,
+            job,
+        )
+        ready = (await c.get(where)).json()
+        assert ready["status"] == "ready" and "object_key" not in ready
+        assert ready["download_url"].startswith(f"https://minio.local/da-exports/{key}")
+        assert links.signed == [key]
+    assert (
+        audit_db.one(
+            "SELECT count(*) FROM audit.audit_log WHERE org_id = %s"
+            " AND action = 'export.download_link_issued'",
+            org.id,
+        )
+        == 1
+    )
+
+    # Someone else with audit_read sees the job, never a link to its file.
+    async with client(org, "kc-ac07", links=links) as c:
+        theirs = (await c.get(where)).json()
+    assert theirs["download_url"] is None and links.signed == [key]
+
+    # A key outside the organisation is never signed; a job past its expiry reads expired.
+    audit_db.one(
+        "UPDATE audit.export_job SET object_key = %s WHERE id = %s RETURNING id",
+        f"{uuid.uuid4()}/audit/x.csv",
+        job,
+    )
+    async with client(org, links=links) as c:
+        assert (await c.get(where)).json()["download_url"] is None
+        audit_db.one(
+            "UPDATE audit.export_job SET object_key = %s, expires_at = now() - interval '1 minute'"
+            " WHERE id = %s RETURNING id",
+            key,
+            job,
+        )
+        expired = (await c.get(where)).json()
+    assert expired["status"] == "expired" and expired["download_url"] is None
+    assert links.signed == [key]

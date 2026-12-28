@@ -20,7 +20,7 @@ import datetime
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy import Select, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from libs.dataagent_db.models import audit
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.export_links import export_links
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -312,13 +313,37 @@ async def export_audit_log(
     **endpoint("GET", "/v1/audit/exports/{id}", operation_id="getAuditExport"),
 )
 async def get_audit_export(
-    principal: CurrentPrincipal, job_id: Annotated[uuid.UUID, Path(alias="id")]
+    principal: CurrentPrincipal,
+    job_id: Annotated[uuid.UUID, Path(alias="id")],
+    request: Request,
 ) -> ExportJobView:
     async with transaction(ROLE, principal) as session:
         job = await session.get(audit.ExportJob, job_id)
         if job is None:
             raise Problem(404, "not_found", "No such export.")
-        return ExportJobView.model_validate(job)
+        view = ExportJobView.model_validate(job)
+        if job.expires_at is not None and job.expires_at <= datetime.datetime.now(datetime.UTC):
+            view.status = "expired"
+        key = job.object_key
+        # BR-86: only the requester gets a link, and only to a file of the caller's organisation
+        # (the worker writes da-exports/{org_id}/audit/{id}.{format}), whatever the row says.
+        if (
+            view.status == "ready"
+            and job.requested_by == principal.user_id
+            and key
+            and key.startswith(f"{principal.org_id}/")
+        ):
+            links = getattr(request.app.state, "export_links", None) or export_links()
+            view.download_url = await links.sign(key)
+            if view.download_url is not None:
+                # AC-01-06-05: every download link handed out is in the audit log.
+                _record(
+                    session,
+                    principal,
+                    "export.download_link_issued",
+                    {"export_job_id": str(job.id), "format": job.format},
+                )
+        return view
 
 
 @router.get(

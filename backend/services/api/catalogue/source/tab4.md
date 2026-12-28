@@ -1175,7 +1175,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/audit | ?actor\_id, ?on\_behalf\_of, ?object\_kind, ?object\_id, ?action, ?outcome, ?from, ?to, ?agent\_run\_id | Danh sách AuditLog. Giá trị trước và sau đã che dữ liệu cá nhân; việc tra cứu cũng được ghi nhật ký | — |
 | POST /v1/audit:verify | from\_seq | JSON. Trả {ok, broken\_at\_seq, checked\_rows}; đứt chuỗi tạo security\_event mức cao | — |
 | POST /v1/audit:export | filters\*, format | 202, Location tới /v1/audit/exports/{id} (audit.export\_job, CSDL dataagent\_audit). Tệp có chữ ký số; quá 100.000 dòng cần người thứ hai duyệt (BR-138) | — |
-| GET /v1/audit/exports/{id} | — | ExportJob (status, row\_count, format, approved\_by, expires\_at); không trả object\_key | 404 not\_found |
+| GET /v1/audit/exports/{id} | — | ExportJob (status, row\_count, format, approved\_by, expires\_at; status expired khi quá expires\_at); download\_url ký 15 phút chỉ cho người yêu cầu khi ready, mỗi lần cấp ghi export.download\_link\_issued (BR-86); không trả object\_key | 404 not\_found |
 | GET /v1/security-events | ?kind, ?severity, ?status | Danh sách SecurityEvent | — |
 
 ### A3 · Tích hợp

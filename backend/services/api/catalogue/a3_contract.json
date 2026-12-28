@@ -6838,7 +6838,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "ExportJob (status, row_count, format, approved_by, expires_at); không trả object_key",
+   "returns": "ExportJob (status, row_count, format, approved_by, expires_at; status expired khi quá expires_at); download_url ký 15 phút chỉ cho người yêu cầu khi ready, mỗi lần cấp ghi export.download_link_issued (BR-86); không trả object_key",
    "errors": [
     [
      404,

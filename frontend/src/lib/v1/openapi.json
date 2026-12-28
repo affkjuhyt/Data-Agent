@@ -22434,7 +22434,7 @@
     "type": "object"
    },
    "ExportJobView": {
-    "description": "ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path.",
+    "description": "ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path.\n`expired` is read from expires_at; download_url is set for the requester of a ready job.",
     "properties": {
      "approved_at": {
       "anyOf": [
@@ -22464,6 +22464,17 @@
       "format": "date-time",
       "title": "Created At",
       "type": "string"
+     },
+     "download_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Download Url"
      },
      "expires_at": {
       "anyOf": [

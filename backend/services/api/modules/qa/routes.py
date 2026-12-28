@@ -28,6 +28,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.export_links import export_links
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -49,7 +50,6 @@ from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
 from services.api.modules.inbox.public import hitl_requested
 from services.api.modules.qa import progress, review, scope
 from services.api.modules.qa.answer_trust import answer_view
-from services.api.modules.qa.export_storage import export_links
 from services.api.modules.qa.questions import insert_question
 from services.api.modules.qa.schemas import (
     AnswerView,

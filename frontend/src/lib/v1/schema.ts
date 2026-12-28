@@ -14754,6 +14754,7 @@ export interface components {
         /**
          * ExportJobView
          * @description ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path.
+         *     `expired` is read from expires_at; download_url is set for the requester of a ready job.
          */
         ExportJobView: {
             /** Approved At */
@@ -14765,6 +14766,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Download Url */
+            download_url?: string | null;
             /** Expires At */
             expires_at: string | null;
             /** Filters */

@@ -1,6 +1,6 @@
 """Signed download links for a dataset version's Parquet snapshot (DF-05): worker-agent writes it
 to MinIO `da-snapshots/<org>/<dataset>/v<n>/<sha256[:12]>.parquet` (libs/snapshot); the api only
-signs a short GET for a reader of the dataset, as it signs answer exports (qa/export_storage.py)."""
+signs a short GET for a reader of the dataset, as it signs answer exports (kernel/export_links.py)."""
 
 from __future__ import annotations
 

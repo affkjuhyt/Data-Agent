@@ -1,5 +1,5 @@
-"""Signed download links for answer exports (BR-86): worker-agent writes the file to MinIO
-`da-exports/{org_id}/{job_id}.{csv|xlsx}`; the api only signs a short GET for its requester."""
+"""Signed download links for answer and audit exports (BR-86): worker-agent writes the file to
+MinIO `da-exports/{org_id}/…`; the api only signs a short GET for its requester."""
 
 from __future__ import annotations
 
