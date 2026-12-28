@@ -106,7 +106,7 @@ class ExportJob(Base):
         JSONB, server_default=sql_text("'{}'"), comment="Bộ lọc của GET /v1/audit lúc yêu cầu"
     )
     format: Mapped[str] = mapped_column(
-        Text, server_default=sql_text("'csv'"), comment="csv, jsonl"
+        Text, server_default=sql_text("'csv'"), comment="csv, jsonl, xlsx"
     )
     row_count: Mapped[int | None] = mapped_column(
         BigInteger, nullable=True, comment="Số dòng sẽ xuất, đếm lúc tạo"

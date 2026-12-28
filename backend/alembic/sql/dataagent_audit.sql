@@ -165,7 +165,7 @@ CREATE TABLE audit.export_job (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT export_job_pkey PRIMARY KEY (id),
-  CHECK (format IN ('csv','jsonl')),
+  CHECK (format IN ('csv','jsonl','xlsx')),
   CHECK (status IN ('queued','waiting_approval','running','ready','failed','expired')),
   CONSTRAINT export_job_self_approved_check CHECK (approved_by IS NULL OR approved_by <> requested_by OR self_approved),
   CHECK (status NOT IN ('running','ready') OR (row_count IS NOT NULL AND (row_count <= 100000 OR approved_by IS NOT NULL))),
@@ -173,7 +173,7 @@ CREATE TABLE audit.export_job (
 );
 COMMENT ON TABLE audit.export_job IS 'Bản xuất nhật ký kiểm toán có chữ ký số: bộ lọc, số dòng, duyệt người thứ hai khi quá 100.000 dòng (người yêu cầu tự duyệt được khi tổ chức bật tự duyệt), tệp trong MinIO (BR-138); nằm trong CSDL dataagent_audit cùng các dòng nó xuất. Thêm 12/10/2026. Use case: UC-11-03.';
 COMMENT ON COLUMN audit.export_job.filters IS 'Bộ lọc của GET /v1/audit lúc yêu cầu';
-COMMENT ON COLUMN audit.export_job.format IS 'csv, jsonl';
+COMMENT ON COLUMN audit.export_job.format IS 'csv, jsonl, xlsx';
 COMMENT ON COLUMN audit.export_job.row_count IS 'Số dòng sẽ xuất, đếm lúc tạo';
 COMMENT ON COLUMN audit.export_job.status IS 'queued, waiting_approval, running, ready, failed, expired';
 COMMENT ON COLUMN audit.export_job.requested_by IS 'logic → org.app_user';
