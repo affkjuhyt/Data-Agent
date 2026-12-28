@@ -9,8 +9,8 @@ approval delivered twice runs it once. The rows are the organisation's audit_log
 filters up to `to_seq`, in seq order: what the requester counted, whatever the log has grown to
 since. Every column of the row is written, the chain's prev_hash and hash included, so the file can
 be checked against audit.verify_chain; before/after were masked of personal data when they were
-logged (AC-11-03-06). CSV cells go through exports.safe, so no cell starts a spreadsheet formula;
-JSONL is one object per row. The file goes to da-exports beside the answer exports and the job
+logged (AC-11-03-06). CSV and xlsx cells go through exports.safe, so no cell starts a spreadsheet
+formula; JSONL is one object per row. The file goes to da-exports beside the answer exports and the job
 becomes `ready` with its object key, signature and a 24 hour expiry (BR-86's link lifetime).
 
 The signature (export_job.signature: "chữ ký số của hệ thống trên SHA-256 của tệp") is
@@ -50,7 +50,13 @@ EVENT_TYPE = "audit.export_requested"
 ROLE = "svc_audit_worker"
 KEY_ENV = "AUDIT_EXPORT_SIGNING_KEY"
 PAGE = 5_000
-CONTENT_TYPES = {"csv": "text/csv; charset=utf-8", "jsonl": "application/x-ndjson"}
+CONTENT_TYPES = {
+    "csv": "text/csv; charset=utf-8",
+    "jsonl": "application/x-ndjson",
+    "xlsx": exports.CONTENT_TYPES["xlsx"],
+}
+# A worksheet's rows, the header's included: a longer workbook would open cut short.
+XLSX_ROWS = 1_048_576
 # The columns of GET /v1/audit's AuditLogView, in its order.
 COLUMNS = (
     "id",
@@ -124,13 +130,15 @@ def write_file(fmt: str, rows: Sequence[dict[str, Any]]) -> bytes:
             json.dumps({c: _plain(r[c]) for c in COLUMNS}, ensure_ascii=False).encode() + b"\n"
             for r in rows
         )
+    if fmt == "xlsx" and len(rows) >= XLSX_ROWS:
+        raise exports.ExportFailed(f"{len(rows)} rows do not fit one worksheet; export csv")
     sheet = exports.Sheet(
         "audit_log",
         list(COLUMNS),
         [[_cell(r[c]) for c in COLUMNS] for r in rows],
         numeric={COLUMNS.index("seq")},
     )
-    return exports.write_csv([sheet], [])
+    return exports.write_xlsx([sheet], []) if fmt == "xlsx" else exports.write_csv([sheet], [])
 
 
 def _filtered(query: Select[Any], filters: dict[str, Any]) -> Select[Any]:

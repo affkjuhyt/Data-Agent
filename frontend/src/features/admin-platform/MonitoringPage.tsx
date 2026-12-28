@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SidePanel } from '../../design-system/SidePanel';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -51,7 +52,7 @@ export default function MonitoringPage() {
   const health = useV1(['getSystemHealth'], getSystemHealth);
 
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full max-[1279px]:flex-col">
       <div className="flex min-w-0 flex-1 flex-col gap-da-lg px-da-2xl py-da-xl">
         <PageHeader
           breadcrumb={['Quản trị', 'Giám sát hệ thống']}
@@ -67,9 +68,10 @@ export default function MonitoringPage() {
           {(data) => <HealthBody data={data} />}
         </AsyncRegion>
       </div>
-      <aside
-        aria-label="Cảnh báo và sao lưu"
-        className="flex w-[380px] shrink-0 flex-col gap-da-lg border-l border-border bg-card p-da-xl max-[1279px]:hidden"
+      <SidePanel
+        label="Cảnh báo và sao lưu"
+        firstWhenNarrow
+        className="w-[380px] gap-da-lg bg-card p-da-xl"
       >
         {health.data && (
           <>
@@ -90,7 +92,7 @@ export default function MonitoringPage() {
             <p className="text-foreground da-caption">{health.data.backup_text}</p>
           </>
         )}
-      </aside>
+      </SidePanel>
     </div>
   );
 }

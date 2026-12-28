@@ -412,8 +412,6 @@ class ExportView(_Row):
     hitl_request_id: uuid.UUID | None
     expires_at: datetime.datetime | None
     created_at: datetime.datetime
-    # Signed for 15 minutes once the file is ready; None until a signer is configured.
-    download_url: str | None = None
 
 
 class ExportList(BaseModel):

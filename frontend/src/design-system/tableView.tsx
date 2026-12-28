@@ -14,6 +14,7 @@ import { cn } from '../lib/utils';
 import { Input } from './Input';
 import { Pagination } from './Pagination';
 import { Select } from './Select';
+import { FILL_FRAME } from './Table';
 import { folds } from '../lib/fold';
 
 const TABLE_PAGE_SIZE = 20;
@@ -57,6 +58,8 @@ export type TableView<T> = {
   page: number;
   pageSize: number;
   setPage: (page: number) => void;
+  /** Rows per page, chosen in the pager; back to page 1. */
+  setPageSize: (size: number) => void;
   query: string;
   setQuery: (query: string) => void;
   filters: TableFilter<T>[];
@@ -104,8 +107,9 @@ export function useTableView<T>(
   },
 ): TableView<T> {
   const filters = config.filters ?? [];
-  const pageSize = config.pageSize ?? TABLE_PAGE_SIZE;
+  const defaultSize = config.pageSize ?? TABLE_PAGE_SIZE;
   const [initial] = useState(() => (config.url ? readUrlState() : undefined));
+  const [pageSize, setPageSizeState] = useState(initial?.size ?? defaultSize);
   const [query, setQueryState] = useState(initial?.query ?? '');
   const [filter, setFilterState] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(null);
@@ -119,10 +123,11 @@ export function useTableView<T>(
       setQueryState(next.query);
       setPage(next.page);
       setFacet(next.facet);
+      setPageSizeState(next.size ?? defaultSize);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [config.url]);
+  }, [config.url, defaultSize]);
 
   const { predicate, search, sorts } = config;
   const data = useMemo(
@@ -217,8 +222,8 @@ export function useTableView<T>(
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const current = Math.min(page, pageCount);
   useEffect(() => {
-    if (config.url) writeUrlState(query, current, facet);
-  }, [config.url, current, facet, query]);
+    if (config.url) writeUrlState(query, current, facet, pageSize === defaultSize ? 0 : pageSize);
+  }, [config.url, current, facet, query, pageSize, defaultSize]);
   const start = (current - 1) * pageSize;
 
   const setQuery = (next: string) => {
@@ -227,6 +232,10 @@ export function useTableView<T>(
   };
   const setFilter = (id: string, value: string) => {
     setFilterState((prev) => ({ ...prev, [id]: value }));
+    setPage(1);
+  };
+  const setPageSize = (size: number) => {
+    setPageSizeState(size);
     setPage(1);
   };
   const toggleSort = (id: string) => {
@@ -261,6 +270,7 @@ export function useTableView<T>(
     page: current,
     pageSize,
     setPage,
+    setPageSize,
     query,
     setQuery,
     filters,
@@ -281,17 +291,30 @@ function readUrlState() {
     if (key.startsWith(FACET_PARAM))
       facet[key.slice(FACET_PARAM.length)] = new Set(value.split(',').map(decodeURIComponent));
   }
-  return { query: params.get('q') ?? '', page: Number(params.get('page')) || 1, facet };
+  const size = Number(params.get('size'));
+  return {
+    query: params.get('q') ?? '',
+    page: Number(params.get('page')) || 1,
+    facet,
+    size: size > 0 && size <= 500 ? size : undefined,
+  };
 }
 
 /** replaceState, not a history entry per keystroke; other parameters of the page are kept. */
-function writeUrlState(query: string, page: number, facet: Record<string, ReadonlySet<string>>) {
+function writeUrlState(
+  query: string,
+  page: number,
+  facet: Record<string, ReadonlySet<string>>,
+  size: number,
+) {
   const params = new URLSearchParams(window.location.search);
   for (const key of [...params.keys()]) if (key.startsWith(FACET_PARAM)) params.delete(key);
   if (query.trim()) params.set('q', query);
   else params.delete('q');
   if (page > 1) params.set('page', String(page));
   else params.delete('page');
+  if (size) params.set('size', String(size));
+  else params.delete('size');
   for (const [id, values] of Object.entries(facet)) {
     if (values.size) params.set(FACET_PARAM + id, [...values].map(encodeURIComponent).join(','));
   }
@@ -301,6 +324,15 @@ function writeUrlState(query: string, page: number, facet: Record<string, Readon
     window.history.replaceState(window.history.state, '', next);
   }
 }
+
+/*
+ * A filter row flows on one line and wraps only when the line is full: the search grows from 240px
+ * up to 360px, a select takes what its option needs, every control is 32px high.
+ */
+export const SEARCH_WIDTH =
+  'min-w-[200px] max-w-[360px] flex-1 basis-[240px] max-[639px]:max-w-none';
+export const FILTER_WIDTH =
+  'w-auto min-w-[160px] max-w-[240px] max-[639px]:w-full max-[639px]:max-w-none';
 
 export function TableToolbar<T>({
   view,
@@ -317,7 +349,7 @@ export function TableToolbar<T>({
   return (
     <div className="flex flex-wrap items-center gap-da-md">
       <Input
-        className="w-[300px] max-[639px]:w-full"
+        className={SEARCH_WIDTH}
         icon="search"
         placeholder={placeholder}
         aria-label={searchLabel}
@@ -327,8 +359,7 @@ export function TableToolbar<T>({
       {view.filters.map((spec) => (
         <Select
           key={spec.id}
-          className="w-[220px] max-[639px]:w-full"
-          size="sm"
+          className={FILTER_WIDTH}
           label={spec.control ?? `Lọc theo ${spec.label}`}
           value={view.filter[spec.id] ?? ALL_OPTION}
           onChange={(value) => view.setFilter(spec.id, value)}
@@ -379,13 +410,15 @@ export function SortableTh<T>({
   );
 }
 
-export function TablePager<T>({ view }: { view: TableView<T> }) {
+export function TablePager<T>({ view, className }: { view: TableView<T>; className?: string }) {
   return (
     <Pagination
       page={view.page}
       pageSize={view.pageSize}
       total={view.total}
       onPage={view.setPage}
+      onPageSize={view.setPageSize}
+      className={className}
     />
   );
 }
@@ -477,6 +510,7 @@ export function RecordTable<T>({
   rowKey,
   className = 'w-full border-collapse',
   rowClassName = 'border-b border-border align-middle',
+  fill = false,
 }: {
   view: TableView<T>;
   columns: {
@@ -489,10 +523,12 @@ export function RecordTable<T>({
   rowKey: (row: T) => string;
   className?: string;
   rowClassName?: string;
+  /** Take the height left in the column; the body scrolls, the pager stays in view. */
+  fill?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-da-lg">
-      <div className="overflow-x-auto">
+    <div className={cn('flex flex-col gap-da-lg', fill && 'min-h-0 flex-1')}>
+      <div className={cn('overflow-x-auto', fill && FILL_FRAME)}>
         <table className={className}>
           <thead>
             <tr className="border-b border-border text-left text-muted-foreground da-caption">

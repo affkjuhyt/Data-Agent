@@ -256,6 +256,13 @@ def write_csv(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
     return out.getvalue().encode("utf-8-sig")
 
 
+def _xlsx_cell(value: Any) -> Any:
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
+    # openpyxl refuses the whole workbook over one control character a cell may hold.
+    return ILLEGAL_CHARACTERS_RE.sub("", value) if isinstance(value, str) else value
+
+
 def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
     from openpyxl import Workbook
 
@@ -266,12 +273,14 @@ def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
         first = False
         assert ws is not None
         ws.title = sheet.title[:31]
-        ws.append([safe(c) for c in sheet.columns])
+        ws.append([_xlsx_cell(safe(c)) for c in sheet.columns])
         for row in sheet.rows:
-            ws.append([safe(v, j in sheet.numeric, as_number=True) for j, v in enumerate(row)])
+            ws.append(
+                [_xlsx_cell(safe(v, j in sheet.numeric, as_number=True)) for j, v in enumerate(row)]
+            )
         if sheet is sheets[0]:
             for line in footer:
-                ws.append([safe(v) for v in line])
+                ws.append([_xlsx_cell(safe(v)) for v in line])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

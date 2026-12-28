@@ -295,6 +295,10 @@ function membersFixture(spaceId: string = DS_RISK): MemberWire[] {
     m('agent-doi-soat', 'Agent Đối soát', 'role-agent', 'Agent (theo chủ sở hữu)', null, {
       principal_type: 'agent',
     }),
+    // Lapsed last year: shown as such, never sent back in a PUT.
+    m('u-van-cu', 'Phạm Văn Cũ', 'role-viewer', 'Người xem', null, {
+      valid_until: new Date(new Date().getFullYear() - 1, 5, 30, 23, 59).toISOString(),
+    }),
   ];
 }
 
@@ -887,8 +891,17 @@ export function createAdminAccessHandlers() {
       if (!spaces.some((s) => s.id === id))
         return problem(404, 'not_found', 'Không tìm thấy Data Space.');
       const body = (await request.json()) as { members: MemberInput[] };
+      const now = Date.now();
+      if (body.members.some((m) => m.valid_until && Date.parse(m.valid_until) <= now))
+        return problem(422, 'validation_failed', 'valid_until is a future time with a time zone.');
+      // As the api: the body is the manual memberships in force; the others stay.
+      const kept = membersOf(id).filter(
+        (m) =>
+          (m.source !== 'manual' || (m.valid_until && Date.parse(m.valid_until) <= now)) &&
+          !body.members.some((i) => i.principal_id === m.principal_id && i.role_id === m.role_id),
+      );
       const groups = groupsFixture();
-      members[id] = body.members.map((input) => {
+      const sent = body.members.map((input) => {
         const existing = membersOf(id).find(
           (m) => m.principal_id === input.principal_id && m.role_id === input.role_id,
         );
@@ -897,7 +910,7 @@ export function createAdminAccessHandlers() {
           users.find((u) => u.id === input.principal_id)?.display_name ??
           groups.find((g) => g.id === input.principal_id)?.name ??
           input.principal_id;
-        const now = new Date().toISOString();
+        const stamp = new Date().toISOString();
         return {
           id: `m-${input.principal_id}-${input.role_id}`,
           data_space_id: id,
@@ -911,10 +924,11 @@ export function createAdminAccessHandlers() {
           source: 'manual',
           source_ref: null,
           valid_until: input.valid_until,
-          created_at: now,
-          updated_at: now,
+          created_at: stamp,
+          updated_at: stamp,
         };
       });
+      members[id] = [...sent, ...kept];
       return page(members[id]);
     }),
     http.get('*/v1/data-spaces/:id/permissions', ({ params }) => {
@@ -1099,21 +1113,27 @@ export function createAdminAccessHandlers() {
       );
     }),
     http.get('*/v1/audit/exports/:id', ({ params }) => {
-      const job = exports.get(String(params.id));
+      let job = exports.get(String(params.id));
       if (!job) return problem(404, 'not_found', 'No such export.');
       // A queued export is written and signed by the next read.
       if (job.status === 'queued') {
-        const ready: AuditExport = {
+        job = {
           ...job,
           status: 'ready',
           signature: 'MEUCIQDx3sYk8b',
-          expires_at: daysFromNow(7),
+          expires_at: daysFromNow(1),
           updated_at: new Date().toISOString(),
         };
-        exports.set(job.id, ready);
-        return HttpResponse.json(ready);
+        exports.set(job.id, job);
       }
       return HttpResponse.json(job);
+    }),
+    http.get('*/v1/audit/exports/:id/file', ({ params }) => {
+      const job = exports.get(String(params.id));
+      if (job?.status !== 'ready') return problem(409, 'conflict', 'The export is not ready.');
+      return new HttpResponse(new Blob([`seq,action\r\n1,${job.format}\r\n`]), {
+        headers: { 'Content-Type': 'application/octet-stream' },
+      });
     }),
     http.get('*/v1/security-events', ({ request }) => {
       const url = new URL(request.url);

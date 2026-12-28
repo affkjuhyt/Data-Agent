@@ -465,7 +465,9 @@ async def put_members(
                 "UC-11-08 E1: assign another steward before removing the last one.",
             )
 
-        removed = [r for k, r in manual.items() if k not in wanted]
+        # A lapsed membership grants nothing and stays as its history: the list sent is the
+        # memberships in force, and renewing one is sending it again with a later valid_until.
+        removed = [r for k, r in manual.items() if k not in wanted and k in current]
         if removed:
             await session.execute(
                 delete(org.DataSpaceMember).where(

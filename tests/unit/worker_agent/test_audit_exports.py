@@ -9,7 +9,12 @@ import json
 import uuid
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from openpyxl import load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
+from services.worker_agent import audit_exports
 from services.worker_agent.audit_exports import (
     COLUMNS,
     SigningKeyMissing,
@@ -18,6 +23,7 @@ from services.worker_agent.audit_exports import (
     verify,
     write_file,
 )
+from services.worker_agent.exports import safe
 
 pytestmark = [pytest.mark.unit]
 
@@ -59,6 +65,38 @@ def test_a_jsonl_file_is_one_object_per_row_in_column_order() -> None:
     assert [json.loads(line)["seq"] for line in lines] == [7, 8]
     assert list(json.loads(lines[0])) == list(COLUMNS)
     assert json.loads(lines[0])["after"] == {"note": "=HYPERLINK(1)", "rows": 3}
+
+
+def _sheet(body: bytes) -> list[tuple[object, ...]]:
+    return list(load_workbook(io.BytesIO(body), read_only=True).active.iter_rows(values_only=True))
+
+
+def test_an_xlsx_has_the_log_columns_numbers_as_numbers_and_no_formula() -> None:
+    rows = _sheet(write_file("xlsx", [_row(action="=cmd|'/c calc'!A1"), _row(seq=8)]))
+    assert rows[0] == COLUMNS
+    got = dict(zip(COLUMNS, rows[1], strict=True))
+    assert got["seq"] == 7 and rows[2][COLUMNS.index("seq")] == 8
+    assert str(got["action"]).startswith("'=")
+    assert json.loads(str(got["after"])) == {"note": "=HYPERLINK(1)", "rows": 3}
+
+
+@given(st.text())
+def test_any_text_a_row_holds_still_makes_a_workbook_that_keeps_it(text: str) -> None:
+    # openpyxl refused a whole workbook over one control character in one cell.
+    rows = _sheet(write_file("xlsx", [_row(action=text)]))
+    kept = ILLEGAL_CHARACTERS_RE.sub("", str(safe(text)))
+    assert (rows[1][COLUMNS.index("action")] or "") == kept.replace("\r\n", "\n").replace(
+        "\r", "\n"
+    )
+
+
+def test_an_xlsx_too_long_for_one_worksheet_fails_rather_than_open_cut_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(audit_exports, "XLSX_ROWS", 2)
+    with pytest.raises(audit_exports.exports.ExportFailed):
+        write_file("xlsx", [_row(), _row(seq=8)])
+    assert len(_sheet(write_file("xlsx", [_row()]))) == 2
 
 
 def test_an_empty_export_is_still_a_file_with_its_header() -> None:

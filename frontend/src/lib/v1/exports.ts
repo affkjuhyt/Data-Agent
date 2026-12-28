@@ -1,12 +1,13 @@
-import { api, ok } from './client';
+import { downloadBlob } from '../csv';
+import { api, ok, pathId, v1Blob } from './client';
 import type { components } from './schema';
 
 /*
  * Xuất kết quả (UC-01-06): POST /v1/answers/{id}/exports answers 202 with an export job that a
- * worker builds; GET /v1/exports/{id} gives a signed download_url once `ready` (A1.1: downloads
- * are signed, expiring links, never bytes in the API) and audits it. Detail rows with personal
- * data stop at `waiting_approval` until someone approves in the inbox (BR-85). The turn's Tệp tab
- * follows the jobs through GET /v1/answers/{id}/exports.
+ * worker builds. Its file is streamed by GET /v1/exports/{id}/file to its requester alone, and
+ * each download is audited (AC-01-06-05). Detail rows with personal data stop at
+ * `waiting_approval` until someone approves in the inbox (BR-85). The turn's Tệp tab follows the
+ * jobs through GET /v1/answers/{id}/exports.
  */
 
 export type ExportJob = components['schemas']['ExportView'];
@@ -27,9 +28,8 @@ export const listAnswerExports = (answerId: string) =>
     api.GET('/v1/answers/{id}/exports', { params: { path: { id: answerId } } }),
   );
 
-/** A signed link to a ready export's file (each one handed out is audited). */
-export async function exportDownloadUrl(id: string): Promise<string> {
-  const job = await ok<ExportJob>(api.GET('/v1/exports/{id}', { params: { path: { id } } }));
-  if (!job.download_url) throw new Error('Tệp chưa sẵn sàng để tải.');
-  return job.download_url;
+/** Saves a ready export's file; each download is audited, so it is fetched at the click. */
+export async function downloadExport(job: Pick<ExportJob, 'id' | 'format'>): Promise<void> {
+  const blob = await v1Blob(`/exports/${pathId(job.id)}/file`);
+  downloadBlob(`xuat-ket-qua-${job.id}.${job.format}`, blob);
 }

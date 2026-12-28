@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -27,7 +28,7 @@ import {
   type DsrItem,
   type DsrRequest,
 } from '../../lib/v1/adminAccess';
-import { csvCell } from '../../lib/csv';
+import { downloadCsv } from '../../lib/csv';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateDsrDialog, DSR_KINDS } from './CreateDsrDialog';
 import { dayMonth } from './format';
@@ -92,7 +93,7 @@ function DsrList() {
   );
 
   return (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Quyền riêng tư']}
@@ -104,7 +105,7 @@ function DsrList() {
         }
         actions={create}
       />
-      <div className="px-da-3xl pt-da-xl">
+      <div className="flex min-h-0 flex-1 flex-col px-da-3xl pt-da-xl pb-da-xl">
         <AsyncRegion
           state={list}
           what="yêu cầu của chủ thể dữ liệu"
@@ -119,9 +120,9 @@ function DsrList() {
           }
         >
           {() => (
-            <div className="flex flex-col gap-da-lg">
+            <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
               <TableToolbar view={view} placeholder="Tìm yêu cầu…" searchLabel="Tìm yêu cầu" />
-              <Table className="w-full border-collapse">
+              <Table fill className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
                     <SortableTh
@@ -253,17 +254,11 @@ function DsrDetail({ id }: { id: string }) {
       ['Nơi', 'Loại', 'Xoá được?'],
       ...d.items.map((i) => [i.location_label, i.kind_label, deletableText(i)]),
     ];
-    const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${d.code}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`${d.code}.csv`, rows);
   };
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <AsyncRegion state={dsr} what="yêu cầu" skeletonRows={5}>
         {(d) => {
           const openReq = d.status !== 'done' && d.status !== 'rejected';
@@ -319,8 +314,8 @@ function DsrDetail({ id }: { id: string }) {
                   <Notice tone="error">{execute.error.message}</Notice>
                 </div>
               )}
-              <div className="flex min-h-0 flex-1">
-                <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
+              <div className={SIDE_PANEL_ROW}>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
                   <h2 className="text-foreground da-heading-3">
                     Agent tìm thấy dữ liệu của người này ở
                   </h2>
@@ -339,7 +334,7 @@ function DsrDetail({ id }: { id: string }) {
                     />
                   )}
                 </div>
-                <aside className="flex w-[320px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
+                <SidePanel className="w-[320px]">
                   <h2 className="text-foreground da-heading-3">Trả lời khách hàng</h2>
                   <p className="text-foreground da-body-small">
                     Sau khi xoá, hệ thống soạn thư trả lời nêu phần đã xoá và phần phải giữ kèm căn
@@ -348,7 +343,7 @@ function DsrDetail({ id }: { id: string }) {
                   <p className="text-muted-foreground da-caption">
                     UC-11-06 · xoá cần hai người: người xử lý và Pháp chế
                   </p>
-                </aside>
+                </SidePanel>
               </div>
               <ConfirmDialog
                 open={confirming}
@@ -417,9 +412,9 @@ function FoundItemsTable({
     pageSize: 50,
   });
   return (
-    <div className="flex flex-col gap-da-lg">
+    <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
       <TableToolbar view={view} placeholder="Tìm nơi lưu…" searchLabel="Tìm nơi lưu" />
-      <Table className="w-full border-collapse">
+      <Table fill className="w-full border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
             <SortableTh view={view} className="w-[40px] px-da-lg py-da-md">

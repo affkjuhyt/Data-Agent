@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy import Select, func, or_, select, text, update
 
 from libs.dataagent_db import uuid7
@@ -28,6 +29,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.export_files import file_response, open_in_org
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -49,7 +51,6 @@ from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
 from services.api.modules.inbox.public import hitl_requested
 from services.api.modules.qa import progress, review, scope
 from services.api.modules.qa.answer_trust import answer_view
-from services.api.modules.qa.export_storage import export_links
 from services.api.modules.qa.questions import insert_question
 from services.api.modules.qa.schemas import (
     AnswerView,
@@ -1293,9 +1294,22 @@ async def list_answer_exports(
             .order_by(qa.ExportJob.created_at.desc(), qa.ExportJob.id.desc())
             .limit(EXPORT_LIST_LIMIT)
         )
-        # No link here: every download link handed out goes through GET /v1/exports/{id},
-        # which audits it (AC-01-06-05).
+        # The file is fetched from GET /v1/exports/{id}/file, which audits each download.
         return ExportList(items=[_export_view(row) for row in rows])
+
+
+async def _own_export(
+    session: Any, export_id: uuid.UUID, principal: Principal, data_space: uuid.UUID
+) -> qa.ExportJob:
+    # BR-86: only the person who exported sees the job or fetches the file.
+    export: qa.ExportJob | None = await session.scalar(
+        scope.exports_in(principal, data_space).where(
+            qa.ExportJob.id == export_id, qa.ExportJob.requested_by == principal.user_id
+        )
+    )
+    if export is None:
+        raise Problem(404, "not_found", "Export not found.")
+    return export
 
 
 @router.get(
@@ -1304,38 +1318,42 @@ async def list_answer_exports(
     **endpoint("GET", "/v1/exports/{id}", operation_id="getExport"),
 )
 async def get_export(
-    export_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace, request: Request
+    export_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> ExportView:
     async with transaction(ROLE, principal) as session:
-        # BR-86: only the person who exported can fetch the file.
-        export = await session.scalar(
-            scope.exports_in(principal, data_space).where(
-                qa.ExportJob.id == export_id, qa.ExportJob.requested_by == principal.user_id
-            )
-        )
-        if export is None:
-            raise Problem(404, "not_found", "Export not found.")
-        view = _export_view(export)
-        if view.status == "expired":
-            raise Problem(410, "gone", "The download link has expired (BR-86).")
-        key = export.object_key
-        # The worker writes da-exports/{org_id}/{job_id}.{ext}; a key outside the caller's
-        # organisation is never signed, whatever the row says.
-        if export.status == "ready" and key and key.startswith(f"{principal.org_id}/"):
-            links = getattr(request.app.state, "export_links", None) or export_links()
-            view.download_url = await links.sign(key)
-            if view.download_url is not None:
-                # AC-01-06-05: every download link handed out is in the audit log.
-                scope.audit(
-                    session,
-                    qa.Outbox,
-                    principal,
-                    action="export.download_link_issued",
-                    object_kind="export_job",
-                    object_id=export.id,
-                    after={"format": export.format, "row_count": export.row_count},
-                )
+        view = _export_view(await _own_export(session, export_id, principal, data_space))
+    if view.status == "expired":
+        raise Problem(410, "gone", "The export has expired (BR-86).")
     return view
+
+
+@router.get(
+    "/v1/exports/{id}/file",
+    response_class=StreamingResponse,
+    **endpoint("GET", "/v1/exports/{id}/file", operation_id="downloadExport"),
+)
+async def download_export(
+    export_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace, request: Request
+) -> StreamingResponse:
+    async with transaction(ROLE, principal) as session:
+        export = await _own_export(session, export_id, principal, data_space)
+        status = _export_view(export).status
+        if status == "expired":
+            raise Problem(410, "gone", "The export has expired (BR-86).")
+        if status != "ready":
+            raise Problem(409, "conflict", f"The export is {status}, not ready.")
+        # AC-01-06-05: every download is in the audit log; one whose file does not open is not.
+        scope.audit(
+            session,
+            qa.Outbox,
+            principal,
+            action="export.downloaded",
+            object_kind="export_job",
+            object_id=export.id,
+            after={"format": export.format, "row_count": export.row_count},
+        )
+        chunks = await open_in_org(request, principal.org_id, export.object_key)
+    return file_response(chunks, str(export.object_key))
 
 
 # ─── receipts and replays ───

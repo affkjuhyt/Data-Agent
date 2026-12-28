@@ -5,7 +5,7 @@ and an analyst who lacks it."""
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +15,7 @@ import pytest
 
 from services.api.app import create_app
 from services.api.config import Settings
+from services.api.kernel.problems import Problem
 
 from .conftest import Seed
 
@@ -82,8 +83,10 @@ class _Tokens:
         return {"sub": token, "org_id": str(self.org_id)}
 
 
-def client(org: Org, who: str = "kc-ac06") -> httpx.AsyncClient:
+def client(org: Org, who: str = "kc-ac06", files: Any = None) -> httpx.AsyncClient:
     app = create_app(Settings(), token_verifier=_Tokens(org.id))
+    # The export store a deploy sets from MINIO_URL (kernel/export_files.py).
+    app.state.export_files = files
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://api",
@@ -295,3 +298,120 @@ async def test_br_138_parallel_exports_cannot_all_slip_under_the_threshold(
         )
     # 1 row each: at most two fit under 2 rows a day, whatever the interleaving.
     assert sorted(r.json()["status"] for r in answers).count("queued") == 2
+
+
+class _Files:
+    def __init__(self) -> None:
+        self.opened: list[str] = []
+
+    async def open(self, key: str) -> AsyncIterator[bytes]:
+        self.opened.append(key)
+
+        async def chunks() -> AsyncIterator[bytes]:
+            yield b"seq,action\r\n"
+            yield b"1,query.executed\r\n"
+
+        return chunks()
+
+
+@pytest.mark.req("AC-01-06-05")
+async def test_br_86_a_ready_export_is_downloaded_by_its_requester_only_and_each_download_is_logged(
+    seed: Seed, audit_db: AuditDb
+) -> None:
+    org = build(seed)
+    second = seed.row(
+        "org.app_user", org_id=org.id, external_id="kc-ac07", username="ac07", display_name="KT 2"
+    )
+    role = seed.row(
+        "org.role", org_id=org.id, code="AC07", name="Kiểm toán", capabilities=["audit_read"]
+    )
+    seed.row("org.user_role", org_id=org.id, user_id=second, role_id=role, source="manual")
+    audit_db.log(org.id, "query.executed", org.controller)
+    files = _Files()
+
+    def downloads() -> int:
+        return audit_db.one(
+            "SELECT count(*) FROM audit.audit_log WHERE org_id = %s AND action = 'export.downloaded'",
+            org.id,
+        )
+
+    async with client(org, files=files) as c:
+        made = await c.post("/v1/audit:export", json={"filters": {}, "format": "xlsx"})
+        assert made.status_code == 202, made.text
+        job, where = made.json()["id"], made.headers["Location"]
+        assert (await c.get(where)).json()["format"] == "xlsx"
+        assert (await c.get(f"{where}/file")).status_code == 409
+
+        key = f"{org.id}/audit/{job}.xlsx"
+        audit_db.one(
+            "UPDATE audit.export_job SET status = 'ready', object_key = %s, signature = 'v1;x',"
+            " expires_at = now() + interval '1 day' WHERE id = %s RETURNING id",
+            key,
+            job,
+        )
+        # Reading the job, as the screen does while it waits, opens and logs nothing.
+        for _ in range(3):
+            ready = (await c.get(where)).json()
+        assert ready["status"] == "ready" and "object_key" not in ready
+        assert "download_url" not in ready and files.opened == [] and downloads() == 0
+
+        got = await c.get(f"{where}/file")
+        assert got.status_code == 200, got.text
+        assert got.content == b"seq,action\r\n1,query.executed\r\n"
+        assert got.headers["content-type"].startswith("application/vnd.openxmlformats")
+        assert got.headers["content-disposition"] == f'attachment; filename="{job}.xlsx"'
+        assert files.opened == [key] and downloads() == 1
+        await c.get(f"{where}/file")
+        assert downloads() == 2
+
+    # Someone else with audit_read sees the job, never its file.
+    async with client(org, "kc-ac07", files=files) as c:
+        assert (await c.get(where)).status_code == 200
+        theirs = await c.get(f"{where}/file")
+    assert theirs.status_code == 403 and len(files.opened) == 2
+
+    # A key outside the organisation is never opened; a job past its expiry reads expired.
+    audit_db.one(
+        "UPDATE audit.export_job SET object_key = %s WHERE id = %s RETURNING id",
+        f"{uuid.uuid4()}/audit/x.csv",
+        job,
+    )
+    async with client(org, files=files) as c:
+        assert (await c.get(f"{where}/file")).status_code == 404
+        audit_db.one(
+            "UPDATE audit.export_job SET object_key = %s, expires_at = now() - interval '1 minute'"
+            " WHERE id = %s RETURNING id",
+            key,
+            job,
+        )
+        assert (await c.get(where)).json()["status"] == "expired"
+        assert (await c.get(f"{where}/file")).status_code == 410
+    assert len(files.opened) == 2 and downloads() == 2
+
+
+async def test_a_file_the_store_cannot_open_is_not_logged_as_downloaded(
+    seed: Seed, audit_db: AuditDb
+) -> None:
+    class Gone:
+        async def open(self, key: str) -> AsyncIterator[bytes]:
+            raise Problem(410, "gone", "The export's file is no longer kept (BR-86).")
+
+    org = build(seed)
+    audit_db.log(org.id, "query.executed", org.controller)
+    async with client(org, files=Gone()) as c:
+        made = await c.post("/v1/audit:export", json={"filters": {}})
+        job, where = made.json()["id"], made.headers["Location"]
+        audit_db.one(
+            "UPDATE audit.export_job SET status = 'ready', object_key = %s, signature = 'v1;x',"
+            " expires_at = now() + interval '1 day' WHERE id = %s RETURNING id",
+            f"{org.id}/audit/{job}.csv",
+            job,
+        )
+        assert (await c.get(f"{where}/file")).status_code == 410
+    assert (
+        audit_db.one(
+            "SELECT count(*) FROM audit.audit_log WHERE org_id = %s AND action = 'export.downloaded'",
+            org.id,
+        )
+        == 0
+    )

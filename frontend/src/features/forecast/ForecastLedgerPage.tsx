@@ -9,7 +9,7 @@ import { Checkbox } from '../../design-system/Checkbox';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
 import { StatusChip } from '../../design-system/StatusChip';
-import { csvCell } from '../../lib/csv';
+import { csvCell, downloadCsv } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import {
   formatWhole,
@@ -24,7 +24,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LedgerChart, LedgerLegend } from './FuelCharts';
 import { dayMonthPadded, dayMonthTime, dayMonthYear, FollowScheduleButton } from './fuelParts';
-import { DataTable, downloadCsv, Stat, type Column } from './parts';
+import { DataTable, Stat, type Column } from './parts';
 
 /*
  * "P15 · Sổ dự báo" (2424:15221, UC-15-08, SCR-71): the post-period bulletin on the web. Every

@@ -10,7 +10,7 @@ import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { useToast } from '../../design-system/Toast';
-import { csvCell } from '../../lib/csv';
+import { csvCell, downloadCsv } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import {
   addForecastToSession,
@@ -30,7 +30,7 @@ import {
 import { useV1 } from '../../lib/v1/useV1';
 import { cutoffShort, ForecastChart, ForecastLegend } from './ForecastChart';
 import { NoForecastModel } from './NoForecastModel';
-import { DataTable, downloadCsv, type Column } from './parts';
+import { DataTable, type Column } from './parts';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
 import { parseNumber } from '../../lib/formatVN';

@@ -367,7 +367,19 @@
    "group": "Hỏi đáp",
    "method": "GET",
    "path": "/v1/exports/{id}",
-   "summary": "Trạng thái và liên kết tải (24 giờ)",
+   "summary": "Trạng thái một bản xuất (tệp giữ 24 giờ)",
+   "use_cases": [
+    "01-06"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "GET",
+   "path": "/v1/exports/{id}/file",
+   "summary": "Tải tệp của bản xuất",
    "use_cases": [
     "01-06"
    ],
@@ -4750,7 +4762,7 @@
    "group": "Kiểm toán",
    "method": "POST",
    "path": "/v1/audit:export",
-   "summary": "Xuất CSV có chữ ký; quá 100.000 dòng cần duyệt",
+   "summary": "Xuất CSV, JSONL hoặc Excel có chữ ký; quá 100.000 dòng cần duyệt",
    "use_cases": [
     "11-03"
    ],
@@ -4763,6 +4775,18 @@
    "method": "GET",
    "path": "/v1/audit/exports/{id}",
    "summary": "Trạng thái một bản xuất nhật ký",
+   "use_cases": [
+    "11-03"
+   ],
+   "capability": [
+    "audit_read"
+   ]
+  },
+  {
+   "group": "Kiểm toán",
+   "method": "GET",
+   "path": "/v1/audit/exports/{id}/file",
+   "summary": "Tải tệp một bản xuất nhật ký",
    "use_cases": [
     "11-03"
    ],

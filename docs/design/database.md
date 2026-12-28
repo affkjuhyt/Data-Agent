@@ -135,6 +135,10 @@ lỗi thì bước duyệt cũng rollback.
 `ready`/`failed`; không đổi người duyệt, chỉ bản `ready` mới ghi `object_key`, `signature`, `expires_at`.
 `signature` là HMAC-SHA256 trên SHA-256 của tệp, khoá theo tổ chức dẫn từ `AUDIT_EXPORT_SIGNING_KEY`; thiếu khoá
 thì bản xuất `failed`.
+`format` là `csv`, `jsonl` hoặc `xlsx` (một sheet `audit_log`, ô qua `exports.safe`; quá 1.048.575 dòng thì
+`failed`, xuất CSV). Tệp tải qua `GET /v1/audit/exports/{id}/file`: chỉ người yêu cầu, job `ready`; api stream tệp
+(`kernel/export_files.py`, chung với bản xuất câu trả lời; khoá phải nằm dưới `{org_id}/`) và ghi
+`export.downloaded` mỗi lần tải; job quá `expires_at` đọc là `expired` và trả 410.
 
 ### 4.3 Chủ thể DSR
 

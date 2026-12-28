@@ -29258,7 +29258,7 @@
      "not_null": true,
      "default": "'csv'",
      "unique": false,
-     "comment": "csv, jsonl",
+     "comment": "csv, jsonl, xlsx",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -29403,7 +29403,7 @@
    "constraints": [
     {
      "kind": "check",
-     "sql": "CHECK (format IN ('csv','jsonl'))"
+     "sql": "CHECK (format IN ('csv','jsonl','xlsx'))"
     },
     {
      "kind": "check",

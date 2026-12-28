@@ -20,7 +20,8 @@ import datetime
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy import Select, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +30,7 @@ from libs.dataagent_db.models import audit
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.export_files import file_response, open_in_org
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -306,6 +308,13 @@ async def export_audit_log(
     return ExportAccepted(id=job.id, status=status, row_count=int(row_count))
 
 
+def _job_view(job: audit.ExportJob) -> ExportJobView:
+    view = ExportJobView.model_validate(job)
+    if job.expires_at is not None and job.expires_at <= datetime.datetime.now(datetime.UTC):
+        view.status = "expired"
+    return view
+
+
 @router.get(
     "/v1/audit/exports/{id}",
     response_model=ExportJobView,
@@ -318,7 +327,37 @@ async def get_audit_export(
         job = await session.get(audit.ExportJob, job_id)
         if job is None:
             raise Problem(404, "not_found", "No such export.")
-        return ExportJobView.model_validate(job)
+        return _job_view(job)
+
+
+@router.get(
+    "/v1/audit/exports/{id}/file",
+    response_class=StreamingResponse,
+    **endpoint("GET", "/v1/audit/exports/{id}/file", operation_id="downloadAuditExport"),
+)
+async def download_audit_export(
+    principal: CurrentPrincipal, job_id: Annotated[uuid.UUID, Path(alias="id")], request: Request
+) -> StreamingResponse:
+    async with transaction(ROLE, principal) as session:
+        job = await session.get(audit.ExportJob, job_id)
+        if job is None:
+            raise Problem(404, "not_found", "No such export.")
+        if job.requested_by != principal.user_id:
+            raise Problem(403, "policy_denied", "Only its requester downloads an export (BR-86).")
+        status = _job_view(job).status
+        if status == "expired":
+            raise Problem(410, "gone", "The export has expired (BR-86).")
+        if status != "ready":
+            raise Problem(409, "conflict", f"The export is {status}, not ready.")
+        # AC-01-06-05: every download is logged; a file that does not open rolls the row back.
+        _record(
+            session,
+            principal,
+            "export.downloaded",
+            {"export_job_id": str(job.id), "format": job.format},
+        )
+        chunks = await open_in_org(request, principal.org_id, job.object_key)
+    return file_response(chunks, str(job.object_key))
 
 
 @router.get(

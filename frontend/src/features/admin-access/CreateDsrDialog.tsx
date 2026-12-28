@@ -6,7 +6,7 @@ import { createDsr, type DsrKind } from '../../lib/v1/adminAccess';
 import { useV1Mutation } from '../../lib/v1/useV1';
 import { addDays, dayMonth, isoDay } from './format';
 import { Dialog } from '../../design-system/Dialog';
-import { DateField } from '../../design-system/DateField';
+import { DatePicker } from '../../design-system/DatePicker';
 
 /*
  * "Hộp thoại · createDSR" (2095:8857): kind, subject, the day the request was received and the
@@ -99,7 +99,7 @@ export function CreateDsrDialog({
         />
       </Field>
       <Field label="Ngày nhận">
-        <DateField
+        <DatePicker
           label="Ngày nhận"
           className="w-full"
           value={received}

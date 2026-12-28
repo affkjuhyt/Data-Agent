@@ -14,6 +14,7 @@ from typing import Any
 
 import psycopg2
 import pytest
+from openpyxl import load_workbook
 
 from services.worker_agent import audit_exports, storage
 from services.worker_agent.main import HANDLERS, run_once, sources
@@ -153,6 +154,31 @@ async def test_a_jsonl_export_and_one_without_a_key(
     await _drain()
     # No file leaves without its signature.
     assert audit_db.state(unsigned) == ("failed", None, None, None)
+
+
+async def test_an_xlsx_export_is_a_signed_workbook_of_the_log_rows(
+    seed: Seed, audit_db: AuditDb, store: MemoryStore
+) -> None:
+    org = _org(seed)
+    first = audit_db.log(org, "query.executed", {"sql": "=1+1"})
+    last = audit_db.log(org, "source.created")
+    job = audit_db.job(org, {"to_seq": last}, format="xlsx")
+    audit_db.requested(org, job)
+    await _drain()
+    status, key, signature, _ = audit_db.state(job)
+    assert (status, key) == ("ready", f"{org}/audit/{job}.xlsx")
+    body, content_type = store.objects[("da-exports", key)]
+    assert content_type == audit_exports.CONTENT_TYPES["xlsx"]
+    assert audit_exports.verify(org, body, signature, KEY.encode())
+    sheet = load_workbook(io.BytesIO(body), read_only=True).active
+    header, *rows = list(sheet.iter_rows(values_only=True))
+    assert header == audit_exports.COLUMNS
+    got = [dict(zip(header, r, strict=True)) for r in rows]
+    assert [(r["seq"], r["action"]) for r in got] == [
+        (first, "query.executed"),
+        (last, "source.created"),
+    ]
+    assert json.loads(str(got[0]["after"])) == {"sql": "=1+1"}
 
 
 async def test_an_export_still_waiting_for_approval_is_not_written(

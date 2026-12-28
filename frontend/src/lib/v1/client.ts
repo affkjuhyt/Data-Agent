@@ -325,12 +325,11 @@ export async function v1Get<T>(path: string, query?: Query): Promise<T> {
   return untyped<T>('GET', path, { query });
 }
 
+/** A file the api streams (an original, an export), on the 60 s deadline of a download. */
+export const v1Blob = (path: string) => untyped<Blob>('GET', path, { parseAs: 'blob', slow: true });
+
 export async function v1GetBlob(path: string): Promise<string> {
-  const blob = await untyped<Blob>('GET', path, {
-    parseAs: 'blob',
-    slow: true,
-  });
-  return URL.createObjectURL(blob);
+  return URL.createObjectURL(await v1Blob(path));
 }
 
 /** POST/PATCH/PUT/DELETE. `ifMatch` carries the ETag read before (A1.5); POST gets an idempotency key. */

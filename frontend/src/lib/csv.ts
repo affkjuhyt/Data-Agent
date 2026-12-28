@@ -23,13 +23,29 @@ export function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-/** Downloads the rows as a CSV file; the BOM makes Excel read the Vietnamese text as UTF-8. */
-export function downloadCsv(fileName: string, rows: unknown[][]): void {
-  const text = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([`﻿${text}`], { type: 'text/csv;charset=utf-8' }));
+/**
+ * Saves a file the page built. The link is put in the document and its URL freed after the click
+ * has been handled: freed at once, on a detached link, Firefox and Safari may cancel the download.
+ * false where Blob URLs do not exist (tests).
+ */
+export function downloadBlob(fileName: string, blob: Blob): boolean {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return true;
+}
+
+/** Saves CSV text, or rows quoted cell by cell with CRLF ends; the BOM makes Excel read UTF-8. */
+export function downloadCsv(fileName: string, content: string | unknown[][]): boolean {
+  const text =
+    typeof content === 'string'
+      ? content
+      : content.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  return downloadBlob(fileName, new Blob(['\ufeff', text], { type: 'text/csv;charset=utf-8' }));
 }

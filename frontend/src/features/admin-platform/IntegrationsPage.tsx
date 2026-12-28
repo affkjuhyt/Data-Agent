@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { SidePanel, SIDE_PANEL_ROW } from '../../design-system/SidePanel';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
@@ -35,7 +36,7 @@ import {
 import { listDataSpaces } from '../../lib/v1/api';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { formatExpiry, pct } from './format';
-import { DateField } from '../../design-system/DateField';
+import { DatePicker } from '../../design-system/DatePicker';
 import { Table } from '../../design-system/Table';
 
 /*
@@ -104,7 +105,7 @@ export default function IntegrationsPage() {
   const active = items.filter((c) => c.status === 'active' || c.status === 'expiring').length;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Tích hợp']}
@@ -119,8 +120,8 @@ export default function IntegrationsPage() {
           </>
         }
       />
-      <div className="flex flex-1 max-[1279px]:flex-col">
-        <div className="min-w-0 flex-1 pl-da-3xl pr-da-2xl pt-da-xl pb-da-3xl">
+      <div className={SIDE_PANEL_ROW}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
           <AsyncRegion
             state={clients}
             what="client"
@@ -133,9 +134,9 @@ export default function IntegrationsPage() {
             }
           >
             {() => (
-              <div className="flex flex-col gap-da-lg">
+              <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
                 <TableToolbar view={view} placeholder="Tìm client…" searchLabel="Tìm client" />
-                <Table className="w-full border-collapse">
+                <Table fill className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground da-caption">
                       <SortableTh
@@ -245,10 +246,7 @@ export default function IntegrationsPage() {
           </AsyncRegion>
         </div>
 
-        <aside
-          aria-label="Sử dụng của client"
-          className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] pb-da-xl max-[1279px]:w-full max-[1279px]:border-l-0 max-[1279px]:border-t"
-        >
+        <SidePanel label="Sử dụng của client" className="pb-da-xl">
           {current && (
             <UsagePanel
               key={current.id}
@@ -269,7 +267,7 @@ export default function IntegrationsPage() {
           <p className="text-muted-foreground da-caption">
             Client không có quyền riêng; mọi lời gọi mang danh tính người dùng thật.
           </p>
-        </aside>
+        </SidePanel>
       </div>
 
       {dialog && (
@@ -589,7 +587,7 @@ function AddDialog({
             ))}
           </fieldset>
           <Field label="Hạn dùng" hint="Tối đa 12 tháng (BR-144).">
-            <DateField
+            <DatePicker
               label="Hạn dùng"
               value={expiresOn}
               min={isoDay(new Date())}

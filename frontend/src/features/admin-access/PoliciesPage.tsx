@@ -58,7 +58,7 @@ function PolicyList() {
   });
 
   return (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         bordered
         breadcrumb={['Quản trị', 'Chính sách dữ liệu']}
@@ -69,7 +69,7 @@ function PolicyList() {
             : undefined
         }
       />
-      <div className="px-da-3xl pt-da-xl">
+      <div className="flex min-h-0 flex-1 flex-col px-da-3xl pt-da-xl pb-da-xl">
         <AsyncRegion
           state={policies}
           what="chính sách"
@@ -84,13 +84,14 @@ function PolicyList() {
           }
         >
           {() => (
-            <div className="flex flex-col gap-da-lg">
+            <div className="flex min-h-0 flex-1 flex-col gap-da-lg">
               <TableToolbar
                 view={view}
                 placeholder="Tìm chính sách…"
                 searchLabel="Tìm chính sách"
               />
               <RecordTable
+                fill
                 view={view}
                 className="w-full border-collapse"
                 rowClassName="border-b border-border align-middle hover:bg-subtle"

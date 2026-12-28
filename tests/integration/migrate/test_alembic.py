@@ -1355,3 +1355,19 @@ def test_a_migrated_cluster_only_appends_to_its_outboxes(admin):
     assert (_one(db, edits), _one(audit, edits)) == (21 * 2, 2)
     _alembic(db, "upgrade", "head")
     assert (_one(db, edits), _one(audit, edits)) == (0, 0)
+
+
+def test_a_migrated_cluster_takes_xlsx_audit_exports(admin):
+    # v3_0111: the format CHECK keeps the name a fresh install gives it and takes xlsx.
+    _fresh(admin, "chain_xlsx", "chain_xlsx_audit")
+    db, audit = _db(admin, "chain_xlsx"), _db(admin, "chain_xlsx_audit")
+    check = (
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+        " WHERE conname = 'export_job_format_check'"
+    )
+    _alembic(db, "upgrade", "head")
+    assert "xlsx" in _one(audit, check)
+    _alembic(db, "downgrade", "v3_0110")
+    assert "xlsx" not in _one(audit, check) and "jsonl" in _one(audit, check)
+    _alembic(db, "upgrade", "head")
+    assert "xlsx" in _one(audit, check)

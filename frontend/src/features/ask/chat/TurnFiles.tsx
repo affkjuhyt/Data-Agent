@@ -6,8 +6,8 @@ import { Button, buttonClass } from '../../../design-system/Button';
 import { StatusChip } from '../../../design-system/StatusChip';
 import { formatDateTime } from '../../../lib/formatVN';
 import {
+  downloadExport,
   exportAnswer,
-  exportDownloadUrl,
   listAnswerExports,
   type ExportJob,
 } from '../../../lib/v1/exports';
@@ -102,10 +102,9 @@ function Row({
   );
 }
 
-/** A job's state as words, and Tải while its link is still to be had. */
+/** A job's state as words, and Tải while its file is still kept. */
 function ExportState({ job }: { job: ExportJob }) {
-  const download = useV1Mutation(exportDownloadUrl, {
-    onSuccess: (url) => window.location.assign(url),
+  const download = useV1Mutation(downloadExport, {
     // A 410 means it expired meanwhile: the list says so once read again.
     onError: () => invalidateV1([exportsKey(job.answer_id ?? undefined)]),
   });
@@ -123,7 +122,7 @@ function ExportState({ job }: { job: ExportJob }) {
         size="sm"
         icon="download"
         loading={download.pending}
-        onClick={() => download.run(job.id)}
+        onClick={() => download.run(job)}
       >
         Tải
       </Button>

@@ -464,7 +464,6 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         hitl_request_id: null,
         expires_at: null,
         created_at: new Date().toISOString(),
-        download_url: null,
       });
       return HttpResponse.json({ id, status: 'queued' }, { status: 202 });
     }),
@@ -481,10 +480,13 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
     }),
     http.get('*/v1/exports/:id', ({ params }) => {
       const job = exports.get(String(params.id));
-      if (!job) return undefined;
-      return HttpResponse.json({
-        ...job,
-        download_url: job.status === 'ready' ? `https://files.local/${job.id}.xlsx` : null,
+      return job ? HttpResponse.json(job) : undefined;
+    }),
+    http.get('*/v1/exports/:id/file', ({ params }) => {
+      const job = exports.get(String(params.id));
+      if (job?.status !== 'ready') return undefined;
+      return new HttpResponse(new Blob([`Bản xuất ${job.id}`]), {
+        headers: { 'Content-Type': 'application/octet-stream' },
       });
     }),
     http.get('*/v1/questions/:id/steps', ({ params }) => {

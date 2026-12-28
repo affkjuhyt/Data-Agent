@@ -1,5 +1,7 @@
+import { downloadBlob } from '../csv';
 import { nameCode } from '../nameCode';
-import { V1Error, type Page, api, ok, okAs, pathId } from './client';
+import { V1Error, type Page, api, ok, okAs, pathId, v1Blob } from './client';
+import { allPages } from './dataPrep';
 import { personNames } from './me';
 import type { components } from './schema';
 import type { AppUser, DataSpace } from './types';
@@ -21,8 +23,6 @@ type Schemas = components['schemas'];
 
 type Uuid = string;
 type Timestamp = string;
-
-const ALL = { page_size: 500 };
 
 /* ─── Người dùng và vai trò (UC-11-01) ───────────────────────────────── */
 
@@ -153,8 +153,8 @@ function readAdminUser(raw: AdminUserWire): AdminUser {
 }
 
 export const listAdminUsers = async () => {
-  const page = await ok<Page<AdminUserWire>>(
-    api.GET('/v1/admin/users', { params: { query: ALL } }),
+  const page = await allPages((query) =>
+    ok<Page<AdminUserWire>>(api.GET('/v1/admin/users', { params: { query } })),
   );
   return { ...page, items: page.items.map(readAdminUser) };
 };
@@ -301,7 +301,9 @@ const readSummary = (raw: DataSpace): DataSpaceSummary => ({
  *  they created with someone else as steward. */
 export const listDataSpaceSummaries = async () => {
   const read = (scope: 'org' | 'mine') =>
-    ok<Page<DataSpace>>(api.GET('/v1/data-spaces', { params: { query: { ...ALL, scope } } }));
+    allPages((page) =>
+      ok<Page<DataSpace>>(api.GET('/v1/data-spaces', { params: { query: { ...page, scope } } })),
+    );
   const page = await read('org').catch((error: unknown) => {
     if (error instanceof V1Error && error.status === 403) return read('mine');
     throw error;
@@ -382,11 +384,13 @@ const readMember = (raw: Schemas['MemberDetail']): DataSpaceMember => {
 };
 
 export const listMembers = async (id: string): Promise<Page<DataSpaceMember>> => {
-  const page = await ok(
-    api.GET('/v1/data-spaces/{id}/members', {
-      params: { path: { id }, query: ALL },
-      headers: inSpace(id),
-    }),
+  const page = await allPages((query) =>
+    ok(
+      api.GET('/v1/data-spaces/{id}/members', {
+        params: { path: { id }, query },
+        headers: inSpace(id),
+      }),
+    ),
   );
   return { ...page, items: page.items.map(readMember) };
 };
@@ -440,11 +444,8 @@ export const listScopeColumns = async (spaceId: string, datasetId: string) => {
  * that need not be the one the user works in.
  */
 export const listSpaceDatasets = (spaceId: string) =>
-  ok(
-    api.GET('/v1/datasets', {
-      params: { query: ALL },
-      headers: { 'X-Data-Space': spaceId },
-    }),
+  allPages((query) =>
+    ok(api.GET('/v1/datasets', { params: { query }, headers: { 'X-Data-Space': spaceId } })),
   );
 
 /* ─── Yêu cầu quyền (UC-11-07) ──────────────────────────────────────── */
@@ -581,7 +582,7 @@ function readAccessRequest(raw: AccessRequestWire, names: AccessRequestNames): A
 
 /** The organisation's people by id; GET /v1/admin/users needs `admin`. */
 const userNames = async () => {
-  const users = await ok(api.GET('/v1/admin/users', { params: { query: ALL } }));
+  const users = await allPages((query) => ok(api.GET('/v1/admin/users', { params: { query } })));
   return new Map(users.items.map((u) => [u.id, u.display_name]));
 };
 
@@ -619,8 +620,10 @@ const accessRequestNames = async (spaceIds: string[]): Promise<AccessRequestName
 export const listAccessRequests = async (
   query: { status?: AccessRequestStatus; data_space_id?: string } = {},
 ): Promise<Page<AccessRequest>> => {
-  const page = await ok<Page<AccessRequestWire>>(
-    api.GET('/v1/access-requests', { params: { query: { ...ALL, ...query } } }),
+  const page = await allPages((paging) =>
+    ok<Page<AccessRequestWire>>(
+      api.GET('/v1/access-requests', { params: { query: { ...paging, ...query } } }),
+    ),
   );
   const names = await accessRequestNames(page.items.map((r) => r.data_space_id));
   return { ...page, items: page.items.map((r) => readAccessRequest(r, names)) };
@@ -864,8 +867,9 @@ export interface AuditQuery {
   /** An action code, matched exactly (audit.audit_log.action). */
   action?: string;
   outcome?: 'ok' | 'denied' | 'error';
-  /** YYYY-MM-DD, a local day. */
-  date?: string;
+  /** YYYY-MM-DD, local days, both included. */
+  from?: string;
+  to?: string;
   page_token?: string;
 }
 
@@ -918,6 +922,7 @@ const ACTION_TEXT: Record<string, string> = {
   'data_product.retire': 'Ngừng data product',
   'dataset.snapshot_downloaded': 'Tải ảnh chụp bảng dữ liệu',
   'export.download_link_issued': 'Cấp liên kết tải tệp xuất',
+  'export.downloaded': 'Tải tệp xuất',
   'crawl_source.status_changed': 'Đổi trạng thái nguồn thu thập',
   'alert.reopen': 'Mở lại cảnh báo',
 };
@@ -974,16 +979,19 @@ function readAuditEntry(raw: AuditWire, names: Map<string, string>): AuditEntry 
   };
 }
 
-/** The screen's filters as GET /v1/audit's; a day is [local midnight, next midnight). */
+/** A local day's midnight as an instant, `plus` days on. */
+const localMidnight = (day: string, plus = 0) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d + plus).toISOString();
+};
+
+/** The screen's filters as GET /v1/audit's; days are [from's midnight, the midnight after to). */
 function auditFilters(query: AuditQuery): Schemas['AuditFilters'] {
   const filters: Schemas['AuditFilters'] = {};
   if (query.action) filters.action = query.action;
   if (query.outcome) filters.outcome = query.outcome;
-  if (query.date) {
-    const [y, m, d] = query.date.split('-').map(Number);
-    filters.from = new Date(y, m - 1, d).toISOString();
-    filters.to = new Date(y, m - 1, d + 1).toISOString();
-  }
+  if (query.from) filters.from = localMidnight(query.from);
+  if (query.to) filters.to = localMidnight(query.to, 1);
   return filters;
 }
 
@@ -1015,13 +1023,12 @@ export const searchAudit = async (query: AuditQuery): Promise<Page<AuditEntry>> 
  * taken by one person in a day the job waits in waiting_approval for a second person with
  * audit_read, who approves it in the inbox (BR-138).
  */
-export const exportAudit = (query: AuditQuery) =>
+export type AuditExportFormat = NonNullable<Schemas['ExportIn']['format']>;
+
+export const exportAudit = ({ query, format }: { query: AuditQuery; format: AuditExportFormat }) =>
   ok<Schemas['ExportAccepted']>(
     api.POST('/v1/audit:export', {
-      body: {
-        filters: auditFilters(query),
-        format: 'csv',
-      } satisfies Schemas['ExportIn'],
+      body: { filters: auditFilters(query), format } satisfies Schemas['ExportIn'],
     }),
   );
 
@@ -1032,6 +1039,12 @@ export type AuditExport = Omit<Schemas['ExportJobView'], 'filters'> & {
 
 export const getAuditExport = (id: string) =>
   ok<AuditExport>(api.GET('/v1/audit/exports/{id}', { params: { path: { id } } }));
+
+/** Saves a ready export's file, its requester's alone (BR-86); each download is logged. */
+export async function downloadAuditExport(job: Pick<AuditExport, 'id' | 'format'>) {
+  const blob = await v1Blob(`/audit/exports/${pathId(job.id)}/file`);
+  downloadBlob(`nhat-ky-kiem-toan-${job.id}.${job.format}`, blob);
+}
 
 /** Recomputes the hash chain; a break is also recorded as a security event. */
 export const verifyAuditChain = () =>
@@ -1155,7 +1168,7 @@ const readDsr = (
  */
 export const listDsr = async (): Promise<Page<DsrRequest>> => {
   const [page, names] = await Promise.all([
-    ok(api.GET('/v1/dsr', { params: { query: ALL } })),
+    allPages((query) => ok(api.GET('/v1/dsr', { params: { query } }))),
     userNames().catch(() => new Map<string, string>()),
   ]);
   return { ...page, items: page.items.map((d) => readDsr(d, names)) };

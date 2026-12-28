@@ -71,7 +71,7 @@ class VerifyResult(BaseModel):
 
 class ExportIn(BaseModel):
     filters: AuditFilters
-    format: Literal["csv", "jsonl"] = "csv"
+    format: Literal["csv", "jsonl", "xlsx"] = "csv"
 
 
 class ExportAccepted(BaseModel):
@@ -84,7 +84,8 @@ class ExportAccepted(BaseModel):
 
 
 class ExportJobView(BaseModel):
-    """ExportJob (A3). object_key stays inside: the file is fetched by a signed link, not a path."""
+    """ExportJob (A3); `expired` is read from expires_at. object_key stays inside: the requester
+    downloads the file from GET /v1/audit/exports/{id}/file."""
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -377,9 +377,12 @@ lời đó do chính người gọi yêu cầu, mới nhất trước, tối đa
 được thì 404. `GET /v1/exports/{id}` trả một job của người gọi. Cả hai route đọc job qua `qa/routes._export_view`: job
 quá `expires_at` có `status: expired`; route đơn trả 410 cho job đó (BR-86).
 
-Chỉ `GET /v1/exports/{id}` ký `download_url` (15 phút, job `ready` có `object_key` trong tổ chức của người gọi) và ghi
-audit `export.download_link_issued` cho mỗi link (AC-01-06-05). Danh sách không kèm link, nên nút Tải của màn hình đi
-qua route đơn ([ui](ui.md) §5.7).
+Tệp tải qua `GET /v1/exports/{id}/file` (cũng vậy với bản xuất kiểm toán: `GET /v1/audit/exports/{id}/file`, chỉ
+người yêu cầu, người khác 403): api đọc `da-exports` và stream tệp về (`kernel/export_files.py`, khoá phải nằm dưới
+`{org_id}/`, `Content-Disposition: attachment`), vì link ký của MinIO trỏ vào máy trong cụm ([D116](../DECISIONS.md)).
+Job chưa `ready` thì 409, quá hạn hay tệp đã xoá thì 410. Mỗi lần tải ghi audit `export.downloaded` trong giao dịch
+mở tệp, nên tệp không mở được thì không có dòng audit (AC-01-06-05); đọc trạng thái job không ghi gì ([ui](ui.md)
+§5.7).
 
 ## 8. Sự kiện outbox
 

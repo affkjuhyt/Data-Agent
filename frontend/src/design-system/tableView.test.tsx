@@ -84,6 +84,28 @@ describe('table view', () => {
     expect(names).toEqual(['rates', 'countries']);
   });
 
+  it('changes the rows per page from the pager and goes back to the first page', async () => {
+    const many: Row[] = Array.from({ length: 60 }, (_, i) => ({
+      name: `t${String(i).padStart(2, '0')}`,
+      kind: 'table',
+      rows: i,
+    }));
+    function Page() {
+      const view = useTableView(many, {
+        search: (row) => row.name,
+        sorts: [{ id: 'name', value: (row) => row.name }],
+      });
+      return <TablePager view={view} />;
+    }
+    render(<Page />);
+    expect(screen.getByText('1–20 / 60')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    expect(screen.getByText('21–40 / 60')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Số dòng mỗi trang/ }));
+    fireEvent.click(await screen.findByRole('option', { name: '50 / trang' }));
+    expect(screen.getByText('1–50 / 60')).toBeInTheDocument();
+  });
+
   it('settles when rows arrive after the first render, with filters written inline', async () => {
     let renders = 0;
     function Page({ rows }: { rows: Row[] }) {
