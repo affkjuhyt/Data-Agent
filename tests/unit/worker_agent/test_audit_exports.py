@@ -80,14 +80,32 @@ def test_an_xlsx_has_the_log_columns_numbers_as_numbers_and_no_formula() -> None
     assert json.loads(str(got["after"])) == {"note": "=HYPERLINK(1)", "rows": 3}
 
 
+def _visible(text: str) -> str:
+    return ILLEGAL_CHARACTERS_RE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
 @given(st.text())
 def test_any_text_a_row_holds_still_makes_a_workbook_that_keeps_it(text: str) -> None:
-    # openpyxl refused a whole workbook over one control character in one cell.
+    # openpyxl refused a whole workbook over one control character in one cell; an audit row
+    # keeps it, made visible, instead of losing it.
     rows = _sheet(write_file("xlsx", [_row(action=text)]))
-    kept = ILLEGAL_CHARACTERS_RE.sub("", str(safe(text)))
+    kept = str(safe(_visible(text)))
     assert (rows[1][COLUMNS.index("action")] or "") == kept.replace("\r\n", "\n").replace(
         "\r", "\n"
     )
+
+
+@pytest.mark.parametrize("text", ["\x01=1+1", "\x00@SUM(A1)", "\x1f+1"])
+def test_a_control_character_before_a_formula_does_not_uncover_it(text: str) -> None:
+    body = write_file("xlsx", [_row(action=text)])
+    cell = load_workbook(io.BytesIO(body)).active.cell(row=2, column=COLUMNS.index("action") + 1)
+    assert cell.data_type == "s"
+    assert not str(cell.value).startswith(("=", "+", "-", "@"))
+
+
+def test_a_cell_excel_would_cut_fails_rather_than_open_cut_short() -> None:
+    with pytest.raises(audit_exports.exports.ExportFailed):
+        write_file("xlsx", [_row(action="x" * 32_768)])
 
 
 def test_an_xlsx_too_long_for_one_worksheet_fails_rather_than_open_cut_short(

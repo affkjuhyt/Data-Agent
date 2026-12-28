@@ -256,11 +256,29 @@ def write_csv(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
     return out.getvalue().encode("utf-8-sig")
 
 
-def _xlsx_cell(value: Any) -> Any:
+XLSX_CELL_CHARS = 32_767
+
+
+def _xlsx_cell(value: Any, numeric: bool = False) -> Any:
+    """A workbook cell: control characters made visible first (openpyxl refuses them, and dropping
+    them could uncover a formula), then the formula guard; a cell Excel would cut is refused."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
-    # openpyxl refuses the whole workbook over one control character a cell may hold.
-    return ILLEGAL_CHARACTERS_RE.sub("", value) if isinstance(value, str) else value
+    if value is not None and not isinstance(value, int | float):
+        value = ILLEGAL_CHARACTERS_RE.sub(lambda m: f"\\u{ord(m.group()):04x}", str(value))
+    cell = safe(value, numeric, as_number=True)
+    if isinstance(cell, str) and len(cell) > XLSX_CELL_CHARS:
+        raise ExportFailed(
+            f"a cell of {len(cell)} characters does not fit Excel; export csv or jsonl"
+        )
+    return cell
+
+
+def _append(ws: Any, values: list[Any]) -> None:
+    ws.append(values)
+    for cell in ws[ws.max_row]:
+        if isinstance(cell.value, str):
+            cell.data_type = "s"
 
 
 def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
@@ -273,14 +291,12 @@ def write_xlsx(sheets: list[Sheet], footer: list[list[str]]) -> bytes:
         first = False
         assert ws is not None
         ws.title = sheet.title[:31]
-        ws.append([_xlsx_cell(safe(c)) for c in sheet.columns])
+        _append(ws, [_xlsx_cell(c) for c in sheet.columns])
         for row in sheet.rows:
-            ws.append(
-                [_xlsx_cell(safe(v, j in sheet.numeric, as_number=True)) for j, v in enumerate(row)]
-            )
+            _append(ws, [_xlsx_cell(v, j in sheet.numeric) for j, v in enumerate(row)])
         if sheet is sheets[0]:
             for line in footer:
-                ws.append([_xlsx_cell(safe(v)) for v in line])
+                _append(ws, [_xlsx_cell(v) for v in line])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
