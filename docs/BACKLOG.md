@@ -116,6 +116,12 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| PL-41 | lỗi: duyệt yêu cầu quyền cấp vai trò nhỏ nhất chứa quyền xin, nên xin `view_detail` thành steward (AC03), xin `run_agent` thành AC09; `:decide` không kiểm BR-136 | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-1, Q1 |
+| PL-42 | lỗi: yêu cầu `view_detail` không ai duyệt được (cần một người giữ cả `steward` và `compliance`, BR-136 cấm); duyệt hai bước steward rồi Tuân thủ | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-2, Q2 |
+| PL-43 | lỗi: `PUT /v1/data-spaces/{id}/members` thay cả danh sách, không OCC, audit chỉ ghi id dòng đã xoá; thay bằng route từng dòng có `If-Match` | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-6, N-16, Q7 |
+| PL-44 | lỗi: `rewrite_row_scopes` thêm điều kiện phạm vi dòng lên cả bảng không có cột đó | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` D-1, Q8 |
+| PL-45 | lỗi: bốn cờ `data_space.default_policy` (che PII, agent chỉ ghi derived, số đã nộp/hiện tại, kênh ngoài) chỉ được lưu, không nơi nào thực thi | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` D-3, Q9 |
+| PL-46 | lỗi: gán nguồn khi tạo Data Space không có tác dụng (`data_space.sources_assigned` không ai nhận) và tạo dở khi admin không là thành viên | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` D-2, Q10; cùng họ PL-28 |
 | PL-29 | Hợp đồng import-linter: module api chỉ gọi nhau qua `public.py` | api | | todo | `.importlinter` chưa có hợp đồng này |
 | UI-5 | Trả các trường `PROPOSAL` của Quản trị (`lib/v1/adminAccess.ts`, `adminPlatform.ts`) | api | | todo | Màn đang đọc từ mock |
 | UI-6 | Trả các trường `PROPOSAL` của Thu thập (`lib/v1/crawl.ts`) | api | | todo | Màn đang đọc từ mock |
@@ -125,6 +131,14 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-10 | Trả các trường `PROPOSAL` của kỳ, báo cáo, phiên, khám phá (`periods.ts`, `reports.ts`, `sessions.ts`, `explore.ts`) | api | | todo | Màn đang đọc từ mock |
 | UI-11 | Endpoint cho khối chưa vẽ: `/v1/dashboards`, `/v1/me/home`, thay đổi gần đây, tổng trên trang | api | | todo | Trang liệt kê đang đếm `items` của trang 500 |
 | UI-17 | Tab Lịch sử trên mọi trang chi tiết (ai, khi nào, trước/sau) và lịch sử nguồn | api | | chờ quyết định | Theo spec ba vai và lịch sử |
+| PL-47 | Consumer `access_request.*`: mục Chờ bạn cho steward và dự phòng có `due_at`, báo người xin, hết hạn thành `expired`, `POST :cancel`; cấp quyền luôn hai người | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-4, N-15, Q5, Q6; nguồn cho UI-26 |
+| PL-48 | Vòng đời người dùng: cấp phát (JIT hoặc đồng bộ), `PATCH /v1/admin/users/{id}`, gán vai trò tổ chức, `GET /v1/admin/group-mappings`, màn truy cập khẩn cấp | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-11, Q4; đồng bộ AD và mời đang 501 |
+| PL-49 | Chính sách dữ liệu: tạo, sửa, bật từ màn, phiên bản `supersedes_id`, kiểm xung đột, chạy thử có trạng thái, mô phỏng ghép membership và `row_scope` | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` D-5, D-9, D-10, D-11, N-17, Q11, Q12 |
+| PL-50 | Tích hợp: adapter Keycloak (`ClientCredentials`) và OpenBao (`SigningKeys`) cho api, thu hồi client không phụ thuộc IdP (qua outbox), `/mcp` qua Kong, job đặt client `expired` | api | | todo | Spec `docs/specs/2026-12-28-admin-audit.md` H-1, H-2, H-3, H-9; mọi thao tác ghi ở Tích hợp đang 503 |
+| PL-51 | Webhook đủ vòng: danh sách, sửa, xoá, danh mục sự kiện, bộ gửi qua outbox, `API_WEBHOOK_TARGETS` qua inventory | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` H-4, Q16 |
+| PL-55 | Kiểm toán: lọc sự kiện nghiệp vụ/lượt gọi api, `actor_name`, `action_prefix`, `GET /v1/audit/exports`, `PATCH /v1/security-events/{id}`, kiểm chuỗi theo khoảng và job đêm, neo checkpoint ra WORM | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` T-4, T-5, T-7, T-8, T-10, T-11, Q22, Q28 |
+| PL-56 | Yêu cầu chủ thể dữ liệu (UC-11-06): tạo, tìm, duyệt hai người, thực hiện, từ chối, sửa, hạn theo loại, tra theo định danh | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` T-6, T-13, T-14, T-15, T-18, Q23–Q25; `POST /v1/dsr` đang 501 |
+| PL-57 | Kho dữ liệu cá nhân toàn tổ chức, bằng chứng che, `governance.retention_policy` có job và màn | api | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` T-12, T-16, Q26 |
 
 ## 6. Cơ sở dữ liệu
 
@@ -152,6 +166,10 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
 | UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
 | UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
+| UI-37 | Quản trị đợt 0: các sửa không cần quyết định (thành viên, yêu cầu quyền, chính sách, tích hợp, giám sát, vận hành agent) | ui | | todo | Spec `docs/specs/2026-12-28-admin-audit.md` §11 đợt 0 |
+| UI-38 | Quản trị theo quyền: steward vào được (rail lọc theo capability), yêu cầu quyền ở Chờ bạn và trang ba tab | ui | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` N-3, N-14, Q3 |
+| UI-39 | Người dùng, Vai trò & quyền, Thành viên và Cài đặt Data Space theo bố cục mới | ui | | todo | Spec `docs/specs/2026-12-28-admin-audit.md` §9.1, N-7, N-9, N-10, N-18, N-21, D-4; cùng UI-19 |
+| UI-40 | Tích hợp sửa được client và form đủ schema; trang Hệ thống thành tổng quan | ui | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` H-10, H-12, H-13, H-16, Q15, Q27 |
 
 ## 8. Đánh giá
 
@@ -179,6 +197,7 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| PL-54 | lỗi: link ký tải tệp (Excel câu trả lời, ảnh chụp bảng, bản xuất) trỏ host MinIO nội bộ `*.svc.cluster.local`, máy khác không mở được | platform | | chờ quyết định | Spec `docs/specs/2026-12-28-admin-audit.md` T-2, Q20 |
 | PL-38 | Nhãn "đổi gì" (change-digest) tất định trên lịch sử phiên bản semantic model/metric/skill/forecast | platform | | todo | Tham chiếu qModel (`docs/research/qmodel/io-contract-and-tracing.md`: ModelVersionDigestEnum/fillDigest) |
 | PL-39 | Công cụ/connector HTTP ngoài có làm mới token động (secret qua OpenBao) | platform | | todo | Tham chiếu qModel (`docs/research/qmodel/io-contract-and-tracing.md`: fetchDynamicToken/extractByPath) |
 | PL-04 | Backup OpenBao, cảnh báo khi job backup lỗi, drill khôi phục đè cụm thật | platform | | doing | Postgres, MinIO, Qdrant và `make restore-drill` đã có |
@@ -203,3 +222,5 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 | PL-40 | Policy OpenBao theo Data Space: AppRole đọc `tenants/<org>/spaces/<space>/*` thay vì `tenants/*` | platform | | todo | Hôm nay ranh giới Data Space của đường dẫn bí mật chỉ do api giữ (`catalog/common.py`); cần dời đường dẫn hiện có và đổi role `k8s_openbao` |
 | PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `resolver.py:244`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |
+| PL-52 | Ghi `governance.model_usage` cho mỗi lượt gọi LiteLLM; token và lượt gọi model đang luôn 0 | platform | | todo | Spec `docs/specs/2026-12-28-admin-audit.md` H-14; đối chiếu spec nhà cung cấp AI |
+| PL-53 | Giám sát: label `service` theo target, exporter Postgres, PgBouncer, Kafka, Qdrant, MinIO, OpenBao, Keycloak, LiteLLM, vLLM, dcgm, kube-state, blackbox; metric sao lưu; số SLO lên màn | platform | | todo | Spec `docs/specs/2026-12-28-admin-audit.md` H-5, H-6, §9.3; luật cảnh báo ở PL-31 |
