@@ -33,7 +33,7 @@
    "owner_service": "Connector service",
    "content": "Nguồn, bảng, cột, hồ sơ dữ liệu, lịch sử schema, lượt quét, lịch sử chứng nhận dataset hợp nhất, snapshot phiên bản, hợp đồng chất lượng",
    "modules": "P04",
-   "table_count": 9,
+   "table_count": 10,
    "database": "dataagent",
    "intro": ""
   },
@@ -42,7 +42,7 @@
    "owner_service": "Context service",
    "content": "Mô hình ngữ nghĩa, chỉ số và phiên bản, từ đồng nghĩa, ví dụ, thuật ngữ, trang tri thức và phiên bản, khẳng định, ràng buộc số, liên kết, lượt và phát hiện rà soát",
    "modules": "P07",
-   "table_count": 22,
+   "table_count": 25,
    "database": "dataagent",
    "intro": ""
   },
@@ -69,7 +69,7 @@
    "owner_service": "Agent runtime (quản lý agent)",
    "content": "Định nghĩa, cấu hình, công cụ, trigger, triển khai, lượt chạy, bước, bộ nhớ",
    "modules": "P08, P13",
-   "table_count": 11,
+   "table_count": 12,
    "database": "dataagent",
    "intro": ""
   },
@@ -4799,7 +4799,7 @@
      "default": null,
      "unique": false,
      "comment": "Kết nối nguồn dùng; các cột kind, host, port, database_name, conn_options, secret_ref là bản sao của nó; null với REST API và tệp",
-     "fk": "connection",
+     "fk": null,
      "logic_ref": null,
      "pii": false
     },
@@ -6906,6 +6906,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "data_element_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+     "fk": "data_element",
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -6928,6 +6939,11 @@
     {
      "kind": "fk",
      "sql": "FOREIGN KEY (parent_dimension_id) REFERENCES context.semantic_dimension(id)"
+    },
+    {
+     "kind": "fk",
+     "sql": "FOREIGN KEY (data_element_id) REFERENCES context.data_element(id)",
+     "implied": true
     }
    ],
    "indexes": [],
@@ -7031,6 +7047,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "data_element_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+     "fk": "data_element",
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -7057,6 +7084,11 @@
     {
      "kind": "fk",
      "sql": "FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id)"
+    },
+    {
+     "kind": "fk",
+     "sql": "FOREIGN KEY (data_element_id) REFERENCES context.data_element(id)",
+     "implied": true
     }
    ],
    "indexes": [],
@@ -7452,6 +7484,17 @@
      "fk": null,
      "logic_ref": "inbox.proposal",
      "pii": false
+    },
+    {
+     "name": "business_condition_codes",
+     "type": "text[]",
+     "not_null": true,
+     "default": "'{}'",
+     "unique": false,
+     "comment": "logic → context.business_condition.code; hạn định nghiệp vụ nối AND khi biên dịch (DF-28)",
+     "fk": null,
+     "logic_ref": "context.business_condition",
+     "pii": false
     }
    ],
    "common_columns": [
@@ -7500,6 +7543,480 @@
      "expr": "metric_id",
      "where": "status = 'certified'",
      "comment": "để mỗi chỉ số chỉ có một phiên bản đang dùng"
+    }
+   ],
+   "partition": null,
+   "immutable": false,
+   "notes": []
+  },
+  {
+   "schema": "context",
+   "name": "business_condition",
+   "qualified": "context.business_condition",
+   "description": "Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business_condition_version. Mã không đổi sau khi phát hành (DF-28). Use case: UC-07-01.",
+   "use_cases": [
+    "UC-07-01"
+   ],
+   "columns": [
+    {
+     "name": "data_space_id",
+     "type": "uuid",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "code",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Ví dụ KICH_BAN_THUC_TE",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "display_name",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Ví dụ Kịch bản: Thực tế",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "description",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Định nghĩa bằng lời",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "current_version",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Phiên bản đang dùng",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "not_null": true,
+     "default": "'draft'",
+     "unique": false,
+     "comment": "draft, active, retired",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by"
+   ],
+   "constraints": [
+    {
+     "kind": "unique",
+     "sql": "UNIQUE (data_space_id, code)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (status IN ('draft','active','retired'))"
+    }
+   ],
+   "indexes": [],
+   "partition": null,
+   "immutable": false,
+   "notes": []
+  },
+  {
+   "schema": "context",
+   "name": "business_condition_version",
+   "qualified": "context.business_condition_version",
+   "description": "Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận (DF-28). Use case: UC-07-01.",
+   "use_cases": [
+    "UC-07-01"
+   ],
+   "columns": [
+    {
+     "name": "business_condition_id",
+     "type": "uuid",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "FK business_condition",
+     "fk": "business_condition",
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "version",
+     "type": "integer",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "display_name",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "tree",
+     "type": "jsonb",
+     "not_null": true,
+     "default": "'{}'",
+     "unique": false,
+     "comment": "Cây điều kiện: nút {op: and|or|not|leaf, leaf?: {dimension, op, values}, children?: []}",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "not_null": true,
+     "default": "'draft'",
+     "unique": false,
+     "comment": "draft, testing, pending_review, certified, superseded, broken",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "certified_by",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "certified_at",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "valid_from",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "valid_to",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "proposal_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → inbox.proposal",
+     "fk": null,
+     "logic_ref": "inbox.proposal",
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by"
+   ],
+   "constraints": [
+    {
+     "kind": "unique",
+     "sql": "UNIQUE (business_condition_id, version)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (status IN ('draft','testing','pending_review','certified','superseded','broken'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (status NOT IN ('certified','superseded') OR (certified_by IS NOT NULL AND certified_at IS NOT NULL AND valid_from IS NOT NULL))"
+    },
+    {
+     "kind": "fk",
+     "sql": "FOREIGN KEY (business_condition_id) REFERENCES context.business_condition(id)"
+    }
+   ],
+   "indexes": [
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "business_condition_id",
+     "where": "status = 'certified'",
+     "comment": "để mỗi hạn định chỉ có một phiên bản đang dùng"
+    }
+   ],
+   "partition": null,
+   "immutable": false,
+   "notes": [],
+   "common_note": "created_by là tác giả định nghĩa; người duyệt phải khác tác giả, BR-100"
+  },
+  {
+   "schema": "context",
+   "name": "data_element",
+   "qualified": "context.data_element",
+   "description": "Chuẩn kiểu dữ liệu nghiệp vụ dùng lại (DF-36): một chỗ khai miền giá trị (kiểu nền, đơn vị, số lẻ, định dạng, regex, min/max, độ dài, ví dụ) mà dimension/measure/glossary cùng trỏ tới. Agent planner đọc làm từ vựng miền giá trị. Mã không đổi sau khi phát hành. Use case: UC-07-01.",
+   "use_cases": [
+    "UC-07-01"
+   ],
+   "columns": [
+    {
+     "name": "data_space_id",
+     "type": "uuid",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "code",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Ví dụ TIEN_VND",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Ví dụ Số tiền (VND)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "description",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "base_type",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "text, integer, decimal, boolean, date, timestamp, enum",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "unit",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Ví dụ đồng, %, cái",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "decimals",
+     "type": "smallint",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "format",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Định dạng ngày/số",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "min_value",
+     "type": "numeric",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "max_value",
+     "type": "numeric",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "min_length",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "max_length",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "validation_pattern",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Regex kiểm giá trị",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "allowed_values",
+     "type": "text[]",
+     "not_null": true,
+     "default": "'{}'",
+     "unique": false,
+     "comment": "Tập giá trị cho enum",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "example_value",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "not_null": true,
+     "default": "'draft'",
+     "unique": false,
+     "comment": "draft, active, retired",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by"
+   ],
+   "constraints": [
+    {
+     "kind": "check",
+     "sql": "CHECK (base_type IN ('text','integer','decimal','boolean','date','timestamp','enum'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (status IN ('draft','active','retired'))"
+    }
+   ],
+   "indexes": [
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "data_space_id, code",
+     "where": "status <> 'retired'",
+     "comment": null
     }
    ],
    "partition": null,
@@ -9401,7 +9918,7 @@
      "not_null": true,
      "default": null,
      "unique": false,
-     "comment": "Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb",
+     "comment": "Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb|period=2026-W41}}",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -10191,7 +10708,7 @@
    "partition": null,
    "immutable": false,
    "notes": [
-    "CHECK kind trong 8 loại",
+    "CHECK kind trong 9 loại",
     "CHECK action trong tập cố định propose_edit, mark_stale, retire_page, create_page, dismiss, reassign",
     "CHECK dismissed khi và chỉ khi action = 'dismiss', khi đó action_reason không rỗng và có suppressed_until",
     "CHECK resolved, dismissed có resolved_by, resolved_at",
@@ -12274,6 +12791,17 @@
      "default": "'[]'",
      "unique": false,
      "comment": "Mỗi dataset primary lúc trả lời: {dataset_id, last_as_of, expected_as_of, due_at, state}",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "business_condition_version_ids",
+     "type": "uuid[]",
+     "not_null": true,
+     "default": "'{}'",
+     "unique": false,
+     "comment": "Phiên bản hạn định nghiệp vụ đã áp cho số của câu trả lời (DF-28)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -17150,7 +17678,7 @@
    "constraints": [
     {
      "kind": "check",
-     "sql": "CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity'))"
+     "sql": "CHECK (kind IN ('metric_change','synonym','relationship','example','glossary','schema_change','skill_publish','source_authority','writeback','document_validity','feedback_fix','knowledge_page','data_product','forecast_model','pipeline_steps','measure_additivity','data_dictionary','entity','business_condition'))"
     },
     {
      "kind": "check",

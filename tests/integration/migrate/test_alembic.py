@@ -1318,3 +1318,23 @@ def test_a_migrated_cluster_records_audit_requests_and_keeps_its_partitions(admi
     assert _one(audit, insert) is True
     for target in (db, audit):
         assert _one(target, moves) is True
+
+
+def test_a_migrated_cluster_has_a_fresh_installs_column_comments(admin):
+    # v3_0109: three column comments the design's source gives again; downgrade restores v3_0108's.
+    _fresh(admin, "chain_comments", "chain_comments_audit")
+    db = _db(admin, "chain_comments")
+    comment = (
+        "SELECT col_description('{}'::regclass, attnum) FROM pg_attribute "
+        "WHERE attrelid = '{}'::regclass AND attname = '{}'"
+    ).format
+    token = comment("context.knowledge_figure", "context.knowledge_figure", "token")
+    receipt = comment("qa.answer_receipt", "qa.answer_receipt", "business_condition_version_ids")
+    _alembic(db, "upgrade", "head")
+    assert _one(db, token).endswith("|period=2026-W41}}")
+    assert _one(db, receipt) is not None
+    _alembic(db, "downgrade", "v3_0108")
+    assert _one(db, token).endswith("12t_tb")
+    assert _one(db, receipt) is None
+    _alembic(db, "upgrade", "head")
+    assert _one(db, token).endswith("|period=2026-W41}}")

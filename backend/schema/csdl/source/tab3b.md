@@ -585,9 +585,10 @@ Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ li
 | status\_reason | text | Ví dụ trễ quá hạn độ mới, lỗi kết nối |
 | last\_checked\_at | timestamptz |  |
 | db\_version | text | Phiên bản CSDL nguồn đọc được khi kiểm tra |
+| last\_test | jsonb | Kết quả lần kiểm tra kết nối gần nhất theo từng mục {checks: \[{key, title, ok, detail}\], fix: {reason, sql}, latency\_ms}; không có thông báo của driver (UC-04-01, thêm 12/12/2026) |
 | deleted\_at | timestamptz | Xoá mềm |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse','kafka\_cdc','object\_store','file','sftp','sharepoint','rest\_api','other')); CHECK (mode IN ('federated','ingest')); CHECK (mode = 'ingest' OR kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse')); CHECK (authority\_level IN ('level\_1','level\_2','level\_3','reference')); CHECK (status IN ('draft','testing','active','needs\_fix','paused','archived')); CHECK (max\_concurrency BETWEEN 1 AND 64 AND query\_timeout\_s BETWEEN 5 AND 3600); FOREIGN KEY (connection\_id) REFERENCES catalog.connection(id). Chỉ mục: (connection\_id) WHERE deleted\_at IS NULL; (data\_space\_id) WHERE deleted\_at IS NULL; duy nhất (data\_space\_id, name) WHERE deleted\_at IS NULL, để tên của nguồn đã xoá dùng lại được.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse','kafka\_cdc','object\_store','file','sftp','sharepoint','rest\_api','other')); CHECK (mode IN ('federated','ingest')); CHECK (mode = 'ingest' OR kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse')); CHECK (authority\_level IN ('level\_1','level\_2','level\_3','reference')); CHECK (status IN ('draft','testing','active','needs\_fix','paused','archived')); CHECK (max\_concurrency BETWEEN 1 AND 64 AND query\_timeout\_s BETWEEN 5 AND 3600); FOREIGN KEY (connection\_id) REFERENCES catalog.connection(id). Chỉ mục: (data\_space\_id) WHERE deleted\_at IS NULL; duy nhất (data\_space\_id, name) WHERE deleted\_at IS NULL, để tên của nguồn đã xoá dùng lại được; (connection\_id) WHERE deleted\_at IS NULL.
 
 #### catalog.scan\_run
 
@@ -793,6 +794,7 @@ Chiều phân tích (ví dụ vùng, đơn vị, sản phẩm, kênh), có thể
 | parent\_dimension\_id | uuid | Chiều cha trong phân cấp, ví dụ chi nhánh thuộc vùng |
 | value\_index\_enabled | boolean, bắt buộc, mặc định true | Lập chỉ mục giá trị để khớp tên gọi trong câu hỏi |
 | is\_time | boolean, bắt buộc, mặc định false |  |
+| data\_element\_id | uuid | FK data\_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); FOREIGN KEY (entity\_id) REFERENCES context.semantic\_entity(id); FOREIGN KEY (parent\_dimension\_id) REFERENCES context.semantic\_dimension(id).
 
@@ -810,6 +812,7 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 | aggregation | text, bắt buộc | sum, count, count\_distinct, avg, min, max, last |
 | unit | text |  |
 | additivity | text, bắt buộc, mặc định 'full' | full, semi (không cộng theo thời gian), none (BR-117) |
+| data\_element\_id | uuid | FK data\_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (aggregation IN ('sum','count','count\_distinct','avg','min','max','last')); CHECK (additivity IN ('full','semi','none')); FOREIGN KEY (entity\_id) REFERENCES context.semantic\_entity(id).
 
@@ -853,6 +856,7 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 | legal\_basis | text | Căn cứ, ví dụ điều khoản văn bản |
 | change\_note | text | Ví dụ Loại vay nội bộ |
 | status | text, bắt buộc, mặc định 'draft' | draft, testing, pending\_review, certified, superseded, broken |
+| broken\_reason | text | Vì sao phiên bản không chạy được khi status broken (cột bị xoá chưa có cột thay); câu trả lời nêu lại (UC-04-03, thêm 12/12/2026) |
 | certified\_by | uuid |  |
 | certified\_at | timestamptz |  |
 | valid\_from | timestamptz |  |
@@ -864,7 +868,7 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (metric\_id, version
 
 #### context.business\_condition
 
-Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business\_condition\_version. Mã không đổi sau khi phát hành. Use case: UC-07-01.
+Hạn định nghiệp vụ: bộ lọc có tên, dùng lại qua nhiều chỉ số; định nghĩa nằm ở business\_condition\_version. Mã không đổi sau khi phát hành (DF-28). Use case: UC-07-01.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -879,7 +883,7 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 
 #### context.business\_condition\_version
 
-Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận. Use case: UC-07-01.
+Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận (DF-28). Use case: UC-07-01.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -894,7 +898,32 @@ Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. R�
 | valid\_to | timestamptz |  |
 | proposal\_id | uuid | logic → inbox.proposal |
 
-Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: UNIQUE (business\_condition\_id, version); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (business\_condition\_id) REFERENCES context.business\_condition(id). Chỉ mục: duy nhất (business\_condition\_id) WHERE status = 'certified', để mỗi hạn định chỉ có một phiên bản đang dùng. created\_by là tác giả định nghĩa — người duyệt phải khác tác giả (BR-100).
+Cột chung: id, org\_id, created\_at, created\_by (created\_by là tác giả định nghĩa; người duyệt phải khác tác giả, BR-100). Ràng buộc: UNIQUE (business\_condition\_id, version); CHECK (status IN ('draft','testing','pending\_review','certified','superseded','broken')); CHECK (status NOT IN ('certified','superseded') OR (certified\_by IS NOT NULL AND certified\_at IS NOT NULL AND valid\_from IS NOT NULL)); FOREIGN KEY (business\_condition\_id) REFERENCES context.business\_condition(id). Chỉ mục: duy nhất (business\_condition\_id) WHERE status = 'certified', để mỗi hạn định chỉ có một phiên bản đang dùng.
+
+#### context.data\_element
+
+Chuẩn kiểu dữ liệu nghiệp vụ dùng lại (DF-36): một chỗ khai miền giá trị (kiểu nền, đơn vị, số lẻ, định dạng, regex, min/max, độ dài, ví dụ) mà dimension/measure/glossary cùng trỏ tới. Agent planner đọc làm từ vựng miền giá trị. Mã không đổi sau khi phát hành. Use case: UC-07-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| data\_space\_id | uuid, bắt buộc |  |
+| code | text, bắt buộc | Ví dụ TIEN\_VND |
+| name | text, bắt buộc | Ví dụ Số tiền (VND) |
+| description | text |  |
+| base\_type | text, bắt buộc | text, integer, decimal, boolean, date, timestamp, enum |
+| unit | text | Ví dụ đồng, %, cái |
+| decimals | smallint |  |
+| format | text | Định dạng ngày/số |
+| min\_value | numeric |  |
+| max\_value | numeric |  |
+| min\_length | integer |  |
+| max\_length | integer |  |
+| validation\_pattern | text | Regex kiểm giá trị |
+| allowed\_values | text\[\], bắt buộc, mặc định '{}' | Tập giá trị cho enum |
+| example\_value | text |  |
+| status | text, bắt buộc, mặc định 'draft' | draft, active, retired |
+
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (base\_type IN ('text','integer','decimal','boolean','date','timestamp','enum')); CHECK (status IN ('draft','active','retired')). Chỉ mục: duy nhất (data\_space\_id, code) WHERE status <> 'retired'.
 
 #### context.relationship
 
@@ -911,6 +940,7 @@ Quan hệ giữa hai bảng; quan hệ suy ra chỉ dùng sau khi duyệt, ngư�
 | origin | text, bắt buộc, mặc định 'declared' | declared, inferred, manual |
 | overlap\_ratio | numeric(5,4) | Độ trùng giá trị khi suy ra |
 | status | text, bắt buộc, mặc định 'pending\_review' | pending\_review, active, rejected |
+| check\_result | jsonb | Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked\_at; trượt thì không mở đề xuất (AC-07-02-02) |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (cardinality IN ('one\_to\_one','many\_to\_one','one\_to\_many')); CHECK (origin IN ('declared','inferred','manual')); CHECK (status IN ('pending\_review','active','rejected')); CHECK (origin <> 'inferred' OR status <> 'active' OR updated\_by IS NOT NULL).
 
@@ -962,6 +992,7 @@ Câu hỏi mẫu kèm SQL đúng; chỉ dùng làm mẫu khi đã duyệt và c�
 | last\_verified\_at | timestamptz |  |
 | status | text, bắt buộc, mặc định 'draft' | draft, pending\_review, active, stale, rejected |
 | sql\_changed\_by | uuid | logic → org.app\_user; người đặt hoặc sửa SQL gần nhất (khi tạo là created\_by); người xác nhận ví dụ phải khác created\_by và sql\_changed\_by trừ khi tổ chức bật tự duyệt. Khác updated\_by, vốn đổi ở mọi lần sửa |
+| check\_result | jsonb | Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked\_at; trượt thì không mở đề xuất (AC-07-02-02) |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (origin IN ('manual','agent\_suggested','feedback')); CHECK (status IN ('draft','pending\_review','active','stale','rejected')).
 
@@ -1161,6 +1192,7 @@ Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri th�
 | pages\_deferred | integer, bắt buộc, mặc định 0 | Trang dời sang lượt sau |
 | findings\_count | integer, bắt buộc, mặc định 0 |  |
 | hitl\_count | integer, bắt buộc, mặc định 0 | Số yêu cầu đã mở trong Hộp duyệt |
+| resume\_after\_page\_id | uuid | logic → context.knowledge\_page; lượt rà soát dừng ở giới hạn thời gian ghi trang cuối đã kiểm, lượt sau bắt đầu sau trang này (AC-07-11-06) |
 | agent\_run\_id | uuid | logic → agent.agent\_run |
 | cost | numeric(12,4) | Chi phí mô hình |
 | started\_at | timestamptz |  |
@@ -1178,7 +1210,7 @@ Phát hiện của lượt rà soát với tập hành động cố định; b�
 | data\_space\_id | uuid, bắt buộc | logic → org.data\_space |
 | page\_id | uuid | FK knowledge\_page; null với metric\_without\_page, undefined\_term |
 | related\_page\_id | uuid | FK knowledge\_page; trang mâu thuẫn |
-| kind | text, bắt buộc | contradiction, expired\_claim, orphan\_page, metric\_without\_page, undefined\_term, source\_decertified, stale\_condition, policy\_drift |
+| kind | text, bắt buộc | contradiction, expired\_claim, orphan\_page, metric\_without\_page, undefined\_term, source\_decertified, stale\_condition, policy\_drift, retired\_metric (chỗ giữ số trỏ chỉ số đã ngừng, AC-07-10-05) |
 | severity | text, bắt buộc | low, medium, high |
 | fingerprint | text, bắt buộc | Mã băm loại và đối tượng; không báo lặp |
 | detail | jsonb, bắt buộc, mặc định '{}' | Khẳng định, số, nguồn liên quan |
@@ -1192,7 +1224,7 @@ Phát hiện của lượt rà soát với tập hành động cố định; b�
 | resolved\_by | uuid | logic → org.app\_user |
 | resolved\_at | timestamptz |  |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK kind trong 8 loại; CHECK (kind IN ('metric\_without\_page','undefined\_term') OR page\_id IS NOT NULL); CHECK (severity IN ('low','medium','high')); CHECK (status IN ('open','actioned','resolved','dismissed')); CHECK action trong tập cố định propose\_edit, mark\_stale, retire\_page, create\_page, dismiss, reassign; CHECK (status = 'open' OR action IS NOT NULL); CHECK dismissed khi và chỉ khi action = 'dismiss', khi đó action\_reason không rỗng và có suppressed\_until; CHECK resolved, dismissed có resolved\_by, resolved\_at; CHECK propose\_edit có page\_version\_id. Chỉ mục: duy nhất (data\_space\_id, fingerprint) WHERE status IN ('open','actioned'); (run\_id); (page\_id, status). Trigger trước INSERT: chặn phát hiện cùng vân tay đã bỏ qua còn trong hạn ẩn (BR-166); trước UPDATE: không đổi hành động sau khi đã xử lý. Trigger sau INSERT, UPDATE: mark\_stale đưa trang về stale, retire\_page đưa trang về retired; phát context.knowledge\_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Hộp duyệt kind knowledge\_finding. Hàm context.knowledge\_on\_dataset\_decertified (gọi khi nhận catalog.dataset\_version.certification\_revoked) bật certification\_suspended và tạo phát hiện source\_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context\_read, chỉ svc\_context đọc.
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK kind trong 9 loại; CHECK (kind IN ('metric\_without\_page','undefined\_term') OR page\_id IS NOT NULL); CHECK (severity IN ('low','medium','high')); CHECK (status IN ('open','actioned','resolved','dismissed')); CHECK action trong tập cố định propose\_edit, mark\_stale, retire\_page, create\_page, dismiss, reassign; CHECK (status = 'open' OR action IS NOT NULL); CHECK dismissed khi và chỉ khi action = 'dismiss', khi đó action\_reason không rỗng và có suppressed\_until; CHECK resolved, dismissed có resolved\_by, resolved\_at; CHECK propose\_edit có page\_version\_id. Chỉ mục: duy nhất (data\_space\_id, fingerprint) WHERE status IN ('open','actioned'); (run\_id); (page\_id, status). Trigger trước INSERT: chặn phát hiện cùng vân tay đã bỏ qua còn trong hạn ẩn (BR-166); trước UPDATE: không đổi hành động sau khi đã xử lý. Trigger sau INSERT, UPDATE: mark\_stale đưa trang về stale, retire\_page đưa trang về retired; phát context.knowledge\_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Hộp duyệt kind knowledge\_finding. Hàm context.knowledge\_on\_dataset\_decertified (gọi khi nhận catalog.dataset\_version.certification\_revoked) bật certification\_suspended và tạo phát hiện source\_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context\_read, chỉ svc\_context đọc.
 
 #### context.data\_product
 
@@ -1365,7 +1397,7 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (kind IN ('data','doc
 | proposal\_id | uuid | logic → inbox.proposal |
 | eval\_item\_id | uuid | logic → eval.eval\_item |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected','superseded')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review'); UNIQUE (answer\_id, user\_id) WHERE rating IN ('up','down') AND status = 'open'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected','superseded')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review'); duy nhất (answer\_id, user\_id) WHERE rating IN ('up','down') AND status = 'open'.
 
 #### qa.memory\_fact
 
@@ -1725,6 +1757,7 @@ Một lượt chạy của agent (màn Lượt chạy); lượt con của điề
 | as\_of | date |  |
 | status | text, bắt buộc, mặc định 'queued' | queued, planning, running, waiting\_human, paused, succeeded, failed, cancelled |
 | current\_step | integer |  |
+| executor\_epoch | integer, bắt buộc, mặc định 0 | Số lần lượt được nhận để chạy; executor mang số cũ dừng ở ranh giới bước, nên một lượt chỉ có một executor và một lượt bỏ dở được nhận lại (C1, C2, thêm 13/12/2026) |
 | narrative | jsonb, bắt buộc, mặc định '\[\]' | Diễn biến kể thành câu cho màn Đang làm gì |
 | cost | numeric(14,2), bắt buộc, mặc định 0 | Chi phí đã tốn |
 | tokens | integer, bắt buộc, mặc định 0 |  |
@@ -1738,9 +1771,9 @@ Một lượt chạy của agent (màn Lượt chạy); lượt con của điề
 | retry\_of | uuid | Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026) |
 | goal | text | Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); CHECK (goal IS NULL OR is\_test); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
 
-Bổ sung 10/10/2026 (BR-170): CHECK (stop\_reason IS NULL OR stop\_reason IN ('completed','loop\_detected','no\_progress','budget\_steps','budget\_tokens','budget\_cost','budget\_duration','user\_cancelled','waiting\_timeout','error')); CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop\_reason IS NOT NULL); chỉ mục (agent\_id, stop\_reason) WHERE stop\_reason IN ('loop\_detected','no\_progress'). DDL ở dataagent.sql (sinh bằng csdl/gen\_ddl.py, 10/10/2026). Trigger agent\_run\_depth\_guard (BR-77): lượt gốc depth = 0, lượt con depth = depth lượt cha + 1, giá trị dịch vụ gửi lên bị ghi đè; lượt cha khác tổ chức hoặc tầng thứ tư thì chặn.
+Bổ sung 10/10/2026 (BR-170): CHECK (stop\_reason IS NULL OR stop\_reason IN ('completed','loop\_detected','no\_progress','budget\_steps','budget\_tokens','budget\_cost','budget\_duration','user\_cancelled','waiting\_timeout','error')); CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop\_reason IS NOT NULL); CHECK (goal IS NULL OR is\_test); chỉ mục (agent\_id, stop\_reason) WHERE stop\_reason IN ('loop\_detected','no\_progress'). DDL ở dataagent.sql (sinh bằng csdl/gen\_ddl.py, 10/10/2026). Trigger agent\_run\_depth\_guard (BR-77): lượt gốc depth = 0, lượt con depth = depth lượt cha + 1, giá trị dịch vụ gửi lên bị ghi đè; lượt cha khác tổ chức hoặc tầng thứ tư thì chặn.
 
 #### agent.agent\_step
 
@@ -2580,7 +2613,7 @@ Bộ sưu tập tài liệu theo mục đích; tài liệu kế thừa quyền v
 | data\_space\_id | uuid, bắt buộc |  |
 | code | text, bắt buộc |  |
 | name | text, bắt buộc |  |
-| media\_kinds | text\[\], bắt buộc, mặc định '{}' | pdf, image, docx, xlsx, text, email, audio, html |
+| media\_kinds | text\[\], bắt buộc, mặc định '{}' | pdf, image, docx, xlsx, text, email, audio (ghi âm; video đọc phần tiếng, DA-15), html |
 | purpose | text, bắt buộc | Mục đích sử dụng; lượt chạy có mục đích khác không đọc được |
 | pii\_policy | text, bắt buộc, mặc định 'mask' | mask, keep\_for\_authorized, reject |
 | retention\_days | integer |  |
@@ -2618,7 +2651,7 @@ Tài liệu đã nạp: bản gốc ở MinIO, trạng thái xử lý, số hi�
 | collection\_id | uuid, bắt buộc | FK collection |
 | document\_source\_id | uuid | FK document\_source khi đồng bộ |
 | sha256 | text, bắt buộc | Trùng mã băm trong cùng bộ sưu tập thì không nạp lại |
-| media | text, bắt buộc | pdf, image, docx, xlsx, text, email, audio, html; theo nội dung tệp, không theo đuôi (DI-10, 23/11/2026) |
+| media | text, bắt buộc | pdf, image, docx, xlsx, text, email, audio (ghi âm; video đọc phần tiếng, DA-15), html; theo nội dung tệp, không theo đuôi (DI-10, 23/11/2026) |
 | file\_name | text, bắt buộc |  |
 | object\_key | text, bắt buộc | MinIO da-raw-docs |
 | size\_bytes | bigint, bắt buộc | Tối đa 200 MB |
@@ -2635,7 +2668,7 @@ Tài liệu đã nạp: bản gốc ở MinIO, trạng thái xử lý, số hi�
 | error | text |  |
 | deleted\_at | timestamptz | Xoá mềm |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (media IN ('pdf','image','docx','xlsx','text','email','audio','html')); CHECK (status IN ('received','processing','waiting\_review','ready','failed','removed')); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); CHECK (size\_bytes <= 209715200); FOREIGN KEY (collection\_id) REFERENCES document.collection(id); FOREIGN KEY (document\_source\_id) REFERENCES document.document\_source(id); FOREIGN KEY (supersedes\_id) REFERENCES document.document(id); FOREIGN KEY (parent\_document\_id) REFERENCES document.document(id). Chỉ mục: (collection\_id, doc\_no); UNIQUE (collection\_id, sha256) WHERE deleted\_at IS NULL.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (media IN ('pdf','image','docx','xlsx','text','email','audio','html')); CHECK (status IN ('received','processing','waiting\_review','ready','failed','removed')); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); CHECK (size\_bytes <= 209715200); FOREIGN KEY (collection\_id) REFERENCES document.collection(id); FOREIGN KEY (document\_source\_id) REFERENCES document.document\_source(id); FOREIGN KEY (supersedes\_id) REFERENCES document.document(id); FOREIGN KEY (parent\_document\_id) REFERENCES document.document(id). Chỉ mục: (collection\_id, doc\_no); duy nhất (collection\_id, sha256) WHERE deleted\_at IS NULL.
 
 #### document.document\_page
 
@@ -2670,15 +2703,17 @@ Một phần tử của tài liệu theo thứ tự đọc: đoạn, tiêu đề
 | bbox | jsonb | {l, t, r, b, coord\_origin} trên trang |
 | text | text |  |
 | parent\_element\_id | uuid | FK element: bảng hoặc hình của một chú thích, phần tử chứa dấu của chú thích cuối trang |
-| extractor | text, bắt buộc | docling, legacy, openpyxl (XLSX, DI-10) |
+| extractor | text, bắt buộc | docling, legacy, openpyxl (XLSX, DI-10), whisper (ghi âm, video, DA-15) |
 | extractor\_version | text, bắt buộc | Ví dụ docling-2.150.0+adapter-1; xử lý lại khi đổi |
 | confidence | numeric(5,4) | Độ tin OCR của trang khi phần tử đến từ OCR |
+| time\_from\_ms | integer | Mốc bắt đầu trong bản ghi âm hay video, mili giây; null với tài liệu không có thời gian (DA-15) |
+| time\_to\_ms | integer | Mốc kết thúc trong bản ghi âm hay video, mili giây (DA-15) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (document\_id, order\_idx); CHECK (order\_idx >= 0); CHECK (kind IN ('text','heading','list','table','picture','caption','footnote','formula','header','footer','code','page\_number')); CHECK ((kind = 'heading') = (level IS NOT NULL)); CHECK (level IS NULL OR level BETWEEN 1 AND 6); CHECK (extractor IN ('docling','legacy','openpyxl')); CHECK (bbox IS NULL OR jsonb\_typeof(bbox) = 'object'); CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; FOREIGN KEY (parent\_element\_id) REFERENCES document.element(id) ON DELETE CASCADE. Chỉ mục: (document\_id, page\_no).
+Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (document\_id, order\_idx); CHECK (order\_idx >= 0); CHECK (kind IN ('text','heading','list','table','picture','caption','footnote','formula','header','footer','code','page\_number')); CHECK ((kind = 'heading') = (level IS NOT NULL)); CHECK (level IS NULL OR level BETWEEN 1 AND 6); CHECK (extractor IN ('docling','legacy','openpyxl','whisper')); CHECK (bbox IS NULL OR jsonb\_typeof(bbox) = 'object'); CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1); CHECK (time\_to\_ms IS NULL OR time\_from\_ms IS NULL OR time\_to\_ms >= time\_from\_ms); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; FOREIGN KEY (parent\_element\_id) REFERENCES document.element(id) ON DELETE CASCADE. Chỉ mục: (document\_id, page\_no).
 
 #### document.doc\_table
 
-Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table\_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT\_INTELLIGENCE\_SPEC §4.3). Use case: UC-05-02, UC-05-03.
+Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table\_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT\_INTELLIGENCE\_SPEC §4.3). Từ 13/12/2026 cả bảng đọc từ biểu đồ (origin, DA-16). Use case: UC-05-02, UC-05-03.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -2692,8 +2727,9 @@ Một bảng của tài liệu, gắn với phần tử kind = table: số hàng
 | caption | text |  |
 | continues\_table\_id | uuid | FK doc\_table: bảng trang trước mà bảng này nối tiếp (§4.3.1) |
 | numeric\_share | numeric(5,4) | Tỷ lệ ô có số; từ 0,3 thì table\_query được dùng bảng |
+| origin | text, bắt buộc, mặc định 'layout' | layout: đọc theo lưới của bảng (Docling, DOCX, openpyxl); chart\_labels: đọc từ biểu đồ bằng model thị giác, số in trên hình; chart\_axis: đọc từ biểu đồ, số ước lượng theo trục (DA-16) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (element\_id); CHECK (n\_rows >= 0 AND n\_cols >= 0); CHECK (header\_rows >= 0); CHECK (page\_to IS NULL OR page\_from IS NULL OR page\_to >= page\_from); CHECK (numeric\_share IS NULL OR numeric\_share BETWEEN 0 AND 1); CHECK (continues\_table\_id IS NULL OR continues\_table\_id <> id); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; FOREIGN KEY (element\_id) REFERENCES document.element(id) ON DELETE CASCADE; FOREIGN KEY (continues\_table\_id) REFERENCES document.doc\_table(id) ON DELETE SET NULL. Chỉ mục: (document\_id).
+Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (element\_id); CHECK (n\_rows >= 0 AND n\_cols >= 0); CHECK (header\_rows >= 0); CHECK (page\_to IS NULL OR page\_from IS NULL OR page\_to >= page\_from); CHECK (numeric\_share IS NULL OR numeric\_share BETWEEN 0 AND 1); CHECK (continues\_table\_id IS NULL OR continues\_table\_id <> id); CHECK (origin IN ('layout','chart\_labels','chart\_axis')); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; FOREIGN KEY (element\_id) REFERENCES document.element(id) ON DELETE CASCADE; FOREIGN KEY (continues\_table\_id) REFERENCES document.doc\_table(id) ON DELETE SET NULL. Chỉ mục: (document\_id).
 
 #### document.table\_cell
 
@@ -2740,8 +2776,10 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: UNIQUE (table\_id, row\_idx
 | element\_ids | uuid\[\], bắt buộc, mặc định '{}' | logic → document.element mà chunk được dựng từ |
 | parent\_chunk\_id | uuid | FK chunk: chunk cha mức Điều của một chunk con mức Khoản (§5.3) |
 | table\_id | uuid | FK doc\_table khi kind = table |
+| time\_from\_ms | integer | Mốc bắt đầu trong bản ghi âm hay video, mili giây; null với tài liệu không có thời gian (DA-15) |
+| time\_to\_ms | integer | Mốc kết thúc trong bản ghi âm hay video, mili giây (DA-15) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (page\_to >= page\_from); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; CHECK (kind IN ('section','table')); CHECK ((kind = 'table') = (table\_id IS NOT NULL)); CHECK (parent\_chunk\_id IS NULL OR parent\_chunk\_id <> id); FOREIGN KEY (parent\_chunk\_id) REFERENCES document.chunk(id) ON DELETE CASCADE; FOREIGN KEY (table\_id) REFERENCES document.doc\_table(id) ON DELETE CASCADE. Chỉ mục: (document\_id, page\_from); (parent\_chunk\_id); (table\_id); GIN trên to\_tsvector('simple', text); GIN trên to\_tsvector('simple', public.da\_fold(context\_header và text)) cho câu hỏi không dấu (DI-11, 23/11/2026).
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (page\_to >= page\_from); CHECK (effective\_to IS NULL OR effective\_from IS NULL OR effective\_to >= effective\_from); FOREIGN KEY (document\_id) REFERENCES document.document(id) ON DELETE CASCADE; CHECK (kind IN ('section','table')); CHECK ((kind = 'table') = (table\_id IS NOT NULL)); CHECK (parent\_chunk\_id IS NULL OR parent\_chunk\_id <> id); CHECK (time\_to\_ms IS NULL OR time\_from\_ms IS NULL OR time\_to\_ms >= time\_from\_ms); FOREIGN KEY (parent\_chunk\_id) REFERENCES document.chunk(id) ON DELETE CASCADE; FOREIGN KEY (table\_id) REFERENCES document.doc\_table(id) ON DELETE CASCADE. Chỉ mục: (document\_id, page\_from); (parent\_chunk\_id); (table\_id); GIN trên to\_tsvector('simple', text); GIN trên to\_tsvector('simple', public.da\_fold(context\_header và text)) cho câu hỏi không dấu (DI-11, 23/11/2026).
 
 #### document.quality\_issue
 
@@ -3073,13 +3111,13 @@ Một lần chạy pipeline, kể cả chạy thử trên mẫu. Use case: UC-06
 | rows\_out | bigint |  |
 | rows\_dropped | jsonb, bắt buộc, mặc định '\[\]' | Theo từng bước |
 | totals\_check | jsonb | Tổng trước và sau của cột tiền; lệch thì không lưu (UC-06-01 E2) |
-| status | text, bắt buộc, mặc định 'running' | running, succeeded, failed, skipped\_overlap |
+| status | text, bắt buộc, mặc định 'running' | running, succeeded, failed, skipped\_overlap, skipped\_upstream (pipeline gốc cùng kỳ chưa thành công, BR-112) |
 | workflow\_id | text |  |
 | started\_at | timestamptz, bắt buộc, mặc định now() |  |
 | finished\_at | timestamptz |  |
 | error | text |  |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (mode IN ('preview','full','scheduled')); CHECK (status IN ('running','succeeded','failed','skipped\_overlap')); FOREIGN KEY (pipeline\_id) REFERENCES pipeline.pipeline(id). Chỉ mục: (pipeline\_id, started\_at DESC).
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (mode IN ('preview','full','scheduled')); CHECK (status IN ('running','succeeded','failed','skipped\_overlap','skipped\_upstream')); FOREIGN KEY (pipeline\_id) REFERENCES pipeline.pipeline(id). Chỉ mục: (pipeline\_id, started\_at DESC).
 
 #### pipeline.lineage\_edge
 
@@ -3188,7 +3226,7 @@ Job nạp dữ liệu từ một nguồn về vùng dữ liệu: toàn phần, g
 | paused\_at | timestamptz |  |
 | consecutive\_failures | smallint, bắt buộc, mặc định 0 |  |
 | retry\_policy | text, bắt buộc, mặc định 'backoff\_3' | backoff\_3, once, none (RES-19) |
-| on\_schema\_change | text, bắt buộc, mặc định 'accept\_new\_columns' | accept\_new\_columns, pause\_and\_ask, continue\_and\_notify |
+| on\_schema\_change | text, bắt buộc, mặc định 'pause\_and\_ask' | accept\_new\_columns, pause\_and\_ask, continue\_and\_notify; mặc định pause\_and\_ask: cột mới dừng ghi, bản ghi vào DLQ, hỏi chủ nguồn (AC-04-06-03, đổi 12/12/2026) |
 | on\_invalid\_record | text, bắt buộc, mặc định 'quarantine\_30d' | quarantine\_30d, skip\_and\_log, stop |
 | skip\_today | boolean, bắt buộc, mặc định false | RES-17: bỏ ngày UTC hiện tại |
 | merge\_key\_columns | text\[\] | RES-17: khoá upsert khi incremental hoặc CDC |
@@ -3293,13 +3331,13 @@ Quy tắc chất lượng trên bảng hoặc cột kèm mức nghiêm trọng. 
 | data\_space\_id | uuid, bắt buộc |  |
 | dataset\_id | uuid, bắt buộc | logic → catalog.dataset |
 | column\_name | text |  |
-| kind | text, bắt buộc | not\_null, range, unique, in\_list, sum\_matches, freshness, custom\_sql, compound\_unique, match\_regex (DF-07: mỗi kind một expectation GX, libs/quality\_vocab) |
+| kind | text, bắt buộc | not\_null, range, unique, in\_list, sum\_matches, freshness, custom\_sql, compound\_unique, match\_regex, decimal\_precision, time\_order (mỗi kind một expectation GX, libs/quality\_vocab; DF-29 thêm hai kind cuối) |
 | params | jsonb, bắt buộc, mặc định '{}' | Tham số của kind; chung: mostly (0 tới 1), row\_condition (cột so hằng nối AND) |
 | severity | text, bắt buộc, mặc định 'medium' | high (chặn báo cáo, BR-116), medium, low |
 | origin | text, bắt buộc, mặc định 'manual' | manual, agent\_suggested |
 | status | text, bắt buộc, mặc định 'active' | draft, active, disabled |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('not\_null','range','unique','in\_list','sum\_matches','freshness','custom\_sql','compound\_unique','match\_regex')); CHECK (severity IN ('high','medium','low')); CHECK (origin IN ('manual','agent\_suggested')); CHECK (status IN ('draft','active','disabled')). Chỉ mục: (dataset\_id) WHERE status = 'active'.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('not\_null','range','unique','in\_list','sum\_matches','freshness','custom\_sql','compound\_unique','match\_regex','decimal\_precision','time\_order')); CHECK (severity IN ('high','medium','low')); CHECK (origin IN ('manual','agent\_suggested')); CHECK (status IN ('draft','active','disabled')). Chỉ mục: (dataset\_id) WHERE status = 'active'.
 
 #### ingest.quality\_result
 

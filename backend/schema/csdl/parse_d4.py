@@ -85,12 +85,27 @@ def balanced_prefix(text: str) -> int:
 # ─── Tab 3: schemas (D2) and roles (D5.2) ──────────────────────────────────────
 
 
+# A pipe the source escapes inside a table cell (GFM `\|`) stands for itself, not a cell border.
+CELL_PIPE = "\x00"
+
+
+def protect_cell_pipes(text: str) -> str:
+    return "\n".join(
+        line.replace("\\|", CELL_PIPE) if line.startswith("|") else line
+        for line in text.split("\n")
+    )
+
+
+def row_cells(line: str) -> list[str]:
+    return [c.strip().replace(CELL_PIPE, "|") for c in line.strip().strip("|").split("|")]
+
+
 def md_tables(text: str, after_heading: str) -> list[list[str]]:
     start = text.index(after_heading)
     rows = []
     for line in text[start:].splitlines()[1:]:
         if line.startswith("|"):
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            cells = row_cells(line)
             if set("".join(cells)) <= set("- "):
                 continue
             rows.append(cells)
@@ -347,7 +362,7 @@ def parse_tab3b(text: str, problems: list[str]) -> list[dict]:
             for line in lines[1:]:
                 if line.startswith("|"):
                     in_table = True
-                    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                    cells = row_cells(line)
                     if cells[0] in ("Cột", "") or set("".join(cells)) <= set("- "):
                         continue
                     cols.append(cells)
@@ -426,8 +441,8 @@ def resolve(tables: list[dict], problems: list[str]) -> None:
 
 def main() -> int:
     problems: list[str] = []
-    tab3 = unescape((SOURCE / "tab3.md").read_text())
-    tab3b = unescape((SOURCE / "tab3b.md").read_text())
+    tab3 = unescape(protect_cell_pipes((SOURCE / "tab3.md").read_text()))
+    tab3b = unescape(protect_cell_pipes((SOURCE / "tab3b.md").read_text()))
     meta = parse_tab3(tab3)
     tables, intros = parse_tab3b(tab3b, problems)
     resolve(tables, problems)

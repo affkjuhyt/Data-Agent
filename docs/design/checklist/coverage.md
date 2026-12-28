@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 46, done 53, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 492 (A2 ghi 493 dòng; POST /v1/data-products ở hai nhóm) | 492 được `api` phục vụ | — |
+| Endpoint A2 (tab 4) | 493 (A2 ghi 494 dòng; POST /v1/data-products ở hai nhóm) | 493 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 208 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
@@ -242,7 +242,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Nạp dữ liệu | 27/27 |  |
 | Tài liệu | 28/28 |  |
 | Biến đổi dữ liệu | 26/26 |  |
-| Lớp ngữ cảnh | 68/68 |  |
+| Lớp ngữ cảnh | 69/69 |  |
 | Xung đột | 6/6 |  |
 | Hộp duyệt và đánh giá | 18/18 |  |
 | Chính sách | 8/8 |  |

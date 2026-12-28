@@ -113,6 +113,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ruff-base"
           git archive HEAD^1 -- pyproject.toml '*.py' | tar -x -C "$RUNNER_TEMP/ruff-base"
           python tests/ruff_ratchet.py --base-dir "$RUNNER_TEMP/ruff-base"
+      # docs/design/database.md §1: DDL, ORM and definitions.json are generated from the design's
+      # source; a hand edit to one of them is lost at the next regeneration (make schema-check).
+      - name: schema · generated files match their source (BLOCKING)
+        run: |
+          (cd backend/schema && python -m csdl.parse_d4 && python -m csdl.gen_ddl && python -m csdl.gen_orm)
+          paths="backend/schema/csdl/definitions.json backend/schema/csdl/parse_report.md backend/schema/csdl/coverage.md backend/alembic/sql backend/libs/dataagent_db/models"
+          git status --short -- $paths
+          test -z "$(git status --porcelain -- $paths)"
 
   python-type:
     name: Python · mypy

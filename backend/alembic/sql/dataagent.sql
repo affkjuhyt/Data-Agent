@@ -1633,20 +1633,20 @@ CREATE TABLE context.semantic_dimension (
   parent_dimension_id uuid,
   value_index_enabled boolean NOT NULL DEFAULT true,
   is_time boolean NOT NULL DEFAULT false,
+  data_element_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
-  data_element_id uuid,
   CONSTRAINT semantic_dimension_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code)
 );
-COMMENT ON COLUMN context.semantic_dimension.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON TABLE context.semantic_dimension IS 'Chiều phân tích (ví dụ vùng, đơn vị, sản phẩm, kênh), có thể phân cấp. Use case: UC-07-01.';
 COMMENT ON COLUMN context.semantic_dimension.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_dimension.expression IS 'Cột hoặc biểu thức SQL';
 COMMENT ON COLUMN context.semantic_dimension.parent_dimension_id IS 'Chiều cha trong phân cấp, ví dụ chi nhánh thuộc vùng';
 COMMENT ON COLUMN context.semantic_dimension.value_index_enabled IS 'Lập chỉ mục giá trị để khớp tên gọi trong câu hỏi';
+COMMENT ON COLUMN context.semantic_dimension.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 
 CREATE TABLE context.semantic_measure (
   id uuid NOT NULL,
@@ -1659,11 +1659,11 @@ CREATE TABLE context.semantic_measure (
   aggregation text NOT NULL,
   unit text,
   additivity text NOT NULL DEFAULT 'full',
+  data_element_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid,
-  data_element_id uuid,
   CONSTRAINT semantic_measure_pkey PRIMARY KEY (id),
   UNIQUE (data_space_id, code),
   CHECK (aggregation IN ('sum','count','count_distinct','avg','min','max','last')),
@@ -1673,8 +1673,8 @@ COMMENT ON TABLE context.semantic_measure IS 'Độ đo gốc để ghép thành
 COMMENT ON COLUMN context.semantic_measure.entity_id IS 'FK semantic_entity';
 COMMENT ON COLUMN context.semantic_measure.expression IS 'Ví dụ SUM(outstanding_amt)';
 COMMENT ON COLUMN context.semantic_measure.aggregation IS 'sum, count, count_distinct, avg, min, max, last';
-COMMENT ON COLUMN context.semantic_measure.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 COMMENT ON COLUMN context.semantic_measure.additivity IS 'full, semi (không cộng theo thời gian), none (BR-117)';
+COMMENT ON COLUMN context.semantic_measure.data_element_id IS 'FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại';
 
 CREATE TABLE context.metric (
   id uuid NOT NULL,
@@ -1802,8 +1802,7 @@ CREATE TABLE context.business_condition_version (
   CONSTRAINT business_condition_version_pkey PRIMARY KEY (id),
   UNIQUE (business_condition_id, version),
   CHECK (status IN ('draft','testing','pending_review','certified','superseded','broken')),
-  CHECK (status NOT IN ('certified','superseded') OR (certified_by IS NOT NULL AND certified_at IS NOT NULL AND valid_from IS NOT NULL)),
-  FOREIGN KEY (business_condition_id) REFERENCES context.business_condition(id)
+  CHECK (status NOT IN ('certified','superseded') OR (certified_by IS NOT NULL AND certified_at IS NOT NULL AND valid_from IS NOT NULL))
 );
 COMMENT ON TABLE context.business_condition_version IS 'Định nghĩa hạn định theo phiên bản: cây điều kiện AND/OR/NOT trên lá định kiểu, chứng nhận (DF-28). Use case: UC-07-01.';
 COMMENT ON COLUMN context.business_condition_version.business_condition_id IS 'FK business_condition';
@@ -2210,7 +2209,7 @@ CREATE TABLE context.knowledge_figure (
 );
 COMMENT ON TABLE context.knowledge_figure IS 'Ràng buộc của chỗ giữ số trong thân trang và khẳng định tới chỉ số semantic hoặc bảng tổng hợp đã hợp nhất; số điền khi hiển thị (BR-162); chỉ ghi thêm. Thêm 10/10/2026. Use case: UC-07-10, UC-07-12.';
 COMMENT ON COLUMN context.knowledge_figure.page_version_id IS 'FK knowledge_page_version';
-COMMENT ON COLUMN context.knowledge_figure.token IS 'Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb';
+COMMENT ON COLUMN context.knowledge_figure.token IS 'Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb|period=2026-W41}}';
 COMMENT ON COLUMN context.knowledge_figure.binding_kind IS 'metric, aggregate';
 COMMENT ON COLUMN context.knowledge_figure.metric_code IS 'logic → context.metric; bắt buộc khi metric';
 COMMENT ON COLUMN context.knowledge_figure.aggregate_code IS 'Mã bảng tổng hợp của dataset hợp nhất; bắt buộc khi aggregate';
@@ -2794,6 +2793,7 @@ COMMENT ON COLUMN qa.answer_receipt.runtime_version IS 'Phiên bản Agent runti
 COMMENT ON COLUMN qa.answer_receipt.models IS 'Mỗi lần gọi mô hình của lượt: {task, provider_code, provider_kind, provider_display_name, model_name, model_config_version, route_decision_id}';
 COMMENT ON COLUMN qa.answer_receipt.frontier_used IS 'Có ít nhất một lời gọi tới provider frontier (BR-181)';
 COMMENT ON COLUMN qa.answer_receipt.freshness IS 'Mỗi dataset primary lúc trả lời: {dataset_id, last_as_of, expected_as_of, due_at, state}';
+COMMENT ON COLUMN qa.answer_receipt.business_condition_version_ids IS 'Phiên bản hạn định nghiệp vụ đã áp cho số của câu trả lời (DF-28)';
 COMMENT ON COLUMN qa.answer_receipt.masked_count IS 'Số figure bị che do quá hạn hoặc chưa có (BR-178)';
 COMMENT ON COLUMN qa.answer_receipt.receipt_sha256 IS 'SHA-256 của JSON chuẩn hoá gồm các cột trên và mọi dòng answer_receipt_figure xếp theo figure_key; trigger tính khi khoá';
 COMMENT ON COLUMN qa.answer_receipt.sealed_at IS 'Thời điểm khoá; sau khi khoá không thêm figure';
@@ -3757,13 +3757,13 @@ GRANT SELECT, UPDATE (published_at, attempts, last_error, next_attempt_at, dead_
 CREATE POLICY outbox_relay_read ON eval.outbox FOR SELECT TO svc_outbox_relay USING (true);
 CREATE POLICY outbox_relay_publish ON eval.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON eval.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
+CREATE INDEX eval_item_eval_set_id_idx ON eval.eval_item (eval_set_id);
 CREATE UNIQUE INDEX error_book_entry_feedback_id_key ON eval.error_book_entry (feedback_id) WHERE feedback_id IS NOT NULL;
 CREATE UNIQUE INDEX error_book_entry_accuracy_log_id_key ON eval.error_book_entry (accuracy_log_id) WHERE accuracy_log_id IS NOT NULL;
 CREATE UNIQUE INDEX error_book_entry_replay_id_key ON eval.error_book_entry (replay_id) WHERE replay_id IS NOT NULL;
 CREATE INDEX error_book_entry_data_space_id_status_idx ON eval.error_book_entry (data_space_id, status);
 CREATE INDEX error_book_entry_data_product_id_status_idx ON eval.error_book_entry (data_product_id, status);
 CREATE INDEX error_book_entry_assignee_id_idx ON eval.error_book_entry (assignee_id) WHERE status = 'open';
-CREATE INDEX eval_item_eval_set_id_idx ON eval.eval_item (eval_set_id);
 
 -- ═══ schema inbox ═══
 CREATE TABLE inbox.proposal (
@@ -6095,7 +6095,7 @@ CREATE TABLE ingest.quality_rule (
 );
 COMMENT ON TABLE ingest.quality_rule IS 'Quy tắc chất lượng trên bảng hoặc cột kèm mức nghiêm trọng. Use case: UC-04-08, UC-06-06, UC-06-07.';
 COMMENT ON COLUMN ingest.quality_rule.dataset_id IS 'logic → catalog.dataset';
-COMMENT ON COLUMN ingest.quality_rule.kind IS 'not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex (DF-07: mỗi kind một expectation GX, libs/quality_vocab)';
+COMMENT ON COLUMN ingest.quality_rule.kind IS 'not_null, range, unique, in_list, sum_matches, freshness, custom_sql, compound_unique, match_regex, decimal_precision, time_order (mỗi kind một expectation GX, libs/quality_vocab; DF-29 thêm hai kind cuối)';
 COMMENT ON COLUMN ingest.quality_rule.params IS 'Tham số của kind; chung: mostly (0 tới 1), row_condition (cột so hằng nối AND)';
 COMMENT ON COLUMN ingest.quality_rule.severity IS 'high (chặn báo cáo, BR-116), medium, low';
 COMMENT ON COLUMN ingest.quality_rule.origin IS 'manual, agent_suggested';
@@ -7135,10 +7135,11 @@ ALTER TABLE catalog.column_profile ADD CONSTRAINT column_profile_column_id_fkey 
 ALTER TABLE catalog.column_profile ADD CONSTRAINT column_profile_scan_run_id_fkey FOREIGN KEY (scan_run_id) REFERENCES catalog.scan_run(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_parent_dimension_id_fkey FOREIGN KEY (parent_dimension_id) REFERENCES context.semantic_dimension(id);
-ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_dimension ADD CONSTRAINT semantic_dimension_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
+ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES context.semantic_entity(id);
 ALTER TABLE context.semantic_measure ADD CONSTRAINT semantic_measure_data_element_id_fkey FOREIGN KEY (data_element_id) REFERENCES context.data_element(id);
 ALTER TABLE context.metric_version ADD CONSTRAINT metric_version_metric_id_fkey FOREIGN KEY (metric_id) REFERENCES context.metric(id);
+ALTER TABLE context.business_condition_version ADD CONSTRAINT business_condition_version_business_condition_id_fkey FOREIGN KEY (business_condition_id) REFERENCES context.business_condition(id);
 ALTER TABLE context.value_index ADD CONSTRAINT value_index_dimension_id_fkey FOREIGN KEY (dimension_id) REFERENCES context.semantic_dimension(id) ON DELETE CASCADE;
 ALTER TABLE context.user_term_pref ADD CONSTRAINT user_term_pref_glossary_term_id_fkey FOREIGN KEY (glossary_term_id) REFERENCES context.glossary_term(id) ON DELETE CASCADE;
 ALTER TABLE context.knowledge_page ADD CONSTRAINT knowledge_page_current_version_id_fkey FOREIGN KEY (current_version_id) REFERENCES context.knowledge_page_version(id) DEFERRABLE INITIALLY DEFERRED;
@@ -7374,10 +7375,10 @@ ALTER TABLE context.metric_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.metric_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
-ALTER TABLE context.data_element ENABLE ROW LEVEL SECURITY;
-CREATE POLICY org_isolation ON context.data_element USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.business_condition_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.business_condition_version USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE context.data_element ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON context.data_element USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.relationship ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON context.relationship USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE context.synonym ENABLE ROW LEVEL SECURITY;
@@ -7749,10 +7750,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON context.metric_version TO svc_context;
 GRANT SELECT ON context.metric_version TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition TO svc_context;
 GRANT SELECT ON context.business_condition TO context_read;
-GRANT SELECT, INSERT, UPDATE, DELETE ON context.data_element TO svc_context;
-GRANT SELECT ON context.data_element TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.business_condition_version TO svc_context;
 GRANT SELECT ON context.business_condition_version TO context_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON context.data_element TO svc_context;
+GRANT SELECT ON context.data_element TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.relationship TO svc_context;
 GRANT SELECT ON context.relationship TO context_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON context.synonym TO svc_context;

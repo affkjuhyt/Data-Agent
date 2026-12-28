@@ -21,7 +21,9 @@ from sqlalchemy import (
     SmallInteger,
     Text,
 )
-from sqlalchemy import text as sql_text
+from sqlalchemy import (
+    text as sql_text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,6 +35,8 @@ __all__ = [
     "SemanticMeasure",
     "Metric",
     "MetricVersion",
+    "BusinessCondition",
+    "BusinessConditionVersion",
     "DataElement",
     "Relationship",
     "Synonym",
@@ -106,9 +110,7 @@ class SemanticDimension(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     data_space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.semantic_entity.id"),
-        comment="FK semantic_entity",
+        UUID(as_uuid=True), ForeignKey("context.semantic_entity.id"), comment="FK semantic_entity"
     )
     code: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
@@ -125,6 +127,12 @@ class SemanticDimension(Base):
         comment="Lập chỉ mục giá trị để khớp tên gọi trong câu hỏi",
     )
     is_time: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
@@ -133,12 +141,6 @@ class SemanticDimension(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.data_element.id"),
-        nullable=True,
-        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
-    )
 
 
 class SemanticMeasure(Base):
@@ -151,9 +153,7 @@ class SemanticMeasure(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     data_space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     entity_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.semantic_entity.id"),
-        comment="FK semantic_entity",
+        UUID(as_uuid=True), ForeignKey("context.semantic_entity.id"), comment="FK semantic_entity"
     )
     code: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
@@ -167,6 +167,12 @@ class SemanticMeasure(Base):
         server_default=sql_text("'full'"),
         comment="full, semi (không cộng theo thời gian), none (BR-117)",
     )
+    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("context.data_element.id"),
+        nullable=True,
+        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
@@ -175,12 +181,6 @@ class SemanticMeasure(Base):
         DateTime(timezone=True), server_default=sql_text("now()")
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    data_element_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.data_element.id"),
-        nullable=True,
-        comment="FK data_element (DF-36b): chuẩn kiểu dữ liệu nghiệp vụ dùng lại",
-    )
 
 
 class Metric(Base):
@@ -194,18 +194,13 @@ class Metric(Base):
     data_space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     code: Mapped[str] = mapped_column(Text, comment="Ví dụ NPL_RATIO")
     owner_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        comment="Chủ sở hữu duyệt mọi thay đổi; logic → org.app_user",
+        UUID(as_uuid=True), comment="Chủ sở hữu duyệt mọi thay đổi; logic → org.app_user"
     )
     consumer_group: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-        comment="Người dùng chính, nhận thông báo khi đổi phiên bản",
+        Text, nullable=True, comment="Người dùng chính, nhận thông báo khi đổi phiên bản"
     )
     canonical_dataset_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True,
-        comment="Nguồn chuẩn; logic → catalog.dataset",
+        UUID(as_uuid=True), nullable=True, comment="Nguồn chuẩn; logic → catalog.dataset"
     )
     current_version: Mapped[int | None] = mapped_column(
         Integer, nullable=True, comment="Phiên bản đang dùng"
@@ -386,11 +381,7 @@ class BusinessConditionVersion(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
-    created_by: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True,
-        comment="Tác giả định nghĩa; người duyệt phải khác (BR-100)",
-    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class DataElement(Base):
@@ -452,9 +443,7 @@ class Relationship(Base):
     to_columns: Mapped[list[str]] = mapped_column(ARRAY(Text))
     cardinality: Mapped[str] = mapped_column(Text, comment="one_to_one, many_to_one, one_to_many")
     origin: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'declared'"),
-        comment="declared, inferred, manual",
+        Text, server_default=sql_text("'declared'"), comment="declared, inferred, manual"
     )
     overlap_ratio: Mapped[decimal.Decimal | None] = mapped_column(
         Numeric(5, 4), nullable=True, comment="Độ trùng giá trị khi suy ra"
@@ -553,14 +542,10 @@ class ExampleQuery(Base):
         ARRAY(UUID(as_uuid=True)), server_default=sql_text("'{}'")
     )
     qdrant_point_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True,
-        comment="Điểm vector trong collection example_queries",
+        UUID(as_uuid=True), nullable=True, comment="Điểm vector trong collection example_queries"
     )
     origin: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'manual'"),
-        comment="manual, agent_suggested, feedback",
+        Text, server_default=sql_text("'manual'"), comment="manual, agent_suggested, feedback"
     )
     last_verified_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -612,9 +597,7 @@ class GlossaryTerm(Base):
     )
     legal_basis: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'pending_review'"),
-        comment="pending_review, active, retired",
+        Text, server_default=sql_text("'pending_review'"), comment="pending_review, active, retired"
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
@@ -717,14 +700,10 @@ class KnowledgePage(Base):
         UUID(as_uuid=True), comment="logic → org.app_user; người phụ trách trang"
     )
     status: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'draft'"),
-        comment="draft, active, stale, retired",
+        Text, server_default=sql_text("'draft'"), comment="draft, active, stale, retired"
     )
     stale_reason: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-        comment="Loại phát hiện làm trang cần xem lại; bắt buộc khi stale",
+        Text, nullable=True, comment="Loại phát hiện làm trang cần xem lại; bắt buộc khi stale"
     )
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -769,9 +748,7 @@ class KnowledgePage(Base):
         DateTime(timezone=True), nullable=True
     )
     last_read_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-        comment="Lần đọc gần nhất; dùng rà trang mồ côi",
+        DateTime(timezone=True), nullable=True, comment="Lần đọc gần nhất; dùng rà trang mồ côi"
     )
     read_count_30d: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -793,9 +770,7 @@ class KnowledgePageVersion(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     page_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.knowledge_page.id"),
-        comment="FK knowledge_page",
+        UUID(as_uuid=True), ForeignKey("context.knowledge_page.id"), comment="FK knowledge_page"
     )
     version: Mapped[int] = mapped_column(Integer, comment="Tăng dần theo trang, trigger điền")
     parent_version_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -839,9 +814,7 @@ class KnowledgePageVersion(Base):
         comment="logic → qa.answer; bắt buộc khi origin = saveback",
     )
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True,
-        comment="logic → inbox.proposal (kind knowledge_page)",
+        UUID(as_uuid=True), nullable=True, comment="logic → inbox.proposal (kind knowledge_page)"
     )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -892,9 +865,7 @@ class KnowledgeSourceLink(Base):
         comment="logic → catalog.dataset_version; bắt buộc khi external",
     )
     external: Mapped[bool] = mapped_column(
-        Boolean,
-        server_default=sql_text("false"),
-        comment="Nguồn ngoài (BR-156, BR-165)",
+        Boolean, server_default=sql_text("false"), comment="Nguồn ngoài (BR-156, BR-165)"
     )
     content_sha256: Mapped[str] = mapped_column(
         Text,
@@ -938,9 +909,7 @@ class KnowledgeClaim(Base):
         Text, comment="Câu khẳng định; số chỉ ở dạng chỗ giữ số (BR-162)"
     )
     subject_key: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-        comment="Ví dụ NHB; cùng attribute, period dùng rà mâu thuẫn",
+        Text, nullable=True, comment="Ví dụ NHB; cùng attribute, period dùng rà mâu thuẫn"
     )
     attribute: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Ví dụ lai_suat_huy_dong_12t"
@@ -979,29 +948,24 @@ class KnowledgeFigure(Base):
         comment="FK knowledge_page_version",
     )
     token: Mapped[str] = mapped_column(
-        Text, comment="Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb"
+        Text,
+        comment="Nguyên văn chỗ giữ số, ví dụ {{metric:lai_suat_huy_dong_12t_tb|period=2026-W41}}",
     )
     binding_kind: Mapped[str] = mapped_column(Text, comment="metric, aggregate")
     metric_code: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="logic → context.metric; bắt buộc khi metric"
     )
     aggregate_code: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-        comment="Mã bảng tổng hợp của dataset hợp nhất; bắt buộc khi aggregate",
+        Text, nullable=True, comment="Mã bảng tổng hợp của dataset hợp nhất; bắt buộc khi aggregate"
     )
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True,
-        comment="logic → catalog.dataset (origin consolidated)",
+        UUID(as_uuid=True), nullable=True, comment="logic → catalog.dataset (origin consolidated)"
     )
     params: Mapped[Any] = mapped_column(
         JSONB, server_default=sql_text("'{}'"), comment="period, chiều, bộ lọc"
     )
     display_format: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'auto'"),
-        comment="auto, percent_2, amount_billion, count",
+        Text, server_default=sql_text("'auto'"), comment="auto, percent_2, amount_billion, count"
     )
     source_link_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -1027,14 +991,10 @@ class KnowledgeLink(Base):
         comment="FK knowledge_page_version chứa liên kết",
     )
     from_page_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.knowledge_page.id"),
-        comment="FK knowledge_page",
+        UUID(as_uuid=True), ForeignKey("context.knowledge_page.id"), comment="FK knowledge_page"
     )
     to_page_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.knowledge_page.id"),
-        comment="FK knowledge_page",
+        UUID(as_uuid=True), ForeignKey("context.knowledge_page.id"), comment="FK knowledge_page"
     )
     link_kind: Mapped[str] = mapped_column(
         Text,
@@ -1076,15 +1036,11 @@ class KnowledgeRun(Base):
     )
     sources_seen: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     sources_skipped_unchanged: Mapped[int] = mapped_column(
-        Integer,
-        server_default=sql_text("0"),
-        comment="Nguồn bỏ qua vì mã băm không đổi",
+        Integer, server_default=sql_text("0"), comment="Nguồn bỏ qua vì mã băm không đổi"
     )
     pages_analyzed: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     pages_changed: Mapped[int] = mapped_column(
-        Integer,
-        server_default=sql_text("0"),
-        comment="Trigger đếm; không vượt page_limit",
+        Integer, server_default=sql_text("0"), comment="Trigger đếm; không vượt page_limit"
     )
     pages_deferred: Mapped[int] = mapped_column(
         Integer, server_default=sql_text("0"), comment="Trang dời sang lượt sau"
@@ -1125,9 +1081,7 @@ class KnowledgeLintFinding(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     run_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("context.knowledge_run.id"),
-        comment="FK knowledge_run",
+        UUID(as_uuid=True), ForeignKey("context.knowledge_run.id"), comment="FK knowledge_run"
     )
     data_space_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), comment="logic → org.data_space"
@@ -1153,14 +1107,10 @@ class KnowledgeLintFinding(Base):
         Text, comment="Mã băm loại và đối tượng; không báo lặp"
     )
     detail: Mapped[Any] = mapped_column(
-        JSONB,
-        server_default=sql_text("'{}'"),
-        comment="Khẳng định, số, nguồn liên quan",
+        JSONB, server_default=sql_text("'{}'"), comment="Khẳng định, số, nguồn liên quan"
     )
     status: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'open'"),
-        comment="open, actioned, resolved, dismissed",
+        Text, server_default=sql_text("'open'"), comment="open, actioned, resolved, dismissed"
     )
     action: Mapped[str | None] = mapped_column(
         Text,
@@ -1315,8 +1265,7 @@ class DataProductMember(Base):
         comment="FK data_product",
     )
     member_kind: Mapped[str] = mapped_column(
-        Text,
-        comment="dataset, metric, knowledge_page, document_collection, shared_product",
+        Text, comment="dataset, metric, knowledge_page, document_collection, shared_product"
     )
     member_ref: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -1349,9 +1298,7 @@ class DataProductMember(Base):
         comment="logic → org.work_calendar; hạn rơi vào ngày nghỉ thì dời sang ngày làm việc kế tiếp",
     )
     sla_max_age: Mapped[datetime.timedelta | None] = mapped_column(
-        Interval,
-        nullable=True,
-        comment="Với max_age: tuổi dữ liệu tối đa, ví dụ 1 day cho tỷ giá",
+        Interval, nullable=True, comment="Với max_age: tuổi dữ liệu tối đa, ví dụ 1 day cho tỷ giá"
     )
     sla_grace: Mapped[datetime.timedelta] = mapped_column(
         Interval,
@@ -1369,9 +1316,7 @@ class DataProductMember(Base):
         comment="Ngày dữ liệu mới nhất đã có trong dataset; Connector hoặc Ingestion service cập nhật sau mỗi lượt nạp",
     )
     last_loaded_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-        comment="Thời điểm lượt nạp gần nhất xong",
+        DateTime(timezone=True), nullable=True, comment="Thời điểm lượt nạp gần nhất xong"
     )
     expected_as_of: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True),
@@ -1382,9 +1327,7 @@ class DataProductMember(Base):
         DateTime(timezone=True), nullable=True, comment="Hạn kế tiếp tính từ lịch"
     )
     freshness_state: Mapped[str] = mapped_column(
-        Text,
-        server_default=sql_text("'unknown'"),
-        comment="unknown, fresh, overdue, missing",
+        Text, server_default=sql_text("'unknown'"), comment="unknown, fresh, overdue, missing"
     )
     last_checked_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

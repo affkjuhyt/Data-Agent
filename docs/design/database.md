@@ -24,6 +24,13 @@ Sinh lại sau khi sửa nguồn hoặc routine (từ `backend/schema`):
 python3 -m csdl.parse_d4 && python3 -m csdl.gen_ddl && python3 -m csdl.gen_orm
 ```
 
+`definitions.json`, `parse_report.md`, `coverage.md`, hai DDL và các module ORM là tệp sinh: `make schema-check` (và
+bước "schema" của job `python-lint` trong CI) sinh lại từ nguồn rồi trượt nếu có tệp nào khác bản commit. Vì vậy một
+sửa tay vào tệp sinh không qua được cổng; sửa nguồn rồi sinh lại. `gen_orm` format bằng ruff 0.6.9 có trên `PATH`
+(image dev-tools có sẵn). Trong ô bảng của nguồn, `\|` là một dấu `|` thật, không phải biên ô. Generator đặt cột riêng
+trước các cột chung (`created_at`…`updated_by`). Trên cụm cũ, một cột thêm bằng `ALTER TABLE … ADD COLUMN` nằm sau
+chúng, nên thứ tự cột có thể khác bản cài mới; tên, kiểu và ràng buộc thì không khác.
+
 Mỗi ghi chú của D4 được một routine phủ, đánh dấu `-- covers: <schema.bảng>#<n>` cạnh chú thích diễn giải câu đó.
 Thêm câu bằng lời vào nguồn thì `coverage.md` liệt kê nó cho tới khi có routine phủ. Luật nằm trong CSDL, không
 trong ORM: Alembic không bao giờ autogenerate từ các lớp model. Schema `pack` và `exec` của thiết kế hệ thống đã bỏ
@@ -210,8 +217,8 @@ và crawler có init container `wait-for-migrations` đợi `alembic_version` b�
 
 ### 8.2 Thêm một thay đổi
 
-1. Sửa `source/tab3.md`/`tab3b.md` (bảng, cột, ràng buộc) hoặc `routines/<schema>.sql` (luật viết bằng lời), sinh
-   lại (§1); `coverage.md` vẫn "None.".
+1. Sửa `source/tab3.md`/`tab3b.md` (bảng, cột, ràng buộc, chú thích) hoặc `routines/<schema>.sql` (luật viết bằng
+   lời), sinh lại (§1); `coverage.md` vẫn "None.", `parse_report.md` không có vấn đề nào, `make schema-check` xanh.
 2. Viết revision `backend/alembic/versions/v3_00NN_<việc>.py` (`down_revision` = head hiện tại) áp đúng phần đổi
    lên cụm đã chạy: `SET LOCAL ROLE da_owner;` rồi DDL, `RESET ROLE;`. Revision **idempotent** (`IF NOT EXISTS`,
    `DROP … IF EXISTS` rồi tạo lại, ràng buộc đặt đúng tên PostgreSQL đặt cho bản cài mới), vì baseline của cài mới

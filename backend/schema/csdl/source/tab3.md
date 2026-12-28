@@ -32,11 +32,11 @@ Thiết kế này dựng lại cơ sở dữ liệu từ 88 đặc tả use case
 | org | Identity & tenancy (Admin service) | Tổ chức, người dùng, nhóm, vai trò, Data Space, thành viên, lịch làm việc, yêu cầu quyền | P11 | 12 |
 | governance | Policy engine, Admin service | Chính sách dữ liệu và hành vi, thời hạn lưu, chủ thể dữ liệu, cấu hình và sử dụng mô hình AI | P11 | 11 |
 | integration | Gateway, MCP server | Client API và MCP, webhook, hạn mức, chống gửi trùng | P12 | 5 |
-| catalog | Connector service | Nguồn, bảng, cột, hồ sơ dữ liệu, lịch sử schema, lượt quét, lịch sử chứng nhận dataset hợp nhất, snapshot phiên bản, hợp đồng chất lượng | P04 | 9 |
-| context | Context service | Mô hình ngữ nghĩa, chỉ số và phiên bản, từ đồng nghĩa, ví dụ, thuật ngữ, trang tri thức và phiên bản, khẳng định, ràng buộc số, liên kết, lượt và phát hiện rà soát | P07 | 22 |
+| catalog | Connector service | Nguồn, bảng, cột, hồ sơ dữ liệu, lịch sử schema, lượt quét, lịch sử chứng nhận dataset hợp nhất, snapshot phiên bản, hợp đồng chất lượng | P04 | 10 |
+| context | Context service | Mô hình ngữ nghĩa, chỉ số và phiên bản, từ đồng nghĩa, ví dụ, thuật ngữ, trang tri thức và phiên bản, khẳng định, ràng buộc số, liên kết, lượt và phát hiện rà soát | P07 | 25 |
 | qa | Agent runtime (hỏi đáp) | Hội thoại, câu hỏi, kế hoạch, câu trả lời, phản hồi, xuất tệp, trí nhớ dài hạn, lần tính số dẫn xuất | P01 | 11 |
 | query | Query engine | Lượt chạy SQL và kết quả rút gọn | P01, P02 | 2 |
-| agent | Agent runtime (quản lý agent) | Định nghĩa, cấu hình, công cụ, trigger, triển khai, lượt chạy, bước, bộ nhớ | P08, P13 | 11 |
+| agent | Agent runtime (quản lý agent) | Định nghĩa, cấu hình, công cụ, trigger, triển khai, lượt chạy, bước, bộ nhớ | P08, P13 | 12 |
 | eval | Eval service | Bộ đánh giá dùng chung cho lớp ngữ cảnh, kỹ năng, agent | P03, P07, P13 | 5 |
 | inbox | Inbox service | Đề xuất, quyết định duyệt, yêu cầu HITL, chuỗi duyệt | P07 | 4 |
 | workspace | Workspace service | Phiên, ô, kết quả lưu, chia sẻ, bình luận, báo cáo phiên | P02 | 8 |
@@ -372,7 +372,7 @@ Ngoại lệ chỉ ghi thêm: svc\_period không có UPDATE, DELETE trên period
 | Vai trò dịch vụ | Được đọc thêm các schema |
 | --- | --- |
 | svc\_qa | context, catalog, governance, org, period, document |
-| svc\_query | catalog, context, governance, org, period |
+| svc\_query | catalog, context, governance, org, period, pipeline |
 | svc\_agent | context, catalog, skill, governance, org, qa |
 | svc\_context | catalog, org, document, conflict, qa, governance (ba schema sau cho lớp tri thức biên soạn, dataagent\_knowledge.sql) |
 | svc\_conflict | catalog, document, period |
@@ -385,7 +385,7 @@ Ngoại lệ chỉ ghi thêm: svc\_period không có UPDATE, DELETE trên period
 | svc\_integration | org, governance |
 | svc\_workspace | org, query, context |
 | svc\_skill | context, org, query |
-| svc\_document | org, catalog |
+| svc\_document | org, catalog, context |
 | svc\_pipeline | catalog, org, context |
 | svc\_ingest | catalog, org |
 | svc\_acquire | catalog, context, governance, org |

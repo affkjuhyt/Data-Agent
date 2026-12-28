@@ -16,7 +16,7 @@ DOCKER_RUN_DEV = docker run --rm --user 0 -v "$(PWD):/src" -w /src -e PYTHONPATH
 
 .PHONY: help lint type test test-unit test-integration test-changed test-related deadcode frontend-lint frontend-test ci e2e \
         deploy deploy-local fmt bench bench-gate  design-checklist design-audit api-types dev-tools fmt-files \
-        type-v3 lint-imports tilt k8s-render
+        type-v3 lint-imports tilt k8s-render schema-check
 
 help:  ## List targets
 	@grep -hE '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -102,6 +102,14 @@ api-types:  ## dump the api OpenAPI to frontend/src/lib/v1/openapi.json and gene
 	node frontend/scripts/api-types.mjs
 
 # Stdlib only and reads files, like tests/run_suites.py, so it runs on the host interpreter.
+# The files backend/schema/csdl generates from source/ (docs/design/database.md §1): never edited by hand.
+SCHEMA_GENERATED = backend/schema/csdl/definitions.json backend/schema/csdl/parse_report.md \
+                   backend/schema/csdl/coverage.md backend/alembic/sql backend/libs/dataagent_db/models
+
+schema-check: dev-tools  ## regenerate the database files from backend/schema/csdl/source; fails if any differs from git
+	$(DOCKER_RUN_DEV) sh -c "cd backend/schema && python -m csdl.parse_d4 && python -m csdl.gen_ddl && python -m csdl.gen_orm"
+	@git status --short -- $(SCHEMA_GENERATED); test -z "$$(git status --porcelain -- $(SCHEMA_GENERATED))"
+
 design-checklist:  ## rewrite docs/design/checklist/coverage.md: design coverage from code evidence + status.tsv
 	python3 tests/design_checklist.py
 
