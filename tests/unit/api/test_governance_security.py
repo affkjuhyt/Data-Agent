@@ -151,6 +151,30 @@ def test_a_public_api_declared_on_prem_is_refused_unless_the_operator_vouches(
         assert vendors.endpoint_problem("https://api.openai.com/v1", "frontier") is None
 
 
+@settings(max_examples=40, deadline=None)
+@given(address=_PRIVATE)
+def test_a_public_name_answering_a_private_address_is_not_on_prem(
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> None:
+    # LiteLLM resolves the name again when it serves: whoever holds a public zone can answer a
+    # private address to the check and a public one afterwards (DNS rebinding).
+    with mock.patch.object(vendors.socket, "getaddrinfo", _answers(str(address))):
+        with mock.patch.dict(os.environ, {"LLM_ONPREM_HOSTS": ""}):
+            assert vendors.endpoint_problem("http://llm.attacker.example/v1", "on_prem")
+            for url in (
+                f"http://{'[' + str(address) + ']' if address.version == 6 else address}:8000/v1",
+                "http://may-gpu:8001/v1",
+                "http://vllm.dataagent-service.svc.cluster.local:8000/v1",
+                "http://gpu.lab.internal/v1",
+            ):
+                assert vendors.endpoint_problem(url, "on_prem") is None, url
+        with mock.patch.dict(os.environ, {"LLM_ONPREM_HOSTS": "llm.attacker.example"}):
+            assert vendors.endpoint_problem("http://llm.attacker.example/v1", "on_prem") is None
+        with mock.patch.dict(os.environ, {"LLM_ONPREM_SUFFIXES": "corp.example"}):
+            assert vendors.endpoint_problem("http://gpu.corp.example/v1", "on_prem") is None
+            assert vendors.endpoint_problem("http://gpu.lab.internal/v1", "on_prem")
+
+
 @pytest.mark.parametrize(
     "url",
     [

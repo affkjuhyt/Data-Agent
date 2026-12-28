@@ -111,6 +111,34 @@ def onprem_hosts() -> frozenset[str]:
     return frozenset(h.strip().lower().rstrip(".") for h in raw.split(",") if h.strip())
 
 
+_ONPREM_SUFFIXES = (".svc", ".svc.cluster.local", ".cluster.local", ".internal", ".local")
+
+
+def onprem_suffixes() -> tuple[str, ...]:
+    """Name suffixes only the operator's own DNS answers (LLM_ONPREM_SUFFIXES overrides)."""
+    raw = os.environ.get("LLM_ONPREM_SUFFIXES")
+    if raw is None:
+        return _ONPREM_SUFFIXES
+    return tuple("." + s.strip().lower().strip(".") for s in raw.split(",") if s.strip())
+
+
+def internal_name(host: str) -> bool:
+    """A host whose DNS answer nobody outside can change: an IP literal, a one-label name (the
+    cluster's search domains) or an internal suffix. LiteLLM resolves the name again when it
+    serves, so a public name that answered with a private address once proves nothing."""
+    with contextlib.suppress(ValueError):
+        ipaddress.ip_address(host)
+        return True
+    return "." not in host or host.endswith(onprem_suffixes())
+
+
+def endpoint_origin(url: str) -> tuple[str, str, int | None]:
+    """Where a key goes: scheme, host and port, the default port spelled out."""
+    parts = urllib.parse.urlsplit(url)
+    port = parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower().rstrip("."), port
+
+
 def _unmapped(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> Any:
     # ::ffff:127.0.0.1 is loopback, though ipaddress does not say so of the IPv6 form.
     mapped = getattr(address, "ipv4_mapped", None)
@@ -163,6 +191,8 @@ def endpoint_address(url: str, kind: str) -> str:
         raise EndpointRefused(
             "Endpoint không được là chính máy chủ hay dịch vụ metadata của cloud."
         )
+    if kind != "frontier" and host not in onprem_hosts() and not internal_name(host):
+        raise EndpointRefused(NOT_LOCAL)
     try:
         infos = socket.getaddrinfo(
             host, parts.port or (443 if parts.scheme == "https" else 80), proto=socket.IPPROTO_TCP

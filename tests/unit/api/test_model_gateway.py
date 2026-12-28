@@ -158,8 +158,13 @@ def test_an_on_prem_claim_is_borne_out_by_the_endpoints_addresses(
     _resolving(monkeypatch, "104.18.7.192")
     reason = gateway.refusal(provider, "text_to_sql", None, "gpt-5")
     assert reason is not None and "frontier" in reason
+    # A public name answering a private address once proves nothing: LiteLLM resolves it again.
     _resolving(monkeypatch, "10.0.0.7")
-    assert gateway.refusal(provider, "text_to_sql", None, "gpt-5") is None
+    assert gateway.refusal(provider, "text_to_sql", None, "gpt-5") is not None
+    inside = _provider(
+        kind="on_prem", enabled=True, status="active", endpoint="http://vllm.svc:8000/v1"
+    )
+    assert gateway.refusal(inside, "text_to_sql", None, "qwen") is None
     _resolving(monkeypatch, "169.254.169.254")
     monkeypatch.setenv("LLM_ONPREM_HOSTS", "api.openai.com")
     assert gateway.refusal(provider, "text_to_sql", None, "gpt-5") is not None

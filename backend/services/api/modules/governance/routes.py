@@ -265,6 +265,24 @@ async def patch_model_provider(
             field in body.model_fields_set and getattr(body, field) != getattr(row, field)
             for field in ("endpoint", "secret_ref", "data_region", "zero_retention")
         )
+        # A key is bound to the host it was pasted for: one moved elsewhere goes with no key,
+        # so a test or a model list never hands it to a host nobody chose it for.
+        detached = None
+        if (
+            "endpoint" in body.model_fields_set
+            and "secret_ref" not in body.model_fields_set
+            and body.endpoint is not None
+            and vendors.endpoint_origin(str(body.endpoint)) != vendors.endpoint_origin(row.endpoint)
+        ):
+            if row.kind == "frontier":
+                raise Problem(
+                    422,
+                    "validation_failed",
+                    "Khoá API gắn với máy nó được dán cho: đổi provider frontier sang máy khác thì "
+                    "tạo provider mới với khoá mới.",
+                    errors=[FieldError(field="endpoint", code="invalid", message="other host")],
+                )
+            detached, row.secret_ref = row.secret_ref, None
         for field in (
             "display_name",
             "endpoint",
@@ -326,6 +344,7 @@ async def patch_model_provider(
             )
         await session.refresh(row)
         await gateway.apply_change(session, principal, row.id)
+    await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, detached)
     return _view(row)
 
 

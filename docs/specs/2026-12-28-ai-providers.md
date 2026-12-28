@@ -77,7 +77,12 @@ View chỉ có `has_api_key`. Policy `dataagent-api-policy` thêm `create, updat
   của lời gọi phải cùng scheme, host, port với endpoint; không opener urllib nên không `file:`/`ftp:`, không
   redirect. Loopback, link-local, unspecified, multicast và địa chỉ metadata (169.254.0.0/16, fd00:ec2::254,
   100.100.100.200, `metadata.google.internal`…) luôn bị chặn; frontier chỉ địa chỉ public; on_prem chỉ địa chỉ
-  không public, trừ host có trong `LLM_ONPREM_HOSTS` (env của api, do người vận hành bảo đảm).
+  không public, trừ host có trong `LLM_ONPREM_HOSTS` (env của api, do người vận hành bảo đảm). Tên máy của
+  on_prem còn phải là địa chỉ IP, tên một nhãn (`may-gpu`) hoặc có đuôi nội bộ (`.svc`, `.cluster.local`,
+  `.internal`, `.local`; `LLM_ONPREM_SUFFIXES` thay bộ này): LiteLLM phân giải lại tên lúc phục vụ, nên một tên
+  công khai trả địa chỉ riêng lúc kiểm không chứng minh gì (DNS rebinding).
+- Khoá gắn với máy nó được dán cho: sửa endpoint sang scheme/host/cổng khác thì on_prem mất khoá (xoá khỏi
+  OpenBao, phải dán lại), frontier bị từ chối 422 (tạo provider mới, CSDL bắt frontier luôn có khoá).
 
 ### 3.5 Vai trò (`/v1/admin/model-roles`)
 

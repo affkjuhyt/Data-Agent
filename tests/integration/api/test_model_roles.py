@@ -187,6 +187,52 @@ async def test_a_pasted_key_goes_to_openbao_and_never_comes_back(
         assert "sk-new" not in listed.text and KEY not in listed.text
 
 
+async def test_a_key_stays_with_the_host_it_was_pasted_for(
+    world: tuple[Org, Vault, LiteLLM],
+) -> None:
+    org, vault, _ = world
+    admin = org.headers("admin")
+    async with client(org) as api:
+        made = await api.post(
+            "/v1/admin/model-providers",
+            json={
+                "code": "ollama-keyed",
+                "display_name": "Ollama",
+                "kind": "on_prem",
+                "endpoint": "http://ollama:11434/v1",
+                "api_key": KEY,
+            },
+            headers=admin,
+        )
+        assert made.status_code == 201, made.text
+        provider = made.json()["id"]
+        ref = org.one("SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider)
+        # Another path on the same host keeps the key.
+        same = await api.patch(
+            f"/v1/admin/model-providers/{provider}",
+            json={"endpoint": "http://ollama:11434/api/v1"},
+            headers=admin,
+        )
+        assert same.status_code == 200 and same.json()["has_api_key"] is True, same.text
+        # Another host does not: the key is dropped from the row and from OpenBao.
+        moved = await api.patch(
+            f"/v1/admin/model-providers/{provider}",
+            json={"endpoint": "http://vllm:8000/v1"},
+            headers=admin,
+        )
+        assert moved.status_code == 200 and moved.json()["has_api_key"] is False, moved.text
+        assert ref not in vault.kv
+
+        frontier = _frontier(org, vault)
+        moved = await api.patch(
+            f"/v1/admin/model-providers/{frontier}",
+            json={"endpoint": f"https://{PUBLIC_HOST}:8443/v1"},
+            headers=admin,
+        )
+        assert moved.status_code == 422 and "provider mới" in moved.json()["detail"], moved.text
+        assert vault.kv[f"secret/tenants/{org.org}/providers/claude"] == {"api_key": KEY}
+
+
 async def test_the_model_list_is_read_with_the_stored_key(
     world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
 ) -> None:
