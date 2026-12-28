@@ -135,9 +135,6 @@ class ForecastMetric(Tool):
             return ToolResult(False, str(exc), failure="unavailable")
         except _Narrower:
             return ToolResult(False, NARROWER, failure="forbidden")
-        # The version that served the job, which may not be the one checked before it ran.
-        if predictions and not await _readable(ctx, version, args.metric):
-            return ToolResult(False, NARROWER, failure="forbidden")
 
         if job.status == "failed":
             reason = (job.progress or {}).get("error") or (job.progress or {}).get("reason") or ""
@@ -273,11 +270,7 @@ async def _resolve(
         current = await _current_job(session, ctx, model, horizon, scope)
         if current is not None:
             preds = await _base_predictions(session, current.id)
-            version = (
-                await session.get(fc.ModelVersion, current.model_version_id)
-                if current.model_version_id
-                else None
-            )
+            version = await _served(session, ctx, current, preds, metric)
             return current, preds[:horizon], version
 
         row = fc.ForecastJob(
@@ -304,11 +297,26 @@ async def _resolve(
         await session.flush()
         job_id = row.id
 
-    return await _poll(ctx, job_id, horizon, freq)
+    return await _poll(ctx, job_id, horizon, freq, metric)
+
+
+async def _served(
+    session: Any, ctx: ToolContext, job: fc.ForecastJob, preds: list[fc.Prediction], metric: str
+) -> fc.ModelVersion | None:
+    """The job's version, once the asker may read every version its figures came from: those
+    may differ from the one judged before the job ran."""
+    version = (
+        await session.get(fc.ModelVersion, job.model_version_id) if job.model_version_id else None
+    )
+    others = {p.model_version_id for p in preds} - {job.model_version_id}
+    served = [version, *[await session.get(fc.ModelVersion, i) for i in others]]
+    if preds and not all([await _readable(ctx, v, metric) for v in served]):
+        raise _Narrower
+    return version
 
 
 async def _poll(
-    ctx: ToolContext, job_id: uuid.UUID, horizon: int, frequency: str
+    ctx: ToolContext, job_id: uuid.UUID, horizon: int, frequency: str, metric: str
 ) -> tuple[fc.ForecastJob, list[fc.Prediction], fc.ModelVersion | None]:
     wait = ETA.get(frequency, ETA["month"]).total_seconds()
     deadline = asyncio.get_event_loop().time() + wait
@@ -325,12 +333,7 @@ async def _poll(
                 raise _NoModel("việc dự báo không còn tồn tại")
             if row.status in TERMINAL:
                 preds = await _base_predictions(session, row.id) if row.status == "ready" else []
-                version = (
-                    await session.get(fc.ModelVersion, row.model_version_id)
-                    if row.model_version_id
-                    else None
-                )
-                return row, preds[:horizon], version
+                return row, preds[:horizon], await _served(session, ctx, row, preds, metric)
         if asyncio.get_event_loop().time() >= deadline:
             async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
                 row = await session.get(fc.ForecastJob, job_id)

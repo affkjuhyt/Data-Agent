@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from services.worker_agent.agentic.tools import forecast
 from services.worker_agent.agentic.tools.base import ToolContext
 from services.worker_agent.agentic.tools.forecast import ForecastMetric, ForecastMetricArgs
 from services.worker_agent.agentic.workspace import Workspace
@@ -136,20 +137,30 @@ def test_a_forecast_learned_on_more_than_the_asker_sees_is_forbidden(
     assert result.detail in (None, {})
 
 
-def test_a_job_served_by_a_version_the_asker_may_not_read_is_forbidden(
+def test_a_job_with_a_figure_of_a_version_the_asker_may_not_read_is_narrower(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_resolve(ctx, **kwargs):  # type: ignore[no-untyped-def]
-        return _Job(), [_Pred(dt.date(2026, 12, 1), 10.0)], _Version()
+    job = _Job()
+    other = uuid.uuid4()
+    versions = {job.model_version_id: _Version(), other: _Version()}
+    judged: list[object] = []
 
-    async def narrower(ctx: object, version: object, metric: str) -> bool:
-        return False
+    class _Session:
+        async def get(self, model: object, key: uuid.UUID) -> object:
+            return versions[key]
 
-    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._resolve", fake_resolve)
-    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._readable", narrower)
-    ctx = _ctx()
-    result = asyncio.run(ForecastMetric().run(ctx, ForecastMetricArgs(metric="X", horizon=1)))
-    assert (result.ok, result.failure) == (False, "forbidden")
+    async def readable(ctx: object, version: object, metric: str) -> bool:
+        judged.append(version)
+        return version is not versions[other]
+
+    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._readable", readable)
+    own, mixed = _Pred(dt.date(2026, 12, 1), 10.0), _Pred(dt.date(2027, 1, 1), 11.0)
+    own.model_version_id, mixed.model_version_id = job.model_version_id, other
+    served = forecast._served(_Session(), _ctx(), job, [own], "X")  # type: ignore[arg-type]
+    assert asyncio.run(served) is versions[job.model_version_id]
+    with pytest.raises(forecast._Narrower):
+        asyncio.run(forecast._served(_Session(), _ctx(), job, [own, mixed], "X"))  # type: ignore[arg-type]
+    assert versions[other] in judged
 
 
 def test_bad_frequency_is_arguments() -> None:
