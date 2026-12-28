@@ -82,7 +82,8 @@ View chỉ có `has_api_key`. Policy `dataagent-api-policy` thêm `create, updat
   `.internal`, `.local`; `LLM_ONPREM_SUFFIXES` thay bộ này): LiteLLM phân giải lại tên lúc phục vụ, nên một tên
   công khai trả địa chỉ riêng lúc kiểm không chứng minh gì (DNS rebinding).
 - Khoá api lưu kèm `origin` (scheme://host:cổng) nó được dán cho; mỗi lần đọc khoá để gửi (thử, danh sách model,
-  reconcile) so `origin` với endpoint hiện tại, lệch thì không gửi (503). `secret_ref` chỉ gồm `[A-Za-z0-9._-]` mỗi đoạn.
+  reconcile) so `origin` với endpoint hiện tại, lệch thì không gửi (503); khoá api lưu mà thiếu `origin` cũng không gửi (dán lại). Khoá người vận hành tự ghi vào OpenBao
+  (đường gõ tay) không bắt buộc `origin`: phạm vi của nó do người vận hành giữ. `secret_ref` chỉ gồm `[A-Za-z0-9._-]` mỗi đoạn.
 - Khoá gắn với máy nó được dán cho: sửa endpoint sang scheme/host/cổng khác thì on_prem mất khoá (xoá khỏi
   OpenBao, phải dán lại), frontier bị từ chối 422 (tạo provider mới, CSDL bắt frontier luôn có khoá).
 

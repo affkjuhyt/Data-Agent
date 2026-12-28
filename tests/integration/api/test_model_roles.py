@@ -293,6 +293,11 @@ async def test_a_stored_key_is_never_sent_to_another_host_however_the_row_got_th
         listed = await api.get(f"/v1/admin/model-providers/{provider}/models", headers=admin)
         assert listed.status_code == 503 and "máy khác" in listed.json()["detail"], listed.text
         assert sent == []
+        # A key the api stored before the binding existed is not sent either: paste it again.
+        ref = org.one("SELECT secret_ref FROM governance.model_provider WHERE id = %s", provider)
+        vault.kv[ref] = {"api_key": KEY}
+        listed = await api.get(f"/v1/admin/model-providers/{provider}/models", headers=admin)
+        assert listed.status_code == 503 and sent == [], listed.text
         for ref in (
             f"secret/tenants/{org.org}/providers/x\n",
             f"secret/tenants/{org.org}/providers/x ",

@@ -260,6 +260,9 @@ def _vault() -> openbao.OpenBao:
     return vault
 
 
+_API_KEY_PATH = re.compile(r"/providers/[0-9a-f-]{36}/key-[0-9a-f-]{36}\Z")
+
+
 def _origin_text(url: str) -> str:
     scheme, host, port = endpoint_origin(url)
     return f"{scheme}://{host}:{port}"
@@ -276,7 +279,10 @@ def secret_value(secret_ref: str | None, *, endpoint: str) -> str | None:
     except openbao.OpenBaoError as exc:
         raise ProviderUnavailable("Không đọc được khoá của provider từ OpenBao.") from exc
     bound = data.get("origin")
-    if bound is not None and bound != _origin_text(endpoint):
+    # A key the api stored always has its origin: one without it predates the binding and is
+    # pasted again. A key an operator wrote into OpenBao by hand is theirs to scope.
+    stored_by_api = _API_KEY_PATH.search(secret_ref) is not None
+    if (bound is None and stored_by_api) or (bound is not None and bound != _origin_text(endpoint)):
         raise ProviderUnavailable("Khoá được dán cho máy khác: dán lại khoá cho endpoint này.")
     value = data.get("api_key") or data.get("token") or data.get("value")
     if not isinstance(value, str) or not value:
