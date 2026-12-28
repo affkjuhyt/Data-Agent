@@ -6,6 +6,8 @@ from __future__ import annotations
 import datetime
 import json
 import uuid
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import pytest
@@ -680,22 +682,34 @@ async def test_exports_by_size_and_owner(world: World, seed: Seed) -> None:
         assert expired.status_code == 410 and expired.json()["code"] == "gone"
 
 
-class _Links:
+class _Files:
     def __init__(self) -> None:
-        self.signed: list[str] = []
+        self.opened: list[str] = []
 
-    async def sign(self, key: str) -> str | None:
-        self.signed.append(key)
-        return f"https://minio.local/da-exports/{key}?X-Amz-Expires=900"
+    async def open(self, key: str) -> AsyncIterator[bytes]:
+        self.opened.append(key)
+
+        async def chunks() -> AsyncIterator[bytes]:
+            yield b"a,b\r\n1,2\r\n"
+
+        return chunks()
 
 
 @pytest.mark.req("AC-01-06-05")
-async def test_a_ready_export_gets_a_signed_link_its_requester_only_and_audited(
+async def test_a_ready_export_is_downloaded_through_the_api_by_its_requester_only_and_audited(
     world: World, seed: Seed
 ) -> None:
     run = query_run(seed, world, row_count=2_000)
-    links = _Links()
-    async with api_for(world, export_links=links) as api:
+    files = _Files()
+
+    def downloads() -> list[dict[str, Any]]:
+        return [
+            e[2]
+            for e in events(seed, "qa", export)
+            if e[0] == "audit.requested" and e[2]["action"] == "export.downloaded"
+        ]
+
+    async with api_for(world, export_files=files) as api:
         answer, _ = await answered(
             api, seed, world, figures=[{"key": "F1", "query_run_id": str(run)}]
         )
@@ -703,8 +717,8 @@ async def test_a_ready_export_gets_a_signed_link_its_requester_only_and_audited(
             f"/v1/answers/{answer}/exports", headers=as_(world, "asker"), json={"format": "csv"}
         )
         export = made.json()["id"]
-        queued = await api.get(f"/v1/exports/{export}", headers=as_(world, "asker"))
-        assert queued.json()["download_url"] is None and links.signed == []
+        queued = await api.get(f"/v1/exports/{export}/file", headers=as_(world, "asker"))
+        assert queued.status_code == 409 and files.opened == []
 
         key = f"{world.org}/{export}.csv"
         sql(
@@ -715,24 +729,28 @@ async def test_a_ready_export_gets_a_signed_link_its_requester_only_and_audited(
             export,
         )
         ready = await api.get(f"/v1/exports/{export}", headers=as_(world, "asker"))
-        assert ready.status_code == 200, ready.text
-        assert ready.json()["download_url"].startswith(f"https://minio.local/da-exports/{key}")
-        assert links.signed == [key]
-        issued = [e for e in events(seed, "qa", export) if e[0] == "audit.requested"]
-        assert issued and issued[-1][2]["action"] == "export.download_link_issued"
+        assert ready.status_code == 200 and "download_url" not in ready.json()
+        assert files.opened == [] and downloads() == []
 
-        theirs = await api.get(f"/v1/exports/{export}", headers=as_(world, "voter1"))
-        assert theirs.status_code == 404 and links.signed == [key]
+        got = await api.get(f"/v1/exports/{export}/file", headers=as_(world, "asker"))
+        assert got.status_code == 200, got.text
+        assert got.content == b"a,b\r\n1,2\r\n"
+        assert got.headers["content-type"].startswith("text/csv")
+        assert got.headers["content-disposition"] == f'attachment; filename="{export}.csv"'
+        assert files.opened == [key] and len(downloads()) == 1
 
-        # A key outside the organisation is never signed, whatever the row holds.
+        theirs = await api.get(f"/v1/exports/{export}/file", headers=as_(world, "voter1"))
+        assert theirs.status_code == 404 and files.opened == [key]
+
+        # A key outside the organisation is never opened, whatever the row holds.
         sql(
             seed,
             "UPDATE qa.export_job SET object_key = %s WHERE id = %s",
             f"{uuid.uuid4()}/x.csv",
             export,
         )
-        foreign = await api.get(f"/v1/exports/{export}", headers=as_(world, "asker"))
-        assert foreign.json()["download_url"] is None and links.signed == [key]
+        foreign = await api.get(f"/v1/exports/{export}/file", headers=as_(world, "asker"))
+        assert foreign.status_code == 404 and files.opened == [key] and len(downloads()) == 1
 
 
 @pytest.mark.req("AC-01-06-05")
@@ -740,8 +758,8 @@ async def test_an_answers_exports_list_only_the_callers_own_without_links(
     world: World, seed: Seed
 ) -> None:
     small, large = (query_run(seed, world, row_count=n) for n in (2_000, 15_000))
-    links = _Links()
-    async with api_for(world, export_links=links) as api:
+    files = _Files()
+    async with api_for(world, export_files=files) as api:
         answer, _ = await answered(
             api, seed, world, figures=[{"key": "F1", "query_run_id": str(small)}]
         )
@@ -784,13 +802,13 @@ async def test_an_answers_exports_list_only_the_callers_own_without_links(
             made["expired"]: "expired",
             made["ready"]: "ready",
         }
-        # A link is handed out, and audited, only by GET /v1/exports/{id}.
-        assert all(i["download_url"] is None for i in items) and links.signed == []
+        # Listing opens no file: a download, audited, is GET /v1/exports/{id}/file.
+        assert all("download_url" not in i for i in items) and files.opened == []
 
         pending = await api.get(f"/v1/answers/{big}/exports", headers=as_(world, "asker"))
         [held] = pending.json()["items"]
         assert held["id"] == waiting.json()["id"] and held["status"] == "waiting_approval"
-        assert held["download_url"] is None
+        assert "download_url" not in held
 
         others = await api.get(url, headers=as_(world, "voter1"))
         assert [i["id"] for i in others.json()["items"]] == [theirs.json()["id"]]

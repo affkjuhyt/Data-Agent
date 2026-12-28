@@ -105,9 +105,8 @@ describe('audit log', () => {
 
   it('exports the same filters the list used, as ExportIn', async () => {
     const res = await exportAudit({
-      action: 'audit.searched',
-      from: '2026-10-12',
-      to: '2026-10-14',
+      query: { action: 'audit.searched', from: '2026-10-12', to: '2026-10-14' },
+      format: 'xlsx',
     });
     expect(res.status).toBe('waiting_approval');
     expect(exportBody).toEqual({
@@ -116,7 +115,7 @@ describe('audit log', () => {
         from: new Date(2026, 9, 12).toISOString(),
         to: new Date(2026, 9, 15).toISOString(),
       },
-      format: 'csv',
+      format: 'xlsx',
     });
   });
 });

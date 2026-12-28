@@ -26,8 +26,10 @@ import { formatDate, formatDateTime, formatNumber, formatTime } from '../../lib/
 import { cn } from '../../lib/utils';
 import type { Page } from '../../lib/v1/client';
 import {
+  downloadAuditExport,
   exportAudit,
   getAuditExport,
+  type AuditExportFormat,
   listSecurityEvents,
   searchAudit,
   verifyAuditChain,
@@ -42,8 +44,8 @@ import { isoDay } from './format';
  * GET /v1/audit filters by exact action, outcome and a range of days (no free text, actor kind or
  * channel), so the screen offers those in one row; a blocked action is drawn in warning. Both lists
  * are read a cursor page at a time ("Tải thêm"). "Kiểm chuỗi băm" recomputes the hash chain.
- * "Xuất cho kiểm toán" asks for a signed CSV of the current filters and follows the export job
- * until its file can be downloaded or it waits for a second person's approval (BR-138).
+ * "Xuất cho kiểm toán" asks for a signed Excel, CSV or JSONL file of the current filters and follows
+ * the export job until its file can be downloaded or it waits for a second person's approval (BR-138).
  */
 type Tab = 'log' | 'security';
 type Outcome = 'all' | NonNullable<AuditQuery['outcome']>;
@@ -72,6 +74,7 @@ export default function AuditPage() {
     const today = isoDay(new Date());
     return { from: today, to: today };
   });
+  const [format, setFormat] = useState<AuditExportFormat>('xlsx');
   const [exportId, setExportId] = useState<{ id: string; poll_after_ms: number } | null>(null);
 
   useEffect(() => {
@@ -119,7 +122,14 @@ export default function AuditPage() {
             <Button kind="secondary" loading={runVerify.pending} onClick={() => runVerify.run()}>
               Kiểm chuỗi băm
             </Button>
-            <Button loading={runExport.pending} onClick={() => runExport.run(query)}>
+            <Select
+              label="Định dạng tệp xuất"
+              options={FORMATS}
+              value={format}
+              onChange={setFormat}
+              className="w-[150px]"
+            />
+            <Button loading={runExport.pending} onClick={() => runExport.run({ query, format })}>
               Xuất cho kiểm toán
             </Button>
           </>
@@ -304,12 +314,18 @@ function AuditLog({ query, children }: { query: AuditQuery; children: ReactNode 
   );
 }
 
+const FORMATS: { value: AuditExportFormat; label: string }[] = [
+  { value: 'xlsx', label: 'Excel (.xlsx)' },
+  { value: 'csv', label: 'CSV' },
+  { value: 'jsonl', label: 'JSONL' },
+];
+const FORMAT_NAME: Record<string, string> = { xlsx: 'Excel', csv: 'CSV', jsonl: 'JSONL' };
+
 /* What a running export says; the worker moves it queued → running → ready (or failed). */
 const POLLED = ['queued', 'running'];
 
 function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number }) {
   const toast = useToast();
-  const [fetching, setFetching] = useState(false);
   // Read at once (the job may already wait for approval), then every poll_after_ms while the
   // worker runs it; TanStack Query pauses that while the tab is hidden.
   const read = useV1(['getAuditExport', id], () => getAuditExport(id), {
@@ -318,21 +334,18 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
   });
   const job = read.data ?? null;
   const error = read.error?.message ?? null;
-  // A link lives 15 minutes and each one is logged: a fresh one is asked for at the click.
-  const download = () => {
-    setFetching(true);
-    getAuditExport(id)
-      .then((fresh) => {
-        if (fresh.download_url) window.location.assign(fresh.download_url);
-        else toast({ tone: 'error', message: 'Chưa lấy được liên kết tải. Thử lại sau.' });
-      })
-      .catch((e: Error) => toast({ tone: 'error', message: `Không tải được: ${e.message}` }))
-      .finally(() => setFetching(false));
-  };
+  // Each download is logged, so the file is fetched at the click and never by a poll.
+  const download = useV1Mutation(downloadAuditExport, {
+    onError: (e) => {
+      toast({ tone: 'error', message: `Không tải được: ${e.message}` });
+      read.reload();
+    },
+  });
 
   if (error) return <Notice tone="error">Không đọc được bản xuất: {error}</Notice>;
   if (!job) return <Notice tone="info">Đang tạo bản xuất…</Notice>;
   const rows = `${formatNumber(job.row_count ?? 0)} dòng`;
+  const kind = FORMAT_NAME[job.format] ?? job.format;
   switch (job.status) {
     case 'waiting_approval':
       return (
@@ -353,12 +366,17 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
         <Notice
           tone="success"
           action={
-            <Button kind="secondary" size="sm" loading={fetching} onClick={download}>
-              Tải tệp CSV
+            <Button
+              kind="secondary"
+              size="sm"
+              loading={download.pending}
+              onClick={() => download.run(job)}
+            >
+              Tải tệp {kind}
             </Button>
           }
         >
-          Tệp CSV {rows} đã ký
+          Tệp {kind} {rows} đã ký
           {job.signature ? ` (chữ ký ${job.signature.slice(0, 12)}…)` : ''}
           {job.expires_at ? `, tải được đến ${formatDateTime(job.expires_at)}` : ''}.
         </Notice>
@@ -368,7 +386,11 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
     case 'expired':
       return <Notice tone="warning">Bản xuất {rows} đã hết hạn tải. Xuất lại nếu cần.</Notice>;
     default:
-      return <Notice tone="info">Đang tạo tệp CSV có chữ ký ({rows})…</Notice>;
+      return (
+        <Notice tone="info">
+          Đang tạo tệp {kind} có chữ ký ({rows})…
+        </Notice>
+      );
   }
 }
 

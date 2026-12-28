@@ -284,6 +284,10 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
 - Ngày: `DateField` là ô gõ dd/MM/yyyy; `DatePicker` thêm nút mở lịch tháng; `DateRangePicker` chọn khoảng
   hai ngày (cả hai đều tính) kèm mốc nhanh Hôm nay / 7 ngày / 30 ngày / Tháng này. Cả ba nhận và trả chuỗi ISO
   ngày; trang đổi khoảng ngày thành [0 giờ ngày đầu, 0 giờ ngày sau ngày cuối) theo giờ địa phương khi gọi API.
+  Ngày gõ dở cho giá trị rỗng như ô chưa gõ, nên `DatePicker` báo `onEntryChange` (`empty` / `partial` /
+  `complete`): form phân biệt "chưa nhập đủ" với "không nhập". Hạn truy cập không bao giờ suy ra từ ô rỗng:
+  thêm thành viên Data Space (`MemberAddDialog`) cần một ngày đủ, từ hôm nay trở đi, hoặc ô "Không có hạn"
+  được đánh dấu.
 - Danh sách quá dài để đọc hết (nhật ký kiểm toán, sự kiện bảo mật) đọc từng trang cursor bằng `useV1Pages`:
   thanh phân trang chia các dòng đã tải, bên cạnh ghi "Đã tải N dòng mới nhất, còn nữa" và nút "Tải thêm".
   Danh sách nhỏ mà màn đếm và tìm trọn (người dùng, Data Space, thành viên, yêu cầu quyền, DSR) đọc đến
@@ -292,8 +296,10 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
   `firstWhenNarrow` (cảnh báo của Giám sát); hàng chứa nó dùng `SIDE_PANEL_ROW`.
 - Tải tệp dựng ở trình duyệt đi qua `lib/csv.ts` (`downloadBlob`, `downloadCsv`: BOM, CRLF, ô chống công
   thức): thẻ `a` gắn vào trang và URL chỉ thu hồi sau lượt bấm, vì thu hồi ngay trên thẻ rời trang làm
-  Firefox và Safari huỷ tải. Tệp do server tạo (bản xuất câu trả lời, bản xuất kiểm toán) tải bằng link ký
-  route cấp cho người yêu cầu ngay lúc bấm.
+  Firefox và Safari huỷ tải. Tệp do server tạo (bản xuất câu trả lời, bản xuất kiểm toán) tải lúc bấm từ
+  route `…/file` của api bằng bearer token (`v1Blob`) rồi qua `downloadBlob`: link ký của MinIO trỏ vào máy
+  trong cụm, trình duyệt ngoài cụm không mở được. Đọc lại trạng thái job không tải gì và không ghi audit.
+  Bản xuất kiểm toán chọn Excel (.xlsx, mặc định), CSV hoặc JSONL cạnh nút "Xuất cho kiểm toán".
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
   khôi phục) gọi API từng hàng một, toast nói hàng nào đã xong; có `confirm` thì hỏi trước, và hàng bị từ
   chối ở lại trong dialog kèm lý do. Một thao tác trên một hàng đi qua đúng hàm đó với một hàng.
@@ -683,7 +689,7 @@ Các lần xuất đọc từ `GET /v1/answers/{id}/exports` ([api](api.md) §7.
 còn job `queued` hay `running`, mỗi 15 giây khi còn job `waiting_approval` (duyệt ở hộp thư không báo về màn này), và
 không đọc khi tab trình duyệt ẩn (`exportsPollMs`). Tệp chờ duyệt (BR-85) vì thế vẫn ở đó sau khi tải lại trang, và tự
 chuyển sang `Đang tạo` rồi `Sẵn sàng` sau khi được duyệt. Danh sách không mang link:
-Tải đọc `GET /v1/exports/{id}`, route ký link và ghi audit, rồi trình duyệt theo link đó. Tệp Excel chỉ do server tạo.
+Tải đọc tệp từ `GET /v1/exports/{id}/file` (route ghi audit mỗi lần tải) và lưu nó. Tệp Excel chỉ do server tạo.
 
 ### 5.8 Tài liệu trong câu trả lời
 

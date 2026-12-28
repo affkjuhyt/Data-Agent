@@ -1,5 +1,6 @@
+import { downloadBlob } from '../csv';
 import { nameCode } from '../nameCode';
-import { V1Error, type Page, api, ok, okAs, pathId } from './client';
+import { V1Error, type Page, api, ok, okAs, pathId, v1Blob } from './client';
 import { allPages } from './dataPrep';
 import { personNames } from './me';
 import type { components } from './schema';
@@ -921,6 +922,7 @@ const ACTION_TEXT: Record<string, string> = {
   'data_product.retire': 'Ngừng data product',
   'dataset.snapshot_downloaded': 'Tải ảnh chụp bảng dữ liệu',
   'export.download_link_issued': 'Cấp liên kết tải tệp xuất',
+  'export.downloaded': 'Tải tệp xuất',
   'crawl_source.status_changed': 'Đổi trạng thái nguồn thu thập',
   'alert.reopen': 'Mở lại cảnh báo',
 };
@@ -1021,13 +1023,12 @@ export const searchAudit = async (query: AuditQuery): Promise<Page<AuditEntry>> 
  * taken by one person in a day the job waits in waiting_approval for a second person with
  * audit_read, who approves it in the inbox (BR-138).
  */
-export const exportAudit = (query: AuditQuery) =>
+export type AuditExportFormat = NonNullable<Schemas['ExportIn']['format']>;
+
+export const exportAudit = ({ query, format }: { query: AuditQuery; format: AuditExportFormat }) =>
   ok<Schemas['ExportAccepted']>(
     api.POST('/v1/audit:export', {
-      body: {
-        filters: auditFilters(query),
-        format: 'csv',
-      } satisfies Schemas['ExportIn'],
+      body: { filters: auditFilters(query), format } satisfies Schemas['ExportIn'],
     }),
   );
 
@@ -1038,6 +1039,12 @@ export type AuditExport = Omit<Schemas['ExportJobView'], 'filters'> & {
 
 export const getAuditExport = (id: string) =>
   ok<AuditExport>(api.GET('/v1/audit/exports/{id}', { params: { path: { id } } }));
+
+/** Saves a ready export's file, its requester's alone (BR-86); each download is logged. */
+export async function downloadAuditExport(job: Pick<AuditExport, 'id' | 'format'>) {
+  const blob = await v1Blob(`/audit/exports/${pathId(job.id)}/file`);
+  downloadBlob(`nhat-ky-kiem-toan-${job.id}.${job.format}`, blob);
+}
 
 /** Recomputes the hash chain; a break is also recorded as a security event. */
 export const verifyAuditChain = () =>

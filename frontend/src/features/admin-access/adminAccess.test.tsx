@@ -419,28 +419,47 @@ describe('AuditPage', () => {
     wrap(<AuditPage />);
     await screen.findByText('Bị chặn: xem cột id_number');
     fireEvent.click(screen.getByRole('button', { name: 'Xuất cho kiểm toán' }));
-    expect(await screen.findByText(/Tệp CSV 6 dòng đã ký/)).toBeInTheDocument();
+    expect(await screen.findByText(/Tệp Excel 6 dòng đã ký/)).toBeInTheDocument();
     const body = sent.find((s) => s.path === '/audit:export')?.body as {
       filters: Record<string, string>;
       format: string;
     };
-    expect(body.format).toBe('csv');
+    expect(body.format).toBe('xlsx');
     expect(Object.keys(body.filters).sort()).toEqual(['from', 'to']);
   });
 
-  it('downloads a signed export through a fresh link of the api', async () => {
-    const assign = vi.fn();
-    vi.stubGlobal('location', { ...window.location, assign });
+  it('downloads the chosen format through the api at the click, never while it polls', async () => {
+    const files: string[] = [];
+    server.use(
+      http.get('*/v1/audit/exports/:id/file', ({ request }) => {
+        files.push(new URL(request.url).pathname);
+        return undefined;
+      }),
+    );
+    const saved: string[] = [];
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
     try {
       wrap(<AuditPage />);
       await screen.findByText('Bị chặn: xem cột id_number');
+      fireEvent.click(screen.getByRole('button', { name: /Định dạng tệp xuất/ }));
+      fireEvent.click(await screen.findByRole('option', { name: 'CSV' }));
       fireEvent.click(screen.getByRole('button', { name: 'Xuất cho kiểm toán' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Tải tệp CSV' }));
-      await waitFor(() => expect(assign).toHaveBeenCalledOnce());
-      expect(assign.mock.calls[0][0]).toMatch(/^\/mock-files\/audit\/.+\.csv$/);
-      expect(screen.queryByText(/Liên kết tải được gửi cho bạn/)).toBeNull();
+      const download = await screen.findByRole('button', { name: 'Tải tệp CSV' });
+      expect(files).toEqual([]);
+      fireEvent.click(download);
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatch(/^nhat-ky-kiem-toan-.+\.csv$/);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(/^\/v1\/audit\/exports\/.+\/file$/);
     } finally {
-      vi.unstubAllGlobals();
+      click.mockRestore();
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
   });
 

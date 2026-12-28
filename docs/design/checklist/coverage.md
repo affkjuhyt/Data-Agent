@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 46, done 53, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 493 (A2 ghi 494 dòng; POST /v1/data-products ở hai nhóm) | 493 được `api` phục vụ | — |
+| Endpoint A2 (tab 4) | 495 (A2 ghi 496 dòng; POST /v1/data-products ở hai nhóm) | 495 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 208 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
@@ -234,7 +234,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | Nhóm | Đã phục vụ | Còn thiếu |
 | --- | --- | --- |
-| Hỏi đáp | 27/27 |  |
+| Hỏi đáp | 28/28 |  |
 | Truy vấn | 4/4 |  |
 | Phiên làm việc | 24/24 |  |
 | Kỹ năng | 17/17 |  |
@@ -249,7 +249,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Theo dõi, báo cáo, thông báo | 36/36 |  |
 | Kỳ chốt | 10/10 |  |
 | Quản trị | 47/47 |  |
-| Kiểm toán | 5/5 |  |
+| Kiểm toán | 6/6 |  |
 | Tích hợp | 12/12 |  |
 | Agent | 39/39 |  |
 | Thu thập | 29/29 |  |
@@ -344,7 +344,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py`, `backend/services/worker_agent/feedback_to_eval.py` |
 | BR-84 | UC-01-05 | todo |  |
 | BR-85 | UC-01-06 | todo | `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md`, `backend/services/worker_agent/exports.py` +2 |
-| BR-86 | UC-01-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-86 | UC-01-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +12 |
 | BR-87 | UC-02-01 | todo | `backend/services/api/modules/workspace/routes.py` |
 | BR-88 | UC-02-02 | todo | `backend/services/api/modules/workspace/routes.py` |
 | BR-89 | UC-02-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/workspace.py`, `backend/schema/csdl/definitions.json` +8 |
@@ -369,7 +369,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +12 |
-| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +20 |
+| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +25 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0074_pipeline_run_skipped_upstream.py`, `backend/libs/dataagent_db/models/pipeline.py` +5 |
 | BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-114 | UC-06-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -672,7 +672,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-01-06-02 | Thay thế | Cho kết quả 15.000 dòng / Khi xuất CSV / Thì tạo yêu cầu duyệt xuất trong Cần bạn, chưa có tệp; tệp chỉ sinh sau khi duyệt | E2E, CSDL | todo | `tests/integration/api/test_qa_answers.py` |
 | AC-01-06-03 | Ngoại lệ | Cho kết quả trên 1.000.000 dòng / Khi chọn xuất / Thì hệ thống đề nghị tạo bảng dẫn xuất, không tạo export_job | API | todo | `tests/integration/api/test_qa_answers.py` |
 | AC-01-06-04 | Quy tắc | Cho ô có giá trị “=SUM(A1:A9)”, “+84”, “-5”, “@x” / Khi xuất Excel và CSV / Thì mỗi ô trong tệp bắt đầu bằng dấu nháy | API | todo | `tests/integration/worker_agent/test_exports.py` |
-| AC-01-06-05 | Quy tắc | Cho liên kết tải vừa tạo / Khi người khác mở, hoặc người xuất mở sau 24 giờ / Thì bị từ chối; mỗi lần tải thành công có 1 dòng kiểm toán | API, CSDL | todo | `tests/integration/api/test_qa_answers.py` |
+| AC-01-06-05 | Quy tắc | Cho liên kết tải vừa tạo / Khi người khác mở, hoặc người xuất mở sau 24 giờ / Thì bị từ chối; mỗi lần tải thành công có 1 dòng kiểm toán | API, CSDL | todo | `tests/integration/api/test_audit.py`, `tests/integration/api/test_qa_answers.py` |
 | AC-01-06-06 | Quy tắc | Cho vai trò không có quyền xuất PDF / Khi mở menu Xuất / Thì lựa chọn PDF hiện lý do và liên kết yêu cầu quyền | E2E | todo |  |
 
 </details>

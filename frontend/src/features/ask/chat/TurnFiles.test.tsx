@@ -41,7 +41,6 @@ const job = (over: Partial<ExportJob>): ExportJob => ({
   hitl_request_id: null,
   expires_at: null,
   created_at: '2026-12-21T09:12:00+07:00',
-  download_url: null,
   ...over,
 });
 
@@ -105,6 +104,34 @@ describe('TurnFiles', () => {
       await screen.findByText('Sẵn sàng · hết hạn 22/12/2026 09:12', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(rows().getAllByRole('button', { name: 'Tải' }).length).toBeGreaterThan(0);
+  });
+
+  it('Tải fetches the file through the api and saves it, with no link to the file store', async () => {
+    jobs = [job({ status: 'ready', expires_at: '2026-12-22T09:12:00+07:00' })];
+    const fetched: string[] = [];
+    server.use(
+      http.get('*/v1/exports/:id/file', ({ request }) => {
+        fetched.push(new URL(request.url).pathname);
+        return new HttpResponse(new Blob(['xlsx bytes']), {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        });
+      }),
+    );
+    const saved: string[] = [];
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    render(<Files message={turn()} />);
+    const ready = (await screen.findByText(/^Sẵn sàng/)).closest('li') as HTMLElement;
+    fireEvent.click(within(ready).getByRole('button', { name: 'Tải' }));
+    await vi.waitFor(() => expect(saved).toEqual(['xuat-ket-qua-export-1.xlsx']));
+    expect(fetched).toEqual(['/v1/exports/export-1/file']);
+    click.mockRestore();
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
   });
 
   it('lists the report, the Excel and the CSV of the data; no CSV row without a data block', async () => {

@@ -1112,10 +1112,14 @@ export function createAdminAccessHandlers() {
         };
         exports.set(job.id, job);
       }
-      // The requester of a ready file gets a fresh signed link on every read (BR-86).
-      return HttpResponse.json(
-        job.status === 'ready' ? { ...job, download_url: `/mock-files/audit/${job.id}.csv` } : job,
-      );
+      return HttpResponse.json(job);
+    }),
+    http.get('*/v1/audit/exports/:id/file', ({ params }) => {
+      const job = exports.get(String(params.id));
+      if (job?.status !== 'ready') return problem(409, 'conflict', 'The export is not ready.');
+      return new HttpResponse(new Blob([`seq,action\r\n1,${job.format}\r\n`]), {
+        headers: { 'Content-Type': 'application/octet-stream' },
+      });
     }),
     http.get('*/v1/security-events', ({ request }) => {
       const url = new URL(request.url);

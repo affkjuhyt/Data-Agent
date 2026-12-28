@@ -438,7 +438,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "{items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires_at có status expired; không kèm download_url (lấy link qua GET /v1/exports/{id}, có audit)",
+   "returns": "{items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires_at có status expired; tệp tải qua GET /v1/exports/{id}/file (có audit)",
    "errors": [
     [
      404,
@@ -454,11 +454,27 @@
    ],
    "body": {},
    "query": [],
-   "returns": "ExportJob. Khi ready trả kèm download_url ký có hạn 15 phút; liên kết hết hạn sau 24 giờ",
+   "returns": "ExportJob của chính người gọi (BR-86); tệp giữ 24 giờ",
    "errors": [
     [
      410,
      "gone"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "GET /v1/exports/{id}/file": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Byte của tệp (attachment) cho người yêu cầu khi ready; mỗi lần tải ghi export.downloaded (AC-01-06-05)",
+   "errors": [
+    [
+     404,
+     "not_found"
     ]
    ],
    "request_text": "—"
@@ -6827,7 +6843,7 @@
     "format": false
    },
    "query": [],
-   "returns": "202, Location tới /v1/audit/exports/{id} (audit.export_job, CSDL dataagent_audit). Tệp có chữ ký số; quá 100.000 dòng cần người thứ hai duyệt (BR-138)",
+   "returns": "202, Location tới /v1/audit/exports/{id} (audit.export_job, CSDL dataagent_audit). format csv, jsonl hoặc xlsx; tệp có chữ ký số; quá 100.000 dòng cần người thứ hai duyệt (BR-138)",
    "errors": [],
    "request_text": "filters*, format"
   },
@@ -6838,11 +6854,27 @@
    ],
    "body": {},
    "query": [],
-   "returns": "ExportJob (status, row_count, format, approved_by, expires_at; status expired khi quá expires_at); download_url ký 15 phút chỉ cho người yêu cầu khi ready, mỗi lần cấp ghi export.download_link_issued (BR-86); không trả object_key",
+   "returns": "ExportJob (status, row_count, format, approved_by, expires_at; status expired khi quá expires_at); không trả object_key",
    "errors": [
     [
      404,
      "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "GET /v1/audit/exports/{id}/file": {
+   "group": "Kiểm toán",
+   "groups": [
+    "Kiểm toán"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Byte của tệp (attachment) chỉ cho người yêu cầu khi ready (BR-86); mỗi lần tải ghi export.downloaded",
+   "errors": [
+    [
+     403,
+     "policy_denied"
     ]
    ],
    "request_text": "—"

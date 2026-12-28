@@ -9,7 +9,7 @@ Tab này đặc tả giao diện lập trình của Data Agent V3: quy ước ch
 - Gốc: https://{máy chủ}/v1. Phiên bản lớn nằm trong đường dẫn; thay đổi không tương thích tạo /v2 và giữ /v1 tối thiểu 6 tháng.
 - Dữ liệu JSON UTF-8, tên trường snake\_case. Mốc thời gian theo RFC 3339 có múi giờ; ngày nghiệp vụ dạng YYYY-MM-DD. Số tiền và tỷ lệ trả dạng chuỗi thập phân để không mất chính xác (ví dụ "1234567.89").
 - Mã đối tượng là UUIDv7 dạng chuỗi. Tài nguyên có mã nghiệp vụ (chỉ số, kỹ năng) nhận cả mã và id ở đường dẫn.
-- Tải tệp dùng multipart/form-data; tải về luôn qua liên kết ký có hạn, không trả byte trong API.
+- Tải tệp dùng multipart/form-data. Tải về qua API (GET …/file, cùng bearer token, ghi nhật ký mỗi lần tải): kho tệp nằm trong cụm, trình duyệt không tới được liên kết ký của nó (D116).
 
 ### A1.2 Xác thực, tổ chức, Data Space
 
@@ -103,7 +103,8 @@ Dịch vụ: Agent runtime (qa). 25 endpoint.
 | POST | /v1/feedback/{id}:to-eval | Đưa báo sai đã xác nhận vào bộ đánh giá | 01-05 | approve |
 | POST | /v1/answers/{id}/exports | Xuất kết quả ra tệp | 01-06 | ask |
 | GET | /v1/answers/{id}/exports | Các lần xuất câu trả lời của chính người gọi (thêm 21/12/2026) | 01-06 | ask |
-| GET | /v1/exports/{id} | Trạng thái và liên kết tải (24 giờ) | 01-06 | ask |
+| GET | /v1/exports/{id} | Trạng thái một bản xuất (tệp giữ 24 giờ) | 01-06 | ask |
+| GET | /v1/exports/{id}/file | Tải tệp của bản xuất | 01-06 | ask |
 | POST | /v1/explore/queries | Khám phá theo chỉ số không qua câu hỏi | 01-04 | ask |
 | GET | /v1/answers/{id}/receipt | Biên nhận của câu trả lời trong phạm vi data product | 01-07 | ask |
 | GET | /v1/receipts/{receipt\_no} | Mở biên nhận theo mã BN-…, kiểm lại mã băm | 01-07 | ask |
@@ -570,8 +571,9 @@ Dịch vụ: Audit service (audit). 4 endpoint.
 | --- | --- | --- | --- | --- |
 | GET | /v1/audit | Tra cứu nhật ký | 11-03 | audit\_read |
 | POST | /v1/audit:verify | Kiểm toàn vẹn chuỗi băm | 11-03 | audit\_read |
-| POST | /v1/audit:export | Xuất CSV có chữ ký; quá 100.000 dòng cần duyệt | 11-03 | audit\_read |
+| POST | /v1/audit:export | Xuất CSV, JSONL hoặc Excel có chữ ký; quá 100.000 dòng cần duyệt | 11-03 | audit\_read |
 | GET | /v1/audit/exports/{id} | Trạng thái một bản xuất nhật ký | 11-03 | audit\_read |
+| GET | /v1/audit/exports/{id}/file | Tải tệp một bản xuất nhật ký | 11-03 | audit\_read |
 | GET | /v1/security-events | Sự kiện bảo mật | 11-03 | audit\_read |
 
 ### Tích hợp
@@ -737,8 +739,9 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/feedback/{id} | status\*, reason | Feedback | 403 forbidden (người báo tự duyệt khi tổ chức không cho tự duyệt, BR-62); 409 invalid\_state (đã quyết; in\_review: quyết qua yêu cầu duyệt ở hộp việc; rating = up); 412 precondition\_failed |
 | POST /v1/feedback/{id}:to-eval | eval\_set\_id\*, expected, expected\_action | EvalItem; expected mặc định là expected\_value của người báo, expected\_action mặc định answer | 403 forbidden (người báo, BR-62); 409 invalid\_state (chưa confirmed); 422 validation\_failed (expected\_action = answer mà không có đáp án) |
 | POST /v1/answers/{id}/exports | format\*, include\_detail\_rows | 202, Location tới export\_job. Có dòng chi tiết chứa dữ liệu cá nhân thì chuyển waiting\_approval và tạo yêu cầu duyệt (BR-85) | 403 policy\_denied; 422 business\_rule\_violated (vượt giới hạn dòng, BR-86) |
-| GET /v1/answers/{id}/exports | — | {items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires\_at có status expired; không kèm download\_url (lấy link qua GET /v1/exports/{id}, có audit) | 404 not\_found (không xem được câu trả lời) |
-| GET /v1/exports/{id} | — | ExportJob. Khi ready trả kèm download\_url ký có hạn 15 phút; liên kết hết hạn sau 24 giờ | 410 gone (đã hết hạn) |
+| GET /v1/answers/{id}/exports | — | {items: ExportJob[]}: các lần xuất câu trả lời do người gọi yêu cầu, mới nhất trước, tối đa 20; job quá expires\_at có status expired; tệp tải qua GET /v1/exports/{id}/file (có audit) | 404 not\_found (không xem được câu trả lời) |
+| GET /v1/exports/{id} | — | ExportJob của chính người gọi (BR-86); tệp giữ 24 giờ | 410 gone (đã hết hạn) |
+| GET /v1/exports/{id}/file | — | Byte của tệp (attachment) cho người yêu cầu khi ready; mỗi lần tải ghi export.downloaded (AC-01-06-05) | 404 not\_found, 409 conflict (chưa ready), 410 gone (đã hết hạn) |
 | POST /v1/explore/queries | metric\_ids\*, dimensions, filters, as\_of, compare, period, grain | QueryRun. Khám phá theo chỉ số không qua mô hình ngôn ngữ; semantic compiler sinh SQL trực tiếp; period (ISO: 2013, 2013-Q3, 2013-09, khoảng) và grain (day, week, month, quarter, year: chia theo thời gian của chính chỉ số khi chưa có chiều thời gian) | 422 business\_rule\_violated (chiều không hợp lệ với chỉ số) |
 | GET /v1/answers/{id}/receipt | — | AnswerReceipt: receipt\_no, data product và phiên bản (null khi câu trả lời ngoài data product, AE-05), answered\_at, compiler\_version, runtime\_version, models, frontier\_used, freshness, receipt\_sha256, figures (AnswerReceiptFigure, số che theo quyền người xem) | 404 not\_found (câu trả lời không có số nên không có biên nhận; hoặc người xem không xem được câu trả lời) |
 | GET /v1/receipts/{receipt\_no} | ?verify | AnswerReceipt; ?verify=true tính lại SHA-256 và trả hash\_match | 404 not\_found; 409 conflict (hash\_match = false, ghi security\_event) |
@@ -1174,8 +1177,9 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | --- | --- | --- | --- |
 | GET /v1/audit | ?actor\_id, ?on\_behalf\_of, ?object\_kind, ?object\_id, ?action, ?outcome, ?from, ?to, ?agent\_run\_id | Danh sách AuditLog. Giá trị trước và sau đã che dữ liệu cá nhân; việc tra cứu cũng được ghi nhật ký | — |
 | POST /v1/audit:verify | from\_seq | JSON. Trả {ok, broken\_at\_seq, checked\_rows}; đứt chuỗi tạo security\_event mức cao | — |
-| POST /v1/audit:export | filters\*, format | 202, Location tới /v1/audit/exports/{id} (audit.export\_job, CSDL dataagent\_audit). Tệp có chữ ký số; quá 100.000 dòng cần người thứ hai duyệt (BR-138) | — |
-| GET /v1/audit/exports/{id} | — | ExportJob (status, row\_count, format, approved\_by, expires\_at; status expired khi quá expires\_at); download\_url ký 15 phút chỉ cho người yêu cầu khi ready, mỗi lần cấp ghi export.download\_link\_issued (BR-86); không trả object\_key | 404 not\_found |
+| POST /v1/audit:export | filters\*, format | 202, Location tới /v1/audit/exports/{id} (audit.export\_job, CSDL dataagent\_audit). format csv, jsonl hoặc xlsx; tệp có chữ ký số; quá 100.000 dòng cần người thứ hai duyệt (BR-138) | — |
+| GET /v1/audit/exports/{id} | — | ExportJob (status, row\_count, format, approved\_by, expires\_at; status expired khi quá expires\_at); không trả object\_key | 404 not\_found |
+| GET /v1/audit/exports/{id}/file | — | Byte của tệp (attachment) chỉ cho người yêu cầu khi ready (BR-86); mỗi lần tải ghi export.downloaded | 403 policy\_denied, 404 not\_found, 409 conflict (chưa ready), 410 gone |
 | GET /v1/security-events | ?kind, ?severity, ?status | Danh sách SecurityEvent | — |
 
 ### A3 · Tích hợp
