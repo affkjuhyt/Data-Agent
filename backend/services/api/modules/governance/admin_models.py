@@ -114,6 +114,8 @@ class ModelChangeAccepted(BaseModel):
 
 class SettingPut(BaseModel):
     value: Any
+    # The version the caller read (0: the key was never set); a newer one answers 409.
+    expected_version: int | None = Field(default=None, ge=0)
 
 
 class AiSettingView(_View):
@@ -315,15 +317,14 @@ async def put_ai_setting(
 ) -> AiSettingView:
     _check_setting(key, body.value)
     async with transaction(ROLE, principal) as session:
-        row = await settings.write_setting(session, principal, key, body.value)
+        row = await settings.write_setting(
+            session, principal, key, body.value, expected_version=body.expected_version
+        )
         if key == "frontier_routing":
-            await gateway.drop_ineligible(session, principal)
+            # Switching frontier off takes its roles back to the local models before the commit.
+            await gateway.apply_change(session, principal)
         await session.refresh(row)
-        view = AiSettingView.model_validate(row)
-    if key == "frontier_routing":
-        # Switching frontier off takes its roles back to the local models at once.
-        await gateway.sync(principal)
-    return view
+        return AiSettingView.model_validate(row)
 
 
 # ---------------------------------------------------------------- system health

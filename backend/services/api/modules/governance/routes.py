@@ -29,7 +29,7 @@ from services.api.kernel.pagination import (
     order_by,
     page_request,
 )
-from services.api.kernel.problems import Problem
+from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.audit import record_self_approval
 from services.api.modules.governance import gateway, vendors
 from services.api.modules.governance.schemas import (
@@ -178,9 +178,7 @@ async def create_model_provider(
     body: ModelProviderCreate, principal: CurrentPrincipal
 ) -> ModelProviderView:
     if body.kind == "frontier" and (
-        (body.secret_ref is None and body.api_key is None)
-        or body.data_region is None
-        or not body.endpoint.startswith("https://")
+        (body.secret_ref is None and body.api_key is None) or body.data_region is None
     ):
         raise Problem(
             422,
@@ -189,8 +187,7 @@ async def create_model_provider(
         )
     if body.secret_ref is not None:
         vendors.tenant_secret_ref(body.secret_ref, principal.org_id)
-    if body.kind == "frontier" and not await asyncio.to_thread(vendors.public_https, body.endpoint):
-        raise Problem(422, "validation_failed", "A frontier endpoint must be a public https host.")
+    await _check_endpoint(body.endpoint, body.kind)
     provider_id = uuid7()
     secret_ref = body.secret_ref
     if body.api_key is not None:
@@ -224,6 +221,18 @@ async def create_model_provider(
             await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, secret_ref)
         raise
     return _view(row)
+
+
+async def _check_endpoint(url: str, kind: str) -> None:
+    """The kind is a claim the endpoint's addresses must bear out (vendors.endpoint_address)."""
+    problem = await asyncio.to_thread(vendors.endpoint_problem, url, kind)
+    if problem:
+        raise Problem(
+            422,
+            "validation_failed",
+            problem,
+            errors=[FieldError(field="endpoint", code="invalid", message=problem)],
+        )
 
 
 async def _store_key(principal: Principal, provider_id: uuid.UUID, api_key: str) -> str:
@@ -270,20 +279,8 @@ async def patch_model_provider(
             if field in body.model_fields_set:
                 setattr(row, field, getattr(body, field))
 
-        if (
-            row.kind == "frontier"
-            and row.endpoint is not None
-            and not row.endpoint.startswith("https://")
-        ):
-            raise Problem(422, "validation_failed", "A frontier provider needs an https endpoint.")
-        if (
-            row.kind == "frontier"
-            and "endpoint" in body.model_fields_set
-            and not await asyncio.to_thread(vendors.public_https, row.endpoint)
-        ):
-            raise Problem(
-                422, "validation_failed", "A frontier endpoint must be a public https host."
-            )
+        if "endpoint" in body.model_fields_set or body.enabled is True:
+            await _check_endpoint(row.endpoint, row.kind)
         if row.kind == "frontier" and (row.secret_ref is None or row.data_region is None):
             raise Problem(
                 422,
@@ -328,8 +325,7 @@ async def patch_model_provider(
                 object_id=row.id,
             )
         await session.refresh(row)
-        await gateway.drop_ineligible(session, principal)
-    await gateway.sync(principal)
+        await gateway.apply_change(session, principal, row.id)
     return _view(row)
 
 
@@ -484,18 +480,21 @@ async def put_model_provider_key(
     async with transaction(ROLE, principal) as session:
         await _owned(session, principal, provider_id)
     ref = await _store_key(principal, provider_id, body.api_key.get_secret_value())
-    async with transaction(ROLE, principal) as session:
-        row = await _owned(session, principal, provider_id)
-        replaced = row.secret_ref
-        row.secret_ref = ref
-        row.updated_by = principal.user_id
-        row.updated_at = datetime.datetime.now(datetime.UTC)
-        await session.flush()
-        await session.refresh(row)
-        await gateway.drop_ineligible(session, principal)
+    try:
+        async with transaction(ROLE, principal) as session:
+            row = await _owned(session, principal, provider_id)
+            replaced = row.secret_ref
+            row.secret_ref = ref
+            row.updated_by = principal.user_id
+            row.updated_at = datetime.datetime.now(datetime.UTC)
+            await session.flush()
+            await session.refresh(row)
+            # A local provider keeps its roles: LiteLLM gets them again with the new key.
+            await gateway.apply_change(session, principal, row.id)
+    except BaseException:
+        await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, ref)
+        raise
     await asyncio.to_thread(vendors.forget_key, principal.org_id, provider_id, replaced)
-    # A local provider keeps its roles: LiteLLM gets them again with the new key.
-    await gateway.sync(principal)
     return _view(row)
 
 

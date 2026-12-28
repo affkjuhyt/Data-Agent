@@ -110,3 +110,63 @@ def test_every_catalogued_role_has_a_task_and_every_preset_a_known_style() -> No
 )
 def test_a_refusal_is_worded_for_the_admin(error: BaseException, words: str) -> None:
     assert words in vendors._reason(error)
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "model", "key"),
+    [
+        ("https://api.example.com/v1", "os.environ/LITELLM_MASTER_KEY", "k"),
+        ("https://api.example.com/v1", "gpt-5", "os.environ/LITELLM_MASTER_KEY"),
+        ("https://api.example.com/v1", "gpt-5", "oidc/env/LITELLM_SALT_KEY"),
+        ("https://api.example.com/os.environ/DATABASE_URL", "gpt-5", "k"),
+    ],
+)
+def test_a_deployment_never_names_one_of_litellms_secrets(
+    endpoint: str, model: str, key: str
+) -> None:
+    with pytest.raises(ValueError):
+        gateway.deployment(ORG, "planner", _provider(endpoint=endpoint), model, key)
+
+
+def _resolving(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
+    monkeypatch.setattr(
+        vendors.socket,
+        "getaddrinfo",
+        lambda host, port, **_: [(None, None, None, "", (address, port))],
+    )
+
+
+def test_an_on_prem_claim_is_borne_out_by_the_endpoints_addresses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A public API registered as on_prem would take text_to_sql, which never leaves, outside.
+    provider = _provider(
+        kind="on_prem", enabled=True, status="active", endpoint="https://api.openai.com/v1"
+    )
+    monkeypatch.delenv("LLM_ONPREM_HOSTS", raising=False)
+    _resolving(monkeypatch, "104.18.7.192")
+    reason = gateway.refusal(provider, "text_to_sql", None, "gpt-5")
+    assert reason is not None and "frontier" in reason
+    _resolving(monkeypatch, "10.0.0.7")
+    assert gateway.refusal(provider, "text_to_sql", None, "gpt-5") is None
+    _resolving(monkeypatch, "169.254.169.254")
+    monkeypatch.setenv("LLM_ONPREM_HOSTS", "api.openai.com")
+    assert gateway.refusal(provider, "text_to_sql", None, "gpt-5") is not None
+
+
+def test_only_runtime_role_deployments_are_ever_deleted() -> None:
+    assert gateway._role_deployment(
+        {"model_name": "planner", "model_info": {"id": f"dataagent-{ORG}-planner"}}
+    )
+    assert gateway._role_deployment(
+        {"model_name": "x", "model_info": {"id": "dataagent-other-x", "db_model": False}}
+    )
+    assert gateway._role_deployment(
+        {"model_name": "planner", "model_info": {"id": "added-by-hand", "db_model": True}}
+    )
+    assert not gateway._role_deployment(
+        {"model_name": "planner", "model_info": {"id": "cfg-planner", "db_model": False}}
+    )
+    assert not gateway._role_deployment(
+        {"model_name": "not-a-role", "model_info": {"id": "cfg", "db_model": True}}
+    )

@@ -1,10 +1,12 @@
 """Calls from the api to a model provider: a test chat, its model list, its key in OpenBao.
 
 The request shape follows the provider's `api_style` (openai_compatible, anthropic_messages,
-google_genai), never its vendor name. A frontier endpoint is reached only at a public address
-checked beforehand and pinned for the connection; no redirect is followed, since it would carry the
-key to a host nobody approved. Errors are worded for the admin and never carry the key or the
-provider's reply body.
+google_genai), never its vendor name. Every call checks its URL again (`endpoint_address`): a
+frontier endpoint is a public https host, an on-prem one is inside the network or on the
+operator's LLM_ONPREM_HOSTS list, neither is the host itself or a cloud metadata service. The call
+goes to the address checked, pinned for the connection, and follows no redirect, since one would
+carry the key to a host nobody approved. Errors are worded for the admin and never carry the key or
+the provider's reply body.
 """
 
 from __future__ import annotations
@@ -13,13 +15,13 @@ import contextlib
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from typing import Any
 
@@ -30,10 +32,39 @@ from services.api.kernel.problems import FieldError, Problem
 TEST_PROMPT = "Reply with exactly the word OK."
 TIMEOUT_S = 15
 _SECRET_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+# LiteLLM reads a parameter starting with os.environ/ or oidc/ as a secret of its own process
+# (litellm/secret_managers/main.py, 1.105.1); the rest are its secret managers' names. A value the
+# api hands LiteLLM never holds one, or a provider row could read LiteLLM's own keys.
+SECRET_REFERENCES = (
+    "os.environ/",
+    "oidc/",
+    "azure_kv/",
+    "aws_kms/",
+    "aws_secret_manager/",
+    "gcp_secret_manager/",
+    "hashicorp_vault/",
+)
+_API_KEY = re.compile(r"^[A-Za-z0-9._~+/=:-]{1,512}$")
+_MODEL_NAME = re.compile(r"^[A-Za-z0-9._:/@+-]{1,200}$")
+_BLOCKED_HOSTS = frozenset({"localhost", "metadata", "metadata.google.internal", "metadata.goog"})
+_METADATA_NETWORKS = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("fd00:ec2::254/128"),
+    ipaddress.ip_network("100.100.100.200/32"),
+)
+NOT_LOCAL = (
+    "Endpoint tại chỗ phải ở trong mạng nội bộ (địa chỉ riêng, tên dịch vụ của cụm) hoặc nằm trong "
+    "LLM_ONPREM_HOSTS của cài đặt; một API trên internet là provider bên ngoài: khai báo với "
+    "kind frontier."
+)
 
 
 class ProviderUnavailable(Exception):
     """Why the provider could not be used, in words for the admin."""
+
+
+class EndpointRefused(ProviderUnavailable):
+    """The endpoint may not be called for this kind of provider."""
 
 
 def providers_prefix(org_id: uuid.UUID) -> str:
@@ -57,25 +88,109 @@ def tenant_secret_ref(ref: str, org_id: uuid.UUID) -> str:
     return ref
 
 
-def public_address(url: str) -> str | None:
-    """The address a frontier endpoint is reached at, when it is an https host whose every
-    address is on the public internet (never loopback, private, link-local or reserved, which
-    would turn the probe into a way in); None otherwise."""
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
-        return None
+def secret_reference(value: str) -> bool:
+    lowered = value.lower()
+    return any(ref in lowered for ref in SECRET_REFERENCES)
+
+
+def api_key_problem(key: str) -> str | None:
+    if not _API_KEY.fullmatch(key) or secret_reference(key):
+        return "Khoá API gồm chữ, số và . _ ~ + / = : - (tối đa 512 ký tự), không khoảng trắng."
+    return None
+
+
+def model_name_problem(name: str) -> str | None:
+    if not _MODEL_NAME.fullmatch(name) or secret_reference(name):
+        return "Tên model gồm chữ, số và . _ : / @ + - (tối đa 200 ký tự)."
+    return None
+
+
+def onprem_hosts() -> frozenset[str]:
+    """Internal model hosts the operator vouches for (LLM_ONPREM_HOSTS, comma-separated)."""
+    raw = os.environ.get("LLM_ONPREM_HOSTS", "")
+    return frozenset(h.strip().lower().rstrip(".") for h in raw.split(",") if h.strip())
+
+
+def _unmapped(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> Any:
+    # ::ffff:127.0.0.1 is loopback, though ipaddress does not say so of the IPv6 form.
+    mapped = getattr(address, "ipv4_mapped", None)
+    return mapped or address
+
+
+def _blocked(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    plain = _unmapped(address)
+    return (
+        plain.is_loopback
+        or plain.is_link_local
+        or plain.is_unspecified
+        or plain.is_multicast
+        or any(plain in net for net in _METADATA_NETWORKS if net.version == plain.version)
+    )
+
+
+def endpoint_url_problem(url: str, kind: str) -> str | None:
+    """What is wrong with `url` as written, before any lookup; None when nothing is."""
+    if secret_reference(url):
+        return "Endpoint không được chứa tham chiếu bí mật (os.environ/…)."
     try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
-    except OSError:
-        return None
-    addresses = [str(info[4][0]) for info in infos]
-    if not addresses or not all(ipaddress.ip_address(a).is_global for a in addresses):
-        return None
-    return addresses[0]
+        parts = urllib.parse.urlsplit(url)
+        parts.port  # noqa: B018 - raises on a port that is not a number
+    except ValueError:
+        return "Endpoint không phải một URL hợp lệ."
+    schemes = ("https",) if kind == "frontier" else ("http", "https")
+    if parts.scheme not in schemes or not parts.hostname:
+        return (
+            "Endpoint frontier phải là https://…"
+            if kind == "frontier"
+            else "Endpoint phải là http(s)://máy[:cổng]/đường."
+        )
+    if "@" in parts.netloc or parts.query or parts.fragment or "?" in url or "#" in url:
+        return (
+            "Endpoint không được chứa tên đăng nhập, tham số truy vấn hay phần # (khoá đi riêng)."
+        )
+    return None
 
 
-def public_https(url: str) -> bool:
-    return public_address(url) is not None
+def endpoint_address(url: str, kind: str) -> str:
+    """The address `url` is reached at, checked for a `kind` provider; the call is pinned to it.
+    Raises EndpointRefused with the reason in words for the admin."""
+    problem = endpoint_url_problem(url, kind)
+    if problem:
+        raise EndpointRefused(problem)
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower().rstrip(".")
+    if host in _BLOCKED_HOSTS:
+        raise EndpointRefused(
+            "Endpoint không được là chính máy chủ hay dịch vụ metadata của cloud."
+        )
+    try:
+        infos = socket.getaddrinfo(
+            host, parts.port or (443 if parts.scheme == "https" else 80), proto=socket.IPPROTO_TCP
+        )
+        addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
+    except (OSError, ValueError) as exc:
+        raise EndpointRefused("Không phân giải được tên máy của endpoint.") from exc
+    if not addresses:
+        raise EndpointRefused("Không phân giải được tên máy của endpoint.")
+    if any(_blocked(a) for a in addresses):
+        raise EndpointRefused(
+            "Endpoint không được là chính máy chủ hay dịch vụ metadata của cloud."
+        )
+    public = [_unmapped(a).is_global for a in addresses]
+    if kind == "frontier" and not all(public):
+        raise EndpointRefused("Endpoint frontier phải là máy https trên internet công cộng.")
+    if kind != "frontier" and any(public) and host not in onprem_hosts():
+        raise EndpointRefused(NOT_LOCAL)
+    return str(addresses[0])
+
+
+def endpoint_problem(url: str, kind: str) -> str | None:
+    """Why `url` may not be a `kind` provider's endpoint now; None when it may (resolves DNS)."""
+    try:
+        endpoint_address(url, kind)
+    except EndpointRefused as exc:
+        return str(exc)
+    return None
 
 
 # ---------------------------------------------------------------- the key
@@ -139,11 +254,22 @@ def forget_key(org_id: uuid.UUID, provider_id: uuid.UUID, ref: str | None) -> No
 # ---------------------------------------------------------------- transport
 
 
-class _PinnedHTTPSConnection(http.client.HTTPSConnection):
-    """HTTPS to an address checked beforehand, with TLS and SNI still for the host name.
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTP to an address checked beforehand, with the Host header still the host name.
 
     Resolving again at connect time would let a DNS answer that changed since the check (DNS
-    rebinding) send the provider key to an internal address."""
+    rebinding) send the provider key elsewhere."""
+
+    def __init__(self, host: str, address: str, port: int | None, timeout: float) -> None:
+        super().__init__(host, port, timeout=timeout)
+        self._address = address
+
+    def connect(self) -> None:
+        self.sock = socket.create_connection((self._address, self.port), self.timeout)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS to an address checked beforehand, with TLS and SNI still for the host name."""
 
     def __init__(self, host: str, address: str, port: int | None, timeout: float) -> None:
         super().__init__(host, port, timeout=timeout, context=ssl.create_default_context())
@@ -162,9 +288,15 @@ class _Status(Exception):
 def request_pinned(
     method: str, url: str, address: str, body: bytes | None, headers: dict[str, str]
 ) -> Any:
+    """One request over http.client to the pinned address: no opener, so no file:// or ftp://
+    handler and no redirect handling at all."""
     parts = urllib.parse.urlsplit(url)
     assert parts.hostname is not None
-    conn = _PinnedHTTPSConnection(parts.hostname, address, parts.port, timeout=TIMEOUT_S)
+    conn: http.client.HTTPConnection = (
+        _PinnedHTTPSConnection(parts.hostname, address, parts.port, timeout=TIMEOUT_S)
+        if parts.scheme == "https"
+        else _PinnedHTTPConnection(parts.hostname, address, parts.port, timeout=TIMEOUT_S)
+    )
     try:
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         conn.request(method, path, body=body, headers=headers)
@@ -174,14 +306,6 @@ def request_pinned(
         return json.loads(response.read())
     finally:
         conn.close()
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
-        return None
-
-
-_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _reason(exc: BaseException) -> str:
@@ -219,20 +343,13 @@ def _call(
     payload: dict[str, Any] | None = None,
 ) -> Any:
     body = json.dumps(payload).encode() if payload is not None else None
-    pinned = None
-    if provider.kind == "frontier":
-        pinned = public_address(url)
-        if pinned is None:
-            raise ProviderUnavailable(
-                "Endpoint frontier phải là máy https trên internet công cộng."
-            )
+    # Checked on every call, not only when the row was written: DNS may answer otherwise now.
+    address = endpoint_address(provider.endpoint, provider.kind)
+    target, base = urllib.parse.urlsplit(url), urllib.parse.urlsplit(provider.endpoint)
+    if (target.scheme, target.hostname, target.port) != (base.scheme, base.hostname, base.port):
+        raise EndpointRefused("Lời gọi phải tới đúng máy của endpoint đã khai báo.")
     try:
-        if pinned is not None:
-            return request_pinned(method, url, pinned, body, headers)
-        # On-prem endpoints are internal by design.
-        request = urllib.request.Request(url, data=body, headers=headers, method=method)
-        with _OPENER.open(request, timeout=TIMEOUT_S) as response:
-            return json.loads(response.read())
+        return request_pinned(method, url, address, body, headers)
     except (OSError, ValueError, _Status, urllib.error.URLError, http.client.HTTPException) as exc:
         raise ProviderUnavailable(_reason(exc)) from exc
 

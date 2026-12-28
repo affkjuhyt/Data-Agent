@@ -27,6 +27,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.contract]
 
 PUBLIC_HOST = "llm.frontier.example"
 PRIVATE_HOST = "llm.internal.example"
+# The on-prem endpoints the tests name, as the cluster's DNS answers them.
+INTERNAL_HOSTS = {"vllm", "ollama"}
 SHA = hashlib.sha256(b"prompt").hexdigest()
 
 
@@ -75,7 +77,7 @@ def gov(seed: Seed, monkeypatch: pytest.MonkeyPatch) -> Org:
     def resolve(host: Any, *args: Any, **kwargs: Any) -> Any:
         if host == PUBLIC_HOST:
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
-        if host == PRIVATE_HOST:
+        if host == PRIVATE_HOST or host in INTERNAL_HOSTS:
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.0.5", 443))]
         return real(host, *args, **kwargs)
 
@@ -192,7 +194,7 @@ async def test_an_on_site_provider_is_declared_switched_off(gov: Org) -> None:
                 "code": "onprem-vllm",
                 "display_name": "x",
                 "kind": "on_prem",
-                "endpoint": "http://x",
+                "endpoint": "http://vllm:8000/v2",
             },
             headers=gov.headers("admin"),
         )

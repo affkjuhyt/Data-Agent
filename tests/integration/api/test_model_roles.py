@@ -3,6 +3,7 @@ BR-180, D116). OpenBao, the vendors and LiteLLM are stand-ins: nothing leaves th
 
 from __future__ import annotations
 
+import socket
 import uuid
 from typing import Any
 
@@ -16,6 +17,8 @@ from .test_model_providers import PUBLIC_HOST, Org, client, gov  # noqa: F401
 pytestmark = [pytest.mark.integration, pytest.mark.contract]
 
 KEY = "sk-test-0123456789"
+# The test database holds many organisations; most tests stand in for an installation of one.
+REAL_ORGANISATIONS = gateway._organisations
 
 
 class Vault:
@@ -64,7 +67,7 @@ class LiteLLM:
         if path == "/model/delete":
             self.rows = [r for r in self.rows if r["model_info"]["id"] != body["id"]]
         elif path == "/model/new":
-            self.rows.append(body)
+            self.rows.append({**body, "model_info": {**body["model_info"], "db_model": True}})
         return {}
 
     def assigned(self, role: str) -> dict[str, Any] | None:
@@ -84,16 +87,21 @@ def world(gov: Org, monkeypatch: pytest.MonkeyPatch) -> tuple[Org, Vault, LiteLL
     monkeypatch.setattr(openbao, "vault", lambda: vault)
     monkeypatch.setattr(gateway, "_litellm", litellm)
     monkeypatch.setenv("LLM_GATEWAY_ORG_ID", str(gov.org))
+
+    async def one(_: Any) -> int:
+        return 1
+
+    monkeypatch.setattr(gateway, "_organisations", one)
     return gov, vault, litellm
 
 
 def _local(org: Org, **values: Any) -> uuid.UUID:
-    return org.provider(
-        code=f"ollama-{uuid.uuid4().hex[:4]}",
-        endpoint="http://ollama:11434/v1",
-        enabled=True,
-        **values,
-    )
+    base: dict[str, Any] = {
+        "code": f"ollama-{uuid.uuid4().hex[:4]}",
+        "endpoint": "http://ollama:11434/v1",
+        "enabled": True,
+    }
+    return org.provider(**{**base, **values})
 
 
 def _frontier(org: Org, vault: Vault, **values: Any) -> uuid.UUID:
@@ -385,4 +393,313 @@ async def test_only_the_organisation_holding_the_gateway_assigns(
         assert refused.status_code == 409, refused.text
         listed = await api.get("/v1/admin/model-roles", headers=org.headers("admin"))
         assert listed.json()["can_assign"] is False
+    assert litellm.assigned("planner") is None
+
+
+def _answer(monkeypatch: pytest.MonkeyPatch, host: str, address: str) -> None:
+    resolve = socket.getaddrinfo
+
+    def answer(name: Any, *args: Any, **kwargs: Any) -> Any:
+        if name == host:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443))]
+        return resolve(name, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", answer)
+
+
+async def test_a_public_api_declared_on_prem_never_serves_a_role(
+    world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, _, litellm = world
+    admin = org.headers("admin")
+    async with client(org) as api:
+        made = await api.post(
+            "/v1/admin/model-providers",
+            json={
+                "code": "openai-as-local",
+                "display_name": "OpenAI",
+                "kind": "on_prem",
+                "endpoint": f"https://{PUBLIC_HOST}/v1",
+            },
+            headers=admin,
+        )
+        assert made.status_code == 422 and "frontier" in made.json()["detail"], made.text
+        local = _local(org)
+        moved = await api.patch(
+            f"/v1/admin/model-providers/{local}",
+            json={"endpoint": f"https://{PUBLIC_HOST}/v1"},
+            headers=admin,
+        )
+        assert moved.status_code == 422, moved.text
+        # A row that predates the check: its claim is checked again at assignment.
+        sneaked = _local(org, endpoint=f"https://{PUBLIC_HOST}/v1")
+        refused = await api.put(
+            "/v1/admin/model-roles/text_to_sql",
+            json={"provider_id": str(sneaked), "model_name": "gpt-5"},
+            headers=admin,
+        )
+        assert refused.status_code == 422 and "frontier" in refused.json()["detail"]
+        ok = await api.put(
+            "/v1/admin/model-roles/text_to_sql",
+            json={"provider_id": str(local), "model_name": "qwen3:32b"},
+            headers=admin,
+        )
+        assert ok.status_code == 200 and litellm.assigned("text_to_sql") is not None
+    # The name now answers a public address (DNS rebinding): the next reconcile withdraws it,
+    # and serves it again once the name is internal again; the assignment itself stays.
+    _answer(monkeypatch, "ollama", "93.184.216.34")
+    await gateway.reconcile_installation()
+    assert litellm.assigned("text_to_sql") is None
+    _answer(monkeypatch, "ollama", "10.20.0.9")
+    await gateway.reconcile_installation()
+    assert litellm.assigned("text_to_sql") is not None
+
+
+async def test_an_installation_of_several_organisations_assigns_nothing(
+    world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, _, litellm = world
+    provider = _local(org)
+    admin = org.headers("admin")
+    async with client(org) as api:
+        put = await api.put(
+            "/v1/admin/model-roles/planner",
+            json={"provider_id": str(provider), "model_name": "qwen3:32b"},
+            headers=admin,
+        )
+        assert put.status_code == 200 and litellm.assigned("planner") is not None
+        # The database really holds several organisations (this test's two at least).
+        monkeypatch.setattr(gateway, "_organisations", REAL_ORGANISATIONS)
+        refused = await api.put(
+            "/v1/admin/model-roles/responder",
+            json={"provider_id": str(provider), "model_name": "qwen3:32b"},
+            headers=admin,
+        )
+        assert refused.status_code == 409 and "nhiều tổ chức" in refused.json()["detail"]
+        listed = (await api.get("/v1/admin/model-roles", headers=admin)).json()
+        assert listed["can_assign"] is False and "nhiều tổ chức" in listed["assign_blocked_reason"]
+        # The next reconcile withdraws what was assigned before; going back is still allowed.
+        await gateway.reconcile_installation()
+        assert litellm.assigned("planner") is None
+        back = await api.delete("/v1/admin/model-roles/planner", headers=admin)
+        assert back.status_code == 200, back.text
+
+
+async def test_a_withdrawal_litellm_cannot_take_is_not_saved(
+    world: tuple[Org, Vault, LiteLLM],
+) -> None:
+    org, vault, litellm = world
+    local, frontier = _local(org), _frontier(org, vault)
+    admin = org.headers("admin")
+    policy = {"enabled": True, "tasks": ["answer_writing"], "data_space_ids": []}
+    async with client(org) as api:
+        await api.put(
+            "/v1/admin/ai-settings/frontier_routing", json={"value": policy}, headers=admin
+        )
+        for role, provider, model in (
+            ("planner", local, "qwen3:32b"),
+            ("responder", frontier, "claude-opus-5-5"),
+        ):
+            put = await api.put(
+                f"/v1/admin/model-roles/{role}",
+                json={
+                    "provider_id": str(provider),
+                    "model_name": model,
+                    "accept_data_exposure": True,
+                },
+                headers=admin,
+            )
+            assert put.status_code == 200, put.text
+        litellm.down = True
+        off = await api.patch(
+            f"/v1/admin/model-providers/{local}", json={"enabled": False}, headers=admin
+        )
+        assert off.status_code == 503, off.text
+        assert org.one("SELECT enabled FROM governance.model_provider WHERE id = %s", local)
+        closed = await api.put(
+            "/v1/admin/ai-settings/frontier_routing",
+            json={"value": {**policy, "enabled": False}},
+            headers=admin,
+        )
+        assert closed.status_code == 503, closed.text
+        litellm.down = False
+        roles = {
+            r["role"]: r
+            for r in (await api.get("/v1/admin/model-roles", headers=admin)).json()["roles"]
+        }
+        assert roles["planner"]["assignment"] and roles["responder"]["assignment"]
+        assert litellm.assigned("planner") and litellm.assigned("responder")
+        assert (
+            await api.patch(
+                f"/v1/admin/model-providers/{local}", json={"enabled": False}, headers=admin
+            )
+        ).status_code == 200
+        assert litellm.assigned("planner") is None and litellm.assigned("responder") is not None
+
+
+async def test_the_periodic_reconcile_removes_what_nobody_asked_for(
+    world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, _, litellm = world
+    provider = _local(org)
+    async with client(org) as api:
+        await api.put(
+            "/v1/admin/model-roles/planner",
+            json={"provider_id": str(provider), "model_name": "qwen3:32b"},
+            headers=org.headers("admin"),
+        )
+    stale = [
+        {
+            "model_name": "responder",
+            "litellm_params": {"model": "openai/x", "order": 1},
+            "model_info": {"id": f"dataagent-{org.other_org}-responder", "order": 1},
+        },
+        {
+            "model_name": "judge",
+            "litellm_params": {"model": "openai/x"},
+            "model_info": {"id": "added-with-the-master-key", "db_model": True},
+        },
+    ]
+    litellm.rows = [
+        r
+        for r in litellm.rows
+        if r["model_info"]["id"] != gateway.deployment_id(org.org, "planner")
+    ] + stale
+    await gateway.reconcile_installation()
+    ids = {r["model_info"]["id"] for r in litellm.rows}
+    assert gateway.deployment_id(org.org, "planner") in ids
+    assert not ids & {r["model_info"]["id"] for r in stale}
+    assert {"cfg-planner", "cfg-responder", "cfg-text_to_sql"} <= ids
+    # No organisation named for the gateway: every runtime deployment goes.
+    monkeypatch.delenv("LLM_GATEWAY_ORG_ID")
+    await gateway.reconcile_installation()
+    assert litellm.assigned("planner") is None
+    assert {"cfg-planner", "cfg-responder", "cfg-text_to_sql"} <= {
+        r["model_info"]["id"] for r in litellm.rows
+    }
+
+
+async def test_an_organisation_without_the_gateway_learns_only_where_roles_run(
+    world: tuple[Org, Vault, LiteLLM], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org, _, litellm = world
+    litellm.rows.append(
+        {
+            "model_name": "responder",
+            "litellm_params": {
+                "model": "anthropic/claude",
+                "api_base": f"https://{PUBLIC_HOST}",
+                "order": 1,
+            },
+            "model_info": {
+                "id": f"dataagent-{org.other_org}-responder",
+                "order": 1,
+                "dataagent_org_id": str(org.other_org),
+                "dataagent_frontier": True,
+            },
+        }
+    )
+    monkeypatch.setenv("LLM_GATEWAY_ORG_ID", str(org.other_org))
+    async with client(org) as api:
+        listed = await api.get("/v1/admin/model-roles", headers=org.headers("admin"))
+    assert listed.status_code == 200, listed.text
+    assert PUBLIC_HOST not in listed.text and "10.10.55.101" not in listed.text
+    assert "claude" not in listed.text and str(org.other_org) not in listed.text
+    roles = {r["role"]: r for r in listed.json()["roles"]}
+    assert roles["responder"]["served_externally"] is True
+    assert roles["planner"]["served_externally"] is False
+    assert all(r["serving"] is None and r["local"] is None for r in roles.values())
+
+
+async def test_who_accepted_the_exposure_is_in_the_audited_assignment(
+    world: tuple[Org, Vault, LiteLLM],
+) -> None:
+    org, vault, _ = world
+    provider = _frontier(org, vault)
+    admin = org.headers("admin")
+    async with client(org) as api:
+        await api.put(
+            "/v1/admin/ai-settings/frontier_routing",
+            json={"value": {"enabled": True, "tasks": ["answer_writing"], "data_space_ids": []}},
+            headers=admin,
+        )
+        put = await api.put(
+            "/v1/admin/model-roles/responder",
+            json={
+                "provider_id": str(provider),
+                "model_name": "claude-opus-5-5",
+                "accept_data_exposure": True,
+            },
+            headers=admin,
+        )
+        assert put.status_code == 200, put.text
+    setting = org.one(
+        "SELECT id FROM governance.ai_setting WHERE org_id = %s AND key = 'model_roles'", org.org
+    )
+    accepted = org.one(
+        "SELECT value->'responder'->'data_exposure_accepted' FROM governance.ai_setting"
+        " WHERE id = %s",
+        setting,
+    )
+    assert accepted["by"] == str(org.users["admin"]) and accepted["at"]
+    assert (accepted["role"], accepted["task"]) == ("responder", "answer_writing")
+    assert accepted["provider_id"] == str(provider) and accepted["provider_kind"] == "frontier"
+    audited = [p for kind, p in org.events(setting) if kind == "audit.requested"]
+    assert audited[-1]["after"]["value"]["responder"]["data_exposure_accepted"] == accepted
+
+
+async def test_a_policy_written_over_a_version_not_read_is_refused(
+    world: tuple[Org, Vault, LiteLLM],
+) -> None:
+    org, _, _ = world
+    url, admin = "/v1/admin/ai-settings/frontier_routing", org.headers("admin")
+    value = {"enabled": False, "tasks": [], "data_space_ids": []}
+    async with client(org) as api:
+        first = await api.put(url, json={"value": value, "expected_version": 0}, headers=admin)
+        assert first.status_code == 200 and first.json()["version"] == 1, first.text
+        stale = await api.put(url, json={"value": value, "expected_version": 0}, headers=admin)
+        assert stale.status_code == 409, stale.text
+        fresh = await api.put(url, json={"value": value, "expected_version": 1}, headers=admin)
+        assert fresh.status_code == 200 and fresh.json()["version"] == 2
+
+
+async def test_a_key_or_model_naming_a_litellm_secret_is_refused(
+    world: tuple[Org, Vault, LiteLLM],
+) -> None:
+    org, vault, litellm = world
+    provider = _local(org)
+    admin = org.headers("admin")
+    async with client(org) as api:
+        for key in ("os.environ/LITELLM_MASTER_KEY", "sk bad", "sk-\nx"):
+            made = await api.post(
+                "/v1/admin/model-providers",
+                json={
+                    "code": f"p-{uuid.uuid4().hex[:4]}",
+                    "display_name": "x",
+                    "kind": "on_prem",
+                    "endpoint": "http://ollama:11434/v1",
+                    "api_key": key,
+                },
+                headers=admin,
+            )
+            assert made.status_code == 422, (key, made.text)
+            put = await api.put(
+                f"/v1/admin/model-providers/{provider}/api-key",
+                json={"api_key": key},
+                headers=admin,
+            )
+            assert put.status_code == 422, (key, put.text)
+        assert vault.kv == {}
+        for model in ("os.environ/DATABASE_URL", "oidc/env/LITELLM_MASTER_KEY", "a b"):
+            refused = await api.put(
+                "/v1/admin/model-roles/planner",
+                json={"provider_id": str(provider), "model_name": model},
+                headers=admin,
+            )
+            assert refused.status_code == 422, (model, refused.text)
+        for endpoint in ("http://ollama:11434/v1?x=os.environ/K", "http://u:p@ollama:11434/v1"):
+            moved = await api.patch(
+                f"/v1/admin/model-providers/{provider}", json={"endpoint": endpoint}, headers=admin
+            )
+            assert moved.status_code == 422, (endpoint, moved.text)
     assert litellm.assigned("planner") is None

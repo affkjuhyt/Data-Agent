@@ -1338,3 +1338,19 @@ def test_a_migrated_cluster_has_a_fresh_installs_column_comments(admin):
     assert _one(db, receipt) is None
     _alembic(db, "upgrade", "head")
     assert _one(db, token).endswith("|period=2026-W41}}")
+
+
+def test_a_migrated_cluster_counts_its_organisations_for_the_model_gateway(admin):
+    # v3_0111: org.organization_count(), for svc_governance only; downgrade drops it.
+    _fresh(admin, "chain_orgs", "chain_orgs_audit")
+    db = _db(admin, "chain_orgs")
+    callable_by = "SELECT has_function_privilege('{}', 'org.organization_count()', 'EXECUTE')"
+    exists = "SELECT to_regprocedure('org.organization_count()') IS NOT NULL"
+    _alembic(db, "upgrade", "head")
+    assert _one(db, callable_by.format("svc_governance")) is True
+    assert _one(db, callable_by.format("svc_qa")) is False
+    _alembic(db, "downgrade", "v3_0109")
+    assert _one(db, exists) is False
+    _alembic(db, "upgrade", "head")
+    assert _one(db, exists) is True
+    assert _one(db, "SELECT org.organization_count()") is not None

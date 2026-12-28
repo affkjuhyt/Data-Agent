@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import uuid
 from typing import Any
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import governance
 from services.api.kernel.auth import Principal
+from services.api.kernel.problems import Problem
 
 # Tasks that never go to a frontier model (model_config CHECK, BR-180).
 LOCAL_ONLY_TASKS = {"embedding", "reranking", "ocr", "pii_classification", "sql_generation"}
@@ -39,10 +41,10 @@ def _outbox(
 
 
 async def setting(
-    session: AsyncSession, principal: Principal, key: str, *, lock: bool = False
+    session: AsyncSession, org_id: uuid.UUID, key: str, *, lock: bool = False
 ) -> governance.AiSetting | None:
     query = select(governance.AiSetting).where(
-        governance.AiSetting.org_id == principal.org_id, governance.AiSetting.key == key
+        governance.AiSetting.org_id == org_id, governance.AiSetting.key == key
     )
     row: governance.AiSetting | None = await session.scalar(
         query.with_for_update() if lock else query
@@ -51,11 +53,19 @@ async def setting(
 
 
 async def write_setting(
-    session: AsyncSession, principal: Principal, key: str, value: Any
+    session: AsyncSession,
+    principal: Principal,
+    key: str,
+    value: Any,
+    *,
+    expected_version: int | None = None,
 ) -> governance.AiSetting:
-    """Set `key` to `value` (a new version), with the old value in the audit trail."""
+    """Set `key` to `value` (a new version), with the old value in the audit trail. With
+    `expected_version` (0: never set) a write over a version the caller did not read is a 409."""
     stamp = datetime.datetime.now(datetime.UTC)
-    row = await setting(session, principal, key, lock=True)
+    row = await setting(session, principal.org_id, key, lock=True)
+    if expected_version is not None and expected_version != (row.version if row else 0):
+        raise Problem(409, "conflict", "Quy định này vừa được người khác đổi; tải lại rồi lưu lại.")
     before = None
     if row is None:
         row = governance.AiSetting(
