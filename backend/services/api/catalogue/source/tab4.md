@@ -1136,7 +1136,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/me/onboarding:try-agent | template\_ref\* (id mẫu) | Tạo agent từ mẫu (cấu hình đầy đủ, tính một lượt dùng mẫu) và khởi chạy lượt thử | 422 invalid\_request (không có mẫu) |
 | POST /v1/data-spaces | code\*, name\*, description, steward\_id\*, backup\_steward\_id, default\_policy, work\_calendar\_id, ingest\_profile | DataSpace | 409 conflict (trùng mã) |
 | PATCH /v1/data-spaces/{id} | name, description, steward\_id, backup\_steward\_id, default\_policy, status, work\_calendar\_id, ingest\_profile | DataSpace | 422 business\_rule\_violated (gỡ người phụ trách cuối cùng, BR-143) |
-| PUT /v1/data-spaces/{id}/members | members\* | Danh sách DataSpaceMember | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
+| PUT /v1/data-spaces/{id}/members | members\* | Danh sách DataSpaceMember. members là các thành viên thêm trực tiếp còn hiệu lực: dòng thêm trực tiếp còn hiệu lực mà danh sách bỏ ra bị gỡ, dòng đã hết hạn và dòng từ nhóm AD hay yêu cầu quyền được giữ; valid\_until là thời điểm tương lai | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
 | PUT /v1/data-spaces/{id}/sources | source\_ids\* | DataSpace | — |
 | POST /v1/access-requests | data\_space\_id\*, capability\*, reason\*, requested\_until\* | AccessRequest | 422 business\_rule\_violated (thời hạn quá 90 ngày, BR-142) |
 | POST /v1/access-requests/{id}:decide | decision\*, granted\_scope, note | AccessRequest | 403 forbidden (dữ liệu cá nhân cần thêm AC06); 409 invalid\_state |

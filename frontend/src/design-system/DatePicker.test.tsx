@@ -2,14 +2,23 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
+import type { DateEntry } from './DateField';
 import { DatePicker, DateRangePicker, type DateRange } from './DatePicker';
 
 function Day({ initial = '' }: { initial?: string }) {
   const [value, setValue] = useState(initial);
+  const [entry, setEntry] = useState<DateEntry>();
   return (
     <>
-      <DatePicker label="Hết hạn" value={value} onChange={setValue} clearable />
+      <DatePicker
+        label="Hết hạn"
+        value={value}
+        onChange={setValue}
+        onEntryChange={setEntry}
+        clearable
+      />
       <output>{value}</output>
+      <span data-testid="entry">{entry}</span>
     </>
   );
 }
@@ -38,6 +47,23 @@ describe('DatePicker', () => {
     await user.click(screen.getAllByRole('spinbutton')[0]);
     await user.keyboard('20102026');
     expect(screen.getByRole('status')).toHaveTextContent('2026-10-20');
+  });
+
+  it('tells a half typed day from no day: both leave the value empty', async () => {
+    const user = userEvent.setup();
+    render(<Day />);
+    expect(screen.getByTestId('entry')).toHaveTextContent('empty');
+    await user.click(screen.getAllByRole('spinbutton')[0]);
+    await user.keyboard('2010');
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('entry')).toHaveTextContent('partial');
+    await user.keyboard('2026');
+    expect(screen.getByRole('status')).toHaveTextContent('2026-10-20');
+    expect(screen.getByTestId('entry')).toHaveTextContent('complete');
+    // Erasing the year leaves a day and a month: the value keeps its last whole date, so only
+    // the entry tells that what is shown is not one.
+    for (let i = 0; i < 4; i++) await user.keyboard('{Backspace}');
+    expect(screen.getByTestId('entry')).toHaveTextContent('partial');
   });
 
   it('picks a day in the calendar it opens', async () => {

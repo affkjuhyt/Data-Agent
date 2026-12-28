@@ -162,19 +162,70 @@ describe('DataSpacesPage', () => {
     // The space's own calls name it in X-Data-Space, whatever the app sidebar holds (same_space).
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/members')).toBe('ds-rui-ro-tin-dung');
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/permissions')).toBe('ds-rui-ro-tin-dung');
-    const members = (put?.body as { members: { row_scope: unknown; valid_until: unknown }[] })
-      .members;
-    expect(members).toHaveLength(6);
-    expect(members[5].valid_until).toBe(new Date(2099, 11, 31, 23, 59, 59).toISOString());
-    // The members already there keep their own scope; the new one carries the chosen values.
+    const members = (
+      put?.body as {
+        members: { principal_id: string; row_scope: unknown; valid_until: unknown }[];
+      }
+    ).members;
+    // Only the manual memberships in force go back: the group's, the access request's and the
+    // lapsed one are the api's to keep, and a lapsed one would be refused.
+    expect(members.map((m) => m.principal_id)).toEqual([
+      'u-quoc-an',
+      'u-hai-yen',
+      'agent-doi-soat',
+      'grp-risk-analyst',
+    ]);
+    expect(members[3].valid_until).toBe(new Date(2099, 11, 31, 23, 59, 59).toISOString());
     expect(members.map((m) => m.row_scope)).toEqual([
       null,
-      null,
-      { region: ['Bắc'] },
       null,
       null,
       { region: ['Bắc', 'Trung'] },
     ]);
+    expect(await screen.findByText(/Đã hết hạn/)).toBeInTheDocument();
+  });
+
+  it('adds a member only with a whole future last day or "Không có hạn" ticked', async () => {
+    routeId = 'ds-rui-ro-tin-dung';
+    wrap(<DataSpacesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm thành viên' }));
+    const dialog = screen.getByRole('dialog', { name: 'Thêm thành viên Data Space' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Người hoặc nhóm' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'GRP_RISK_ANALYST · 24 người' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Vai trò' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Phân tích viên' }));
+    const add = within(dialog).getByRole('button', { name: 'Thêm' });
+    const put = () => sent.filter((s) => s.path === '/data-spaces/ds-rui-ro-tin-dung/members');
+
+    fireEvent.click(add);
+    expect(
+      await within(dialog).findByText('Chọn ngày hết hạn, hoặc đánh dấu Không có hạn.'),
+    ).toBeInTheDocument();
+    const user = userEvent.setup();
+    act(() => within(dialog).getAllByRole('spinbutton')[0].focus());
+    await user.keyboard('3112');
+    fireEvent.click(add);
+    expect(
+      await within(dialog).findByText('Nhập đủ ngày hết hạn (dd/mm/yyyy).'),
+    ).toBeInTheDocument();
+    await user.keyboard('2020');
+    fireEvent.click(add);
+    expect(
+      await within(dialog).findByText('Ngày hết hạn phải từ hôm nay trở đi.'),
+    ).toBeInTheDocument();
+    expect(put()).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Không có hạn' }));
+    expect(within(dialog).queryAllByRole('spinbutton')).toHaveLength(0);
+    fireEvent.click(add);
+    expect(
+      await screen.findByText('Đã thêm GRP_RISK_ANALYST vào Rủi ro tín dụng'),
+    ).toBeInTheDocument();
+    const body = put()[0].body as { members: { principal_id: string; valid_until: unknown }[] };
+    expect(body.members.at(-1)).toMatchObject({
+      principal_id: 'grp-risk-analyst',
+      valid_until: null,
+    });
   });
 
   it('refuses an id that is not a plain id before calling the API', async () => {

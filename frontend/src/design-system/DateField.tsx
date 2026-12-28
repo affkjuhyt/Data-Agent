@@ -4,8 +4,10 @@ import {
   type CalendarDate,
   type CalendarDateTime,
 } from '@internationalized/date';
+import { useContext, useEffect } from 'react';
 import {
   DateField as AriaDateField,
+  DateFieldStateContext,
   DateInput,
   DateSegment,
   I18nProvider,
@@ -44,21 +46,43 @@ export const dateFrame = (error?: string) =>
     error ? 'border-error' : 'border-border',
   );
 
+/** How much of a date is typed: a partial one has no value yet, and is not "no date". */
+export type DateEntry = 'empty' | 'partial' | 'complete';
+
+function EntryProbe({ onEntry }: { onEntry: (entry: DateEntry) => void }) {
+  const state = useContext(DateFieldStateContext);
+  const parts = state?.segments.filter((s) => s.isEditable) ?? [];
+  const typed = parts.filter((s) => !s.isPlaceholder).length;
+  const entry: DateEntry = typed === 0 ? 'empty' : typed < parts.length ? 'partial' : 'complete';
+  useEffect(() => onEntry(entry), [entry, onEntry]);
+  return null;
+}
+
 /** The typed day / month / year (and time) parts of a React Aria date input. */
-export function DateSegments({ slot }: { slot?: 'start' | 'end' }) {
+export function DateSegments({
+  slot,
+  onEntry,
+}: {
+  slot?: 'start' | 'end';
+  onEntry?: (entry: DateEntry) => void;
+}) {
   return (
     <DateInput slot={slot} className="flex items-center">
       {(segment) => (
-        <DateSegment
-          segment={segment}
-          className={({ isPlaceholder, isFocused }) =>
-            cn(
-              'rounded-[2px] px-[1px] tabular-nums outline-none',
-              isPlaceholder && 'text-muted-foreground',
-              isFocused && 'bg-accent text-primary',
-            )
-          }
-        />
+        <>
+          <DateSegment
+            segment={segment}
+            className={({ isPlaceholder, isFocused }) =>
+              cn(
+                'rounded-[2px] px-[1px] tabular-nums outline-none',
+                isPlaceholder && 'text-muted-foreground',
+                isFocused && 'bg-accent text-primary',
+              )
+            }
+          />
+          {/* Once per field: the state is only readable inside the input. */}
+          {onEntry && segment.type === 'year' && <EntryProbe onEntry={onEntry} />}
+        </>
       )}
     </DateInput>
   );

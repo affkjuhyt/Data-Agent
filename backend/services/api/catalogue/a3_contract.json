@@ -6272,7 +6272,7 @@
     "members": true
    },
    "query": [],
-   "returns": "Danh sách DataSpaceMember",
+   "returns": "Danh sách DataSpaceMember. members là các thành viên thêm trực tiếp còn hiệu lực: dòng thêm trực tiếp còn hiệu lực mà danh sách bỏ ra bị gỡ, dòng đã hết hạn và dòng từ nhóm AD hay yêu cầu quyền được giữ; valid_until là thời điểm tương lai",
    "errors": [
     [
      403,

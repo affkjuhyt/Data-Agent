@@ -1,6 +1,6 @@
 import { getLocalTimeZone, startOfMonth, today, type CalendarDate } from '@internationalized/date';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Button,
   Calendar,
@@ -22,6 +22,7 @@ import {
   DateSegments,
   readDate,
   writeDate,
+  type DateEntry,
   type Granular,
 } from './DateField';
 import { Icon } from './Icon';
@@ -95,10 +96,13 @@ export function DatePicker({
   clearable = false,
   error,
   className,
+  onEntryChange,
 }: {
   /** ISO day ("2026-10-20"), or day and minute with `withTime`; '' = none. */
   value: string;
   onChange: (value: string) => void;
+  /** Told whether the parts are untouched, half typed or whole: '' alone cannot tell. */
+  onEntryChange?: (entry: DateEntry) => void;
   /** Its accessible name; the visible label is the surrounding Field's. */
   label: string;
   min?: string;
@@ -108,12 +112,14 @@ export function DatePicker({
   error?: string;
   className?: string;
 }) {
+  // One object per value: a new one each render made React Aria put back a half erased date.
+  const date = useMemo(() => readDate(value, withTime), [value, withTime]);
   return (
     <span className={cn('inline-flex flex-col gap-da-xs', className)}>
       <I18nProvider locale="vi-VN">
         <AriaDatePicker<Granular>
           aria-label={label}
-          value={readDate(value, withTime)}
+          value={date}
           minValue={readDate(min, withTime) ?? undefined}
           maxValue={readDate(max, withTime) ?? undefined}
           granularity={withTime ? 'minute' : 'day'}
@@ -123,7 +129,7 @@ export function DatePicker({
           onChange={(next) => onChange(writeDate(next, withTime))}
         >
           <Group className={dateFrame(error)}>
-            <DateSegments />
+            <DateSegments onEntry={onEntryChange} />
             {clearable && value && <ClearDate label={label} onClear={() => onChange('')} />}
             <CalendarButton />
           </Group>

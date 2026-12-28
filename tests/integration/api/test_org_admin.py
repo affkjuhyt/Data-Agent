@@ -806,6 +806,59 @@ async def test_steward_sets_members_of_their_own_space(world: World) -> None:
         assert not_member.status_code == 404
 
 
+async def test_adding_a_member_keeps_lapsed_and_granted_memberships_the_list_leaves_out(
+    world: World,
+) -> None:
+    # What the screen sends: the manual memberships in force plus the new one.
+    lapsed = world.seed.row(
+        "org.data_space_member",
+        org_id=world.org,
+        data_space_id=world.space,
+        principal_type="user",
+        principal_id=world.users["colleague"],
+        role_id=world.roles["analyst"],
+        source="manual",
+        valid_until="2026-01-01T00:00:00Z",
+    )
+    granted = world.seed.row(
+        "org.data_space_member",
+        org_id=world.org,
+        data_space_id=world.space,
+        principal_type="user",
+        principal_id=world.users["helper"],
+        role_id=world.roles["analyst"],
+        source="access_request",
+        valid_until="2026-01-02T00:00:00Z",
+    )
+    members = [
+        {
+            "principal_type": "user",
+            "principal_id": str(world.users[name]),
+            "role_id": str(world.roles[role]),
+        }
+        for name, role in (("steward", "steward"), ("analyst", "analyst"))
+    ] + [
+        {
+            "principal_type": "group",
+            "principal_id": str(world.group),
+            "role_id": str(world.roles["analyst"]),
+            "valid_until": (NOW + datetime.timedelta(days=30)).isoformat(),
+        }
+    ]
+    async with client(world) as api:
+        put = await api.put(
+            f"/v1/data-spaces/{world.space}/members",
+            json={"members": members},
+            headers=world.headers("steward", world.space),
+        )
+    assert put.status_code == 200, put.text
+    ids = {m["id"] for m in put.json()["items"]}
+    assert {str(lapsed), str(granted)} <= ids and len(ids) == 5
+    audit = dict(world.events(world.space))["audit.requested"]
+    assert {str(lapsed), str(granted)}.isdisjoint(audit["after"]["removed"])
+    assert len(audit["after"]["created"]) == 1
+
+
 @pytest.mark.req("AC-07-06-05")
 async def test_low_eval_rate_blocks_adding_a_member_to_unopened_space(world: World) -> None:
     world.seed.conn.autocommit = True
