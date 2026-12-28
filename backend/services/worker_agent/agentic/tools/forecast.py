@@ -26,6 +26,7 @@ from sqlalchemy import select
 from libs import forecast_release as release
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import forecast as fc
+from services.worker_agent import forecast_readers
 from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 
 ROLE = "svc_forecast"
@@ -41,6 +42,7 @@ ETA = {
     "quarter": dt.timedelta(minutes=15),
 }
 COLUMNS = ["period", "mean", "lo80", "hi80", "lo95", "hi95"]
+NARROWER = "dự báo này học trên dữ liệu rộng hơn phạm vi bạn được xem"
 
 
 class ForecastMetricArgs(ToolArgs):
@@ -131,6 +133,8 @@ class ForecastMetric(Tool):
             )
         except _NoModel as exc:
             return ToolResult(False, str(exc), failure="unavailable")
+        except _Narrower:
+            return ToolResult(False, NARROWER, failure="forbidden")
 
         if job.status == "failed":
             reason = (job.progress or {}).get("error") or (job.progress or {}).get("reason") or ""
@@ -228,6 +232,16 @@ class _NoModel(Exception):
     pass
 
 
+class _Narrower(Exception):
+    """The asker is limited more narrowly than the series the serving version learned."""
+
+
+async def _readable(ctx: ToolContext, version: fc.ModelVersion | None, metric: str) -> bool:
+    return version is not None and await forecast_readers.may_read(
+        ctx.org_id, ctx.space_id, ctx.user_id, version, metric
+    )
+
+
 async def _resolve(
     ctx: ToolContext,
     *,
@@ -248,6 +262,10 @@ async def _resolve(
                     f"không có mô hình dự báo đã phát hành cho chỉ số {metric}"
                     + (f" / {frequency}" if frequency else "")
                 )
+        if not await _readable(
+            ctx, await session.get(fc.ModelVersion, model.current_version_id), metric
+        ):
+            raise _Narrower
         freq = model.frequency
         current = await _current_job(session, ctx, model, horizon, scope)
         if current is not None:
@@ -425,6 +443,8 @@ async def _what_if(ctx: ToolContext, args: ForecastMetricArgs, frequency: str | 
                 failure="unavailable",
             )
         serving = await session.get(fc.ModelVersion, model.current_version_id)
+        if not await _readable(ctx, serving, args.metric):
+            return ToolResult(False, NARROWER, failure="forbidden")
         saved = list(
             (
                 await session.scalars(select(fc.Scenario).where(fc.Scenario.model_id == model.id))

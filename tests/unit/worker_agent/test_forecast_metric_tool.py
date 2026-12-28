@@ -112,6 +112,20 @@ def test_no_model_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.failure == "unavailable"
 
 
+def test_a_forecast_learned_on_more_than_the_asker_sees_is_forbidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_resolve(ctx, **kwargs):  # type: ignore[no-untyped-def]
+        from services.worker_agent.agentic.tools.forecast import _Narrower
+
+        raise _Narrower
+
+    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._resolve", fake_resolve)
+    result = asyncio.run(ForecastMetric().run(_ctx(), ForecastMetricArgs(metric="X", horizon=3)))
+    assert (result.ok, result.failure) == (False, "forbidden")
+    assert result.detail in (None, {})
+
+
 def test_bad_frequency_is_arguments() -> None:
     result = asyncio.run(
         ForecastMetric().run(_ctx(), ForecastMetricArgs(metric="X", horizon=3, frequency="yearly"))

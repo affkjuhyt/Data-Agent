@@ -50,11 +50,13 @@ async def _calibration(
     model_id: uuid.UUID,
     product_code: str | None,
     last_n: int,
+    readable: set[uuid.UUID],
 ) -> Calibration:
     entry = fc.LedgerEntry
     query = select(entry).where(
         entry.org_id == principal.org_id,
         entry.forecast_model_id == model_id,
+        entry.model_version_id.in_(readable),
         entry.status == "scored",
     )
     if product_code:
@@ -147,12 +149,34 @@ async def list_ledger(
                 )
             ).all()
         )
+        # A line of a version the caller may not read the figures of is left out.
+        reading = store.Reading(session, principal, data_space)
+        models = {
+            m.id: m
+            for m in (
+                await session.scalars(
+                    select(fc.ForecastModel).where(
+                        fc.ForecastModel.id.in_({r.forecast_model_id for r in rows})
+                    )
+                )
+            ).all()
+        }
+        shown: set[uuid.UUID] = set()
+        for version_id, model_id in {(r.model_version_id, r.forecast_model_id) for r in rows}:
+            version = await session.get(fc.ModelVersion, version_id)
+            if version is not None and await reading.ok(version, models[model_id].metric_code):
+                shown.add(version_id)
         calibration = None
         if forecast_model_id is not None:
             # BR-185: the ledger of one model shows its calibration over the last N periods.
-            await store.model(session, forecast_model_id, principal, data_space)
+            owner = await store.model(session, forecast_model_id, principal, data_space)
             calibration = await _calibration(
-                session, principal, forecast_model_id, product_code, DEFAULT_LAST_N
+                session,
+                principal,
+                forecast_model_id,
+                product_code,
+                DEFAULT_LAST_N,
+                await reading.versions(owner),
             )
     token = ""
     if len(rows) > page.page_size:
@@ -165,7 +189,11 @@ async def list_ledger(
             }
         )
     return LedgerPage(
-        items=[LedgerEntryView.model_validate(r) for r in rows[: page.page_size]],
+        items=[
+            LedgerEntryView.model_validate(r)
+            for r in rows[: page.page_size]
+            if r.model_version_id in shown
+        ],
         next_page_token=token,
         calibration=calibration,
     )
@@ -180,7 +208,7 @@ async def get_ledger_entry(
     entry_id: EntryId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> LedgerEntryView:
     async with transaction(ROLE, principal) as session:
-        row = await store.ledger_entry(session, entry_id, principal, data_space)
+        row = await store.ledger_entry(session, entry_id, principal, data_space, figures=True)
     return LedgerEntryView.model_validate(row)
 
 
@@ -224,5 +252,6 @@ async def get_calibration(
     product_code: Annotated[str | None, Query(max_length=50)] = None,
 ) -> Calibration:
     async with transaction(ROLE, principal) as session:
-        await store.model(session, model_id, principal, data_space)
-        return await _calibration(session, principal, model_id, product_code, last_n)
+        owner = await store.model(session, model_id, principal, data_space)
+        readable = await store.Reading(session, principal, data_space).versions(owner)
+        return await _calibration(session, principal, model_id, product_code, last_n, readable)

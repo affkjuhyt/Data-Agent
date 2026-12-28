@@ -117,7 +117,7 @@ async def list_formula_models(
 ) -> Page[FormulaModelView]:
     f = fc.FormulaModel
     query = (
-        select(f, fc.ModelVersion, fc.BacktestRun.metrics)
+        select(f, fc.ModelVersion, fc.BacktestRun.metrics, fc.ForecastModel.metric_code)
         .join(fc.ModelVersion, fc.ModelVersion.id == f.model_version_id)
         .join(fc.ForecastModel, fc.ForecastModel.id == fc.ModelVersion.model_id)
         .outerjoin(fc.BacktestRun, fc.BacktestRun.id == fc.ModelVersion.backtest_id)
@@ -131,15 +131,18 @@ async def list_formula_models(
         query = query.where(fc.ModelVersion.status == status)
     async with transaction(ROLE, principal) as session:
         rows = (await session.execute(store.keyset(query, page, f.created_at, f.id))).all()
-    models = [r[0] for r in rows]
-    token = store.page_token(models, page)
-    return Page(
-        items=[
-            _view(row, version, (metrics or {}).get("reconstruction_mae"))
-            for row, version, metrics in rows[: page.page_size]
-        ],
-        next_page_token=token,
-    )
+        reading = store.Reading(session, principal, data_space)
+        items = [
+            _view(
+                row,
+                version,
+                (metrics or {}).get("reconstruction_mae")
+                if await reading.ok(version, metric_code)
+                else None,
+            )
+            for row, version, metrics, metric_code in rows[: page.page_size]
+        ]
+    return Page(items=items, next_page_token=store.page_token([r[0] for r in rows], page))
 
 
 async def _certified_metric_version(
@@ -308,8 +311,9 @@ async def get_formula_model(
     formula_id: FormulaId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> FormulaModelView:
     async with transaction(ROLE, principal) as session:
-        row, version, _ = await store.formula_model(session, formula_id, principal, data_space)
-        return _view(row, version, await _reconstruction(session, version))
+        row, version, owner = await store.formula_model(session, formula_id, principal, data_space)
+        shown = await store.readable(session, principal, data_space, version, owner.metric_code)
+        return _view(row, version, await _reconstruction(session, version) if shown else None)
 
 
 def _products(product_code: str) -> tuple[str, ...]:

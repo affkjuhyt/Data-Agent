@@ -20,7 +20,9 @@ question with no current forecast):
    fails the job with the library's reason. A named winner the guard would still refuse
    fails the job here too, before a version or a proposal exists;
 4. `backtesting`: one transaction writes the draft model_version (its card holds the backtest
-   table, the limits and scope_policy_hash), its backtest_run, `horizon` experimental predictions,
+   table, the limits, scope_policy_hash and the series' tables and reader, which decide who may
+   read its figures: libs/forecast_release/readers), its backtest_run, `horizon` experimental
+   predictions,
    submits the version to the metric owner by the api's own rule (libs/forecast_release: status
    pending_approval, forecast.model_version.submitted), and sets the job `ready`.
    `forecast.model_version.submitted` opens one inbox proposal for that owner (kind
@@ -38,7 +40,6 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
-import hashlib
 import json
 import logging
 import math
@@ -67,6 +68,7 @@ from libs.forecast_fit.guard import (
     stored_mase,
 )
 from libs.forecast_fit.service import TrainerUnavailable, fit_series
+from libs.forecast_release import readers
 from services.worker_agent import questions, storage
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import active_policies, can_ask_data_space
@@ -107,6 +109,8 @@ class Series:
     points: list[Point]
     query_run_id: uuid.UUID
     scope_policy_hash: str
+    dataset_ids: list[uuid.UUID]
+    read_as: uuid.UUID
     point_in_time: str  # "knowledge_time" (as of cutoff_at) or "period_end"
     # The last period read, left out because its data stops part way through it.
     dropped: dt.date | None = None
@@ -208,13 +212,6 @@ def points_of(
             "gian nên không điền 0 cho kỳ trống được. Hãy bổ sung số liệu rồi chạy lại."
         )
     return points
-
-
-def policy_hash(policies: list[Any]) -> str:
-    """sha256 of the owner's active policies on the series' datasets, by id and version: a version
-    trained under other policies has another hash."""
-    pairs = sorted([str(p.id), int(p.version)] for p in policies)
-    return hashlib.sha256(json.dumps(pairs).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -431,7 +428,9 @@ async def read_series(job: _Job, model: fc.ForecastModel) -> Series:
     return Series(
         points,
         outcome.query_run_id,
-        policy_hash(policies),
+        readers.policy_hash(readers.policy(p.id, p.version, p.condition_expr) for p in policies),
+        [d.id for d in datasets],
+        owner,
         "knowledge_time" if as_of else "period_end",
         dropped,
     )
@@ -530,7 +529,9 @@ async def _write(job: _Job, model_id: uuid.UUID, series: Series, fit: FitResult)
             model_card={
                 "backtest": table,
                 "limits": _limits(series, model.frequency),
-                "scope_policy_hash": series.scope_policy_hash,
+                readers.POLICY_HASH: series.scope_policy_hash,
+                readers.SERIES_TABLES: [str(i) for i in series.dataset_ids],
+                readers.READ_AS: str(series.read_as),
                 "scope": model.scope or {},
                 "data_as_of": job.cutoff_at.isoformat(),
                 "point_in_time": series.point_in_time,

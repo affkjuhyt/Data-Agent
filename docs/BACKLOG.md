@@ -80,7 +80,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | AL-26 | todo | Phát ở `agentic/tools/forecast.py` và `api/modules/forecast/models.py`; hôm nay mọi mô hình có 0 biến nên route và tool từ chối giả định trước khi phát |
 | AL-26 | Huấn luyện dự báo đa biến: biến ngoại sinh (ngày lễ, chỉ số đã chứng nhận khác), kiểm rò rỉ theo thời điểm biết, xác nhận trong Cần bạn, SARIMAX/LightGBM, đóng góp từng biến; ghi `model_version.features` | analytics | | todo | Quyết định 13/12 (UC-15-02, UC-15-05); `libs/forecast_fit` mới đơn biến, không đường nào ghi `features` |
 | AL-19 | Phép tính của agent ghi `qa.compute_run` để replay xác nhận được | analytics | | todo | Bất biến 8; `turn/persist.py` chỉ niêm phong truy vấn |
-| AL-20 | Dự báo kiểm `scope_policy_hash` với chính sách của người hỏi | analytics | | todo | Hash đã ghi, chưa ai so |
 | AL-21 | Mã tin cậy `FORECAST` riêng cho số dự báo | analytics | | chờ quyết định | Hiện `EXPLORATORY` kèm nhãn experimental |
 | AL-22 | Bỏ công tắc lùi `AGENT_SANDBOX_TRANSPORT=json`, `CHART_CHECK=off`, `SCIPY_STATS=off` và `ipc.sha256` | analytics | | todo | `ipc.sha256` không ai gọi |
 | AL-23 | Bỏ chế độ `AGENT_PYTHON_SANDBOX=local` | analytics | | chờ quyết định | Manifest dev và production dùng `service` |

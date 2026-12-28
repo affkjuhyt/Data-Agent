@@ -391,7 +391,25 @@ gì. Tham số đã fit lưu MinIO (`da-forecast-models`) và `model_version.par
 ### 10.4 Thẻ mô hình và phát hành
 
 Thẻ (`model_card`) ghi thuật toán, khoảng dữ liệu huấn luyện, số điểm, bảng backtest, giới hạn (dữ liệu dừng
-ở kỳ nào) và `scope_policy_hash`: dấu vân tay của tập chính sách hiệu lực của chủ chỉ số trên các bảng của chuỗi.
+ở kỳ nào), `scope_policy_hash` (dấu vân tay của tập chính sách hiệu lực của chủ chỉ số trên các bảng của chuỗi),
+`series_dataset_ids` (các bảng chuỗi đã đọc) và `series_read_as` (người mà chuỗi được đọc với quyền của họ).
+
+**Ai đọc được số của một phiên bản.** Điểm, khoảng, backtest, sai số, sổ dự báo và thẻ là hàm của chuỗi đã học,
+nên chỉ người không bị giới hạn hẹp hơn chuỗi ấy mới đọc được (`libs/forecast_release/readers.may_read`, bất biến
+13). Người đọc R đọc được khi một trong ba điều đúng:
+1. R là `series_read_as` (thẻ cũ: chủ chỉ số hiện tại);
+2. R không có row scope và không chính sách nào áp cho R trên các bảng của chuỗi;
+3. R không có row scope, tập chính sách áp cho R trên các bảng ấy có cùng hash với `scope_policy_hash`, và không
+   chính sách nào trong đó dùng `:user.*` (cùng chính sách nhưng mỗi người một tập dòng).
+
+Thẻ chưa có `series_dataset_ids` (học trước 28/12/2026) thì luật 2 xét trên mọi bảng của Data Space và luật 3 không
+áp, cho tới lần huấn luyện lại. Chính sách tính theo vai người đọc: vai agent ở tool (`worker_agent/forecast_readers`),
+vai người ở api (`forecast/store.Reading` qua `governance/public.policies_held` và `org/public.row_scoped`). Ở api,
+route trả số (`getForecast`, workbench, events, distribution, phiên bản và backtest, predictions, mục sổ dự báo)
+trả 403 `policy_denied`; `createForecast` cũng vậy khi trả lại job sẵn có. Danh sách giữ dòng mà bỏ số: MASE của
+mô hình, `model_card` và `params` của phiên bản, MAE tái dựng của mô hình công thức. Sổ dự báo, accuracy và
+calibration chỉ tính các phiên bản đọc được.
+
 `forecast.model_version.submitted` mở một đề xuất kiểu `forecast_model` cho chủ chỉ số. Chấp nhận thì phát hành
 phiên bản bằng đúng hàm `approve` mà `:approve` của api gọi. Trigger `forecast.model_version_guard` của
 database là cổng cuối.
@@ -400,7 +418,8 @@ database là cổng cuối.
 
 Tool `forecast_metric` (`agentic/tools/forecast.py`) nhận chỉ số, tầm, tần suất và phạm vi:
 - Cần một mô hình của chỉ số và phạm vi đó có phiên bản đã phát hành, không thì trả "không có mô hình dự báo
-  đã phát hành". Mô hình ngôn ngữ không bao giờ chọn thuật toán.
+  đã phát hành". Mô hình ngôn ngữ không bao giờ chọn thuật toán. Người hỏi phải đọc được số của phiên bản ấy
+  (§10.4), cả với kịch bản, không thì `forbidden`.
 - Dùng lại job `ready` của phiên bản hiện hành khi tầm đủ và kỳ dự đoán đầu tiên còn ở tương lai. Không thì
   tạo một job `queued` (cùng bảng và outbox các route dự báo ghi) và chờ nó kết thúc, tối đa ETA của tần suất.
 - Kết quả là dataset kỳ, mean, lo80, hi80, lo95, hi95, nhãn "Dự báo thử nghiệm, chưa phải số liệu thực"

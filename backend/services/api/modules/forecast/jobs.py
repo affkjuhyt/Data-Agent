@@ -184,6 +184,9 @@ async def create_forecast(
         current = await _current_forecast(session, principal, data_space, body)
         if current is not None:
             # 200: the released forecast, trimmed to the asked horizon.
+            await store.check_figures(
+                session, principal, data_space, current.model_version_id, current.metric_code
+            )
             detail = await _detail(session, current)
             detail.predictions = detail.predictions[: body.horizon]
             return detail
@@ -213,7 +216,7 @@ async def get_forecast(
     job_id: JobId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> ForecastDetail:
     async with transaction(ROLE, principal) as session:
-        row = await store.job(session, job_id, principal, data_space)
+        row = await store.job(session, job_id, principal, data_space, figures=True)
         return await _detail(session, row)
 
 
@@ -446,7 +449,7 @@ async def get_workbench(
     job_id: JobId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> ForecastWorkbench:
     async with transaction(ROLE, principal) as session:
-        row = await store.job(session, job_id, principal, data_space)
+        row = await store.job(session, job_id, principal, data_space, figures=True)
         version = (
             await session.get(fc.ModelVersion, row.model_version_id)
             if row.model_version_id is not None
@@ -496,7 +499,7 @@ async def stream_forecast_events(
     last_id: Annotated[str | None, Depends(last_event_id)],
 ) -> Response:
     async with transaction(ROLE, principal) as session:
-        row = await store.job(session, job_id, principal, data_space)
+        row = await store.job(session, job_id, principal, data_space, figures=True)
         events = _events(row, await _detail(session, row))
     if last_id:
         try:
@@ -554,7 +557,7 @@ async def get_distribution(
     product_code: Annotated[str | None, Query(max_length=50)] = None,
 ) -> DistributionView:
     async with transaction(ROLE, principal) as session:
-        row = await store.job(session, job_id, principal, data_space)
+        row = await store.job(session, job_id, principal, data_space, figures=True)
         if row.status != "ready":
             raise Problem(409, "invalid_state", f"The forecast job is {row.status}, not ready.")
         query = (
