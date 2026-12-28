@@ -19,7 +19,7 @@ from psycopg2.extras import Json
 
 from services.api.app import create_app
 from services.api.config import Settings
-from services.api.modules.governance import routes
+from services.api.modules.governance import vendors
 
 from .conftest import Seed
 
@@ -526,7 +526,7 @@ async def test_a_test_call_is_logged_as_an_eval_decision(
         calls.append((row.id, model_name))
         return 120, 14, 2
 
-    monkeypatch.setattr(routes, "_probe_provider", probe)
+    monkeypatch.setattr(vendors, "probe", probe)
     url = f"/v1/admin/model-providers/{provider}:test"
     async with client(gov) as api:
         ok = await api.post(url, json={"model_name": "Qwen3-32B"}, headers=gov.headers("admin"))
@@ -550,9 +550,9 @@ async def test_a_test_call_is_logged_as_an_eval_decision(
         assert row.fetchall() == [("eval", "on_prem_default", "ok", 14, "public", ["public"])]
 
         def down(row: Any, model_name: str) -> tuple[int, int | None, int | None]:
-            raise routes._ProviderUnavailable("The provider did not return a usable response.")
+            raise vendors.ProviderUnavailable("The provider did not return a usable response.")
 
-        monkeypatch.setattr(routes, "_probe_provider", down)
+        monkeypatch.setattr(vendors, "probe", down)
         failed = await api.post(url, json={"model_name": "Qwen3-32B"}, headers=gov.headers("admin"))
         assert failed.status_code == 503 and failed.json()["code"] == "model_unavailable"
         assert (
@@ -588,9 +588,7 @@ async def test_a_frontier_provider_not_switched_on_is_never_called(
         max_classification="public",
     )
     calls: list[str] = []
-    monkeypatch.setattr(
-        routes, "_probe_provider", lambda row, model: calls.append(model) or (1, None, None)
-    )
+    monkeypatch.setattr(vendors, "probe", lambda row, model: calls.append(model) or (1, None, None))
     async with client(gov) as api:
         refused = await api.post(
             f"/v1/admin/model-providers/{provider}:test",

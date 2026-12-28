@@ -24,6 +24,7 @@ keeps to its deterministic path.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -51,6 +52,7 @@ HTTP_RETRIES = 2
 # Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout: the prompted
 # path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
+PROFILES_TTL_S = 60.0
 _FENCED = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
@@ -188,6 +190,18 @@ class LiteLLMGateway:
         self._profiles = profiles
         # role → the prompt tokens per character its last answered call measured (_fit).
         self._rates: dict[str, float] = {}
+        self._base_url, self._api_key = base_url, api_key
+        self._profiles_read = time.monotonic()
+
+    async def _reread_profiles(self) -> None:
+        """A role pointed at another model at runtime (LiteLLM's /model/new) brings its own window
+        and call shape: the installed profiles are read again once they are PROFILES_TTL_S old."""
+        if self._profiles is not None or time.monotonic() - self._profiles_read < PROFILES_TTL_S:
+            return
+        self._profiles_read = time.monotonic()
+        fresh = await asyncio.to_thread(model_profile.load, self._base_url, self._api_key)
+        if fresh.described():  # an unreachable gateway keeps the profiles it gave last
+            model_profile.install(fresh)
 
     def profile(self, role: str) -> ModelProfile:
         return (self._profiles or model_profile.current()).for_role(role)
@@ -215,6 +229,7 @@ class LiteLLMGateway:
         """`temperature` above 0 only where several samples are wanted (N-version SQL).
         `max_tokens` is what the caller needs of the 16k reference model; the role's profile grows
         it with the model's window (ModelProfile.output_tokens)."""
+        await self._reread_profiles()
         profile = self.profile(role)
         asked = profile.output_tokens(max_tokens)
         chars = len(system) + len(user)

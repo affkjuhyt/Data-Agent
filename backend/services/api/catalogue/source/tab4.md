@@ -540,6 +540,12 @@ Dịch vụ: Admin service (org, governance). 27 endpoint.
 | PATCH | /v1/admin/model-providers/{id} | Sửa, bật tắt; đổi endpoint hoặc khoá thì cần duyệt lại | 11-05 | admin |
 | POST | /v1/admin/model-providers/{id}:approve | AC06 duyệt bật provider frontier | 11-05 | compliance |
 | POST | /v1/admin/model-providers/{id}:test | Gọi thử với prompt mẫu công khai | 11-05 | admin |
+| GET | /v1/admin/model-provider-presets | Mẫu provider: hãng, kiểu API, endpoint, model gợi ý (thêm 28/12/2026) | 11-05 | admin |
+| PUT | /v1/admin/model-providers/{id}/api-key | Dán khoá API: lưu vào OpenBao, provider frontier cần duyệt lại; khoá không bao giờ trả về (thêm 28/12/2026) | 11-05 | admin |
+| GET | /v1/admin/model-providers/{id}/models | Danh sách model của provider với khoá đã lưu, không gửi prompt (thêm 28/12/2026) | 11-05 | admin |
+| GET | /v1/admin/model-roles | Vai trò của agent và model đang phục vụ từng vai trò, tại chỗ hoặc đã gán (thêm 28/12/2026) | 11-05 | admin |
+| PUT | /v1/admin/model-roles/{role} | Gán vai trò cho model của một provider, áp vào LiteLLM ngay (thêm 28/12/2026) | 11-05 | admin |
+| DELETE | /v1/admin/model-roles/{role} | Trả vai trò về mô hình tại chỗ (thêm 28/12/2026) | 11-05 | admin |
 | GET | /v1/admin/model-route-decisions | Nhật ký định tuyến và lời gọi frontier | 11-05, 01-07 | compliance |
 | GET | /v1/principals | Tìm người, nhóm AD, agent để mời hoặc chia sẻ (thêm 12/10/2026) | 02-03, 11-08, 11-01 | ask |
 | GET | /v1/admin/roles | Vai trò và năng lực của từng vai trò (thêm 12/10/2026) | 11-01, 11-08 | admin |
@@ -1147,10 +1153,16 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/dsr/{id} | — | DsrRequest. Kèm dsr\_item: vị trí, hành động đề xuất, căn cứ | — |
 | POST /v1/dsr/{id}:execute | items\* | 202, Location tới dsr\_request | 422 business\_rule\_violated (giữ lại thiếu căn cứ) |
 | GET /v1/admin/model-providers | ?kind, ?enabled | Danh sách ModelProvider kèm chi phí tháng hiện tại; không bao giờ trả khoá | — |
-| POST /v1/admin/model-providers | code\*, display\_name\*, kind\*, api\_style, endpoint\*, secret\_ref, data\_region, zero\_retention, contract\_ref, price, monthly\_budget\_vnd | ModelProvider; frontier tạo ở enabled = false, max\_classification = public | 409 conflict (trùng code); 422 validation\_failed (frontier thiếu https, secret\_ref, data\_region) |
+| POST /v1/admin/model-providers | code\*, display\_name\*, kind\*, api\_style, endpoint\*, secret\_ref, api\_key, data\_region, zero\_retention, contract\_ref, price, monthly\_budget\_vnd | ModelProvider; frontier tạo ở enabled = false, max\_classification = public | 409 conflict (trùng code); 422 validation\_failed (frontier thiếu https, secret\_ref, data\_region) |
 | PATCH /v1/admin/model-providers/{id} | display\_name, endpoint, secret\_ref, data\_region, zero\_retention, contract\_ref, price, monthly\_budget\_vnd, enabled, status | ModelProvider; đổi endpoint, secret\_ref, data\_region, zero\_retention thì tự tắt và xoá duyệt | 422 business\_rule\_violated (bật frontier chưa có duyệt AC06 hoặc zero\_retention = false, BR-180) |
 | POST /v1/admin/model-providers/{id}:approve | note\* | ModelProvider có approved\_by, approved\_at | 403 policy\_denied (người duyệt cũng là người bật) |
 | POST /v1/admin/model-providers/{id}:test | model\_name\* | Kết quả gọi thử: độ trễ, số token, lỗi; prompt mẫu cố định nhãn public; ghi model\_route\_decision caller\_kind eval | 503 model\_unavailable (provider không trả lời hoặc egress proxy chặn) |
+| GET /v1/admin/model-provider-presets | — | Danh sách ProviderPreset (dữ liệu, không phải code: governance/model\_catalogue.json) | — |
+| PUT /v1/admin/model-providers/{id}/api-key | api\_key\* | ModelProviderView có has\_api\_key; khoá ghi OpenBao dưới tenants/<org>/providers/<id>/, đổi secret\_ref nên frontier tự tắt và xoá duyệt; vai trò không còn hợp lệ bị rút | 404 not\_found; 503 model\_unavailable (OpenBao không ghi được) |
+| GET /v1/admin/model-providers/{id}/models | — | provider\_id, latency\_ms, models (id model của provider) | 503 model\_unavailable (lý do tiếng Việt: khoá bị từ chối, sai địa chỉ, hết hạn mức…) |
+| GET /v1/admin/model-roles | — | gateway (ok\|no\_data), gateway\_error, can\_assign, roles: vai trò, tác vụ, đang phục vụ, tại chỗ, đã gán, drift | — |
+| PUT /v1/admin/model-roles/{role} | provider\_id\*, model\_name\*, accept\_data\_exposure | ModelRoles sau khi LiteLLM nhận deployment (order 1); ai\_setting model\_roles có version, audit | 404 not\_found; 409 invalid\_state (tổ chức không giữ cổng LLM\_GATEWAY\_ORG\_ID); 422 business\_rule\_violated (provider tắt, chưa duyệt, vai trò chỉ tại chỗ, chính sách chưa cho tác vụ, thiếu xác nhận lộ dữ liệu); 503 model\_unavailable (LiteLLM) |
+| DELETE /v1/admin/model-roles/{role} | — | ModelRoles; LiteLLM xoá deployment, vai trò về mô hình tại chỗ | 409 invalid\_state; 503 model\_unavailable |
 | GET /v1/admin/model-route-decisions | ?decision, ?reason, ?provider\_id, ?caller\_kind, ?caller\_id, ?from, ?to, ?cursor | Danh sách ModelRouteDecision (không có nội dung prompt, chỉ SHA-256) | — |
 | GET /v1/principals | ?q\*, ?kind | Danh sách Principal: id, kind (user, group, agent), tên hiển thị; không có thuộc tính cá nhân | — |
 | GET /v1/admin/roles | — | Danh sách Role kèm capabilities | — |

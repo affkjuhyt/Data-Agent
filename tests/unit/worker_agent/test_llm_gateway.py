@@ -348,3 +348,23 @@ async def test_a_fenced_object_after_some_sentences_is_the_reply(server: Server)
         "responder", "s", "q", _Reply
     )
     assert reply.content == _Reply(items=[_Item(name="a")], top=4)
+
+
+async def test_profiles_are_read_again_once_old_and_kept_when_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.worker_agent import llm, model_profile
+
+    claude = ModelProfile(name="claude", context_window=1_000_000)
+    answers = [Profiles({"responder": claude}), Profiles()]
+    monkeypatch.setattr(model_profile, "load", lambda url, key: answers.pop(0))
+    monkeypatch.setattr(model_profile, "_current", Profiles())
+    gateway = LiteLLMGateway("http://litellm", "key")
+    await gateway._reread_profiles()
+    assert len(answers) == 2  # fresh: not read again yet
+    for _ in range(2):
+        gateway._profiles_read -= llm.PROFILES_TTL_S + 1
+        await gateway._reread_profiles()
+        # The second read found nothing (an unreachable gateway): the first one's profiles stay.
+        assert model_profile.current().for_role("responder") == claude
+    assert answers == []

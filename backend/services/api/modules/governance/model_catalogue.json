@@ -1,0 +1,168 @@
+{
+  "_comment": "Data, not code: provider presets the admin starts from and the LiteLLM roles the worker calls (docs/specs/2026-12-28-ai-providers.md). Code branches on api_style only. A model's profile keys become its LiteLLM model_info (worker_agent/model_profile.py). Model ids are suggestions: the screen lists the provider's own with GET .../models.",
+  "providers": [
+    {
+      "id": "openai",
+      "vendor": "OpenAI (GPT)",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://api.openai.com/v1",
+      "key_url": "https://platform.openai.com/api-keys",
+      "data_region": "Hoa Kỳ",
+      "retention_note": "API không dùng dữ liệu để huấn luyện; mặc định lưu 30 ngày để chống lạm dụng, không lưu (ZDR) cần thoả thuận riêng.",
+      "models": [
+        {"id": "gpt-5", "max_input_tokens": 272000, "max_output_tokens": 32000, "structured_output": "json_schema", "reasoning_effort": "high", "send_temperature": false, "timeout_s": 600},
+        {"id": "gpt-5-mini", "max_input_tokens": 272000, "max_output_tokens": 32000, "structured_output": "json_schema", "reasoning_effort": "medium", "send_temperature": false, "timeout_s": 300},
+        {"id": "gpt-4.1", "max_input_tokens": 1000000, "max_output_tokens": 32768, "structured_output": "json_schema"}
+      ]
+    },
+    {
+      "id": "anthropic",
+      "vendor": "Anthropic (Claude)",
+      "kind": "frontier",
+      "api_style": "anthropic_messages",
+      "endpoint": "https://api.anthropic.com/v1",
+      "key_url": "https://console.anthropic.com/settings/keys",
+      "data_region": "Hoa Kỳ",
+      "retention_note": "API không dùng dữ liệu để huấn luyện; không lưu (zero data retention) theo thoả thuận với Anthropic.",
+      "models": [
+        {"id": "claude-opus-5-5", "max_input_tokens": 1000000, "max_output_tokens": 32000, "structured_output": "json_schema", "reasoning_effort": "high", "send_temperature": false, "timeout_s": 600},
+        {"id": "claude-sonnet-5-5", "max_input_tokens": 1000000, "max_output_tokens": 32000, "structured_output": "json_schema", "reasoning_effort": "high", "send_temperature": false, "timeout_s": 600},
+        {"id": "claude-haiku-4-5", "max_input_tokens": 200000, "max_output_tokens": 32000, "structured_output": "json_schema"}
+      ]
+    },
+    {
+      "id": "gemini",
+      "vendor": "Google (Gemini)",
+      "kind": "frontier",
+      "api_style": "google_genai",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "key_url": "https://aistudio.google.com/apikey",
+      "data_region": "Hoa Kỳ (toàn cầu)",
+      "retention_note": "Gói trả phí không dùng dữ liệu để huấn luyện; gói miễn phí có thể dùng. Lưu tạm để chống lạm dụng.",
+      "models": [
+        {"id": "gemini-2.5-pro", "max_input_tokens": 1048576, "max_output_tokens": 65536, "structured_output": "json_schema", "timeout_s": 600},
+        {"id": "gemini-2.5-flash", "max_input_tokens": 1048576, "max_output_tokens": 65536, "structured_output": "json_schema"}
+      ]
+    },
+    {
+      "id": "qwen",
+      "vendor": "Alibaba (Qwen, Model Studio)",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "key_url": "https://modelstudio.console.alibabacloud.com/",
+      "data_region": "Singapore (bản quốc tế)",
+      "retention_note": "Bản quốc tế xử lý ở Singapore; xem thoả thuận lưu dữ liệu của Alibaba Cloud Model Studio.",
+      "models": [
+        {"id": "qwen-max", "max_input_tokens": 32768, "max_output_tokens": 8192, "structured_output": "prompt"},
+        {"id": "qwen-plus", "max_input_tokens": 131072, "max_output_tokens": 16384, "structured_output": "prompt"},
+        {"id": "qwen-turbo", "max_input_tokens": 131072, "max_output_tokens": 8192, "structured_output": "prompt"}
+      ]
+    },
+    {
+      "id": "deepseek",
+      "vendor": "DeepSeek",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://api.deepseek.com/v1",
+      "key_url": "https://platform.deepseek.com/api_keys",
+      "data_region": "Trung Quốc",
+      "retention_note": "Máy chủ đặt tại Trung Quốc; chưa có cam kết không lưu dữ liệu công khai.",
+      "models": [
+        {"id": "deepseek-chat", "max_input_tokens": 128000, "max_output_tokens": 8000, "structured_output": "prompt"},
+        {"id": "deepseek-reasoner", "max_input_tokens": 128000, "max_output_tokens": 32000, "structured_output": "prompt", "send_temperature": false, "timeout_s": 600}
+      ]
+    },
+    {
+      "id": "openrouter",
+      "vendor": "OpenRouter (nhiều hãng)",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://openrouter.ai/api/v1",
+      "key_url": "https://openrouter.ai/settings/keys",
+      "data_region": "Theo nhà cung cấp phía sau",
+      "retention_note": "Tuỳ nhà cung cấp phía sau model; bật bộ lọc chỉ dùng nhà cung cấp không lưu dữ liệu (ZDR) trong cài đặt OpenRouter.",
+      "models": [
+        {"id": "openai/gpt-5", "structured_output": "json_schema", "send_temperature": false},
+        {"id": "google/gemini-2.5-pro", "structured_output": "json_schema"},
+        {"id": "deepseek/deepseek-chat", "structured_output": "prompt"}
+      ]
+    },
+    {
+      "id": "mistral",
+      "vendor": "Mistral AI",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://api.mistral.ai/v1",
+      "key_url": "https://console.mistral.ai/api-keys",
+      "data_region": "Liên minh châu Âu",
+      "retention_note": "Xử lý tại EU; không lưu dữ liệu theo thoả thuận doanh nghiệp.",
+      "models": [
+        {"id": "mistral-large-latest", "max_input_tokens": 131072, "structured_output": "json_schema"},
+        {"id": "mistral-medium-latest", "max_input_tokens": 131072, "structured_output": "json_schema"}
+      ]
+    },
+    {
+      "id": "xai",
+      "vendor": "xAI (Grok)",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "https://api.x.ai/v1",
+      "key_url": "https://console.x.ai/",
+      "data_region": "Hoa Kỳ",
+      "retention_note": "Xem chính sách lưu dữ liệu API của xAI.",
+      "models": [
+        {"id": "grok-4", "max_input_tokens": 256000, "structured_output": "json_schema", "send_temperature": false}
+      ]
+    },
+    {
+      "id": "openai-compatible",
+      "vendor": "API tương thích OpenAI khác",
+      "kind": "frontier",
+      "api_style": "openai_compatible",
+      "endpoint": "",
+      "key_url": null,
+      "data_region": null,
+      "retention_note": "Điền vùng dữ liệu và thoả thuận lưu dữ liệu của nhà cung cấp.",
+      "models": []
+    },
+    {
+      "id": "vllm",
+      "vendor": "vLLM tại chỗ",
+      "kind": "on_prem",
+      "api_style": "openai_compatible",
+      "endpoint": "http://may-gpu:8001/v1",
+      "key_url": null,
+      "data_region": "Trong tổ chức",
+      "retention_note": "Chạy trên máy của tổ chức; dữ liệu không ra ngoài.",
+      "models": []
+    },
+    {
+      "id": "ollama",
+      "vendor": "Ollama tại chỗ",
+      "kind": "on_prem",
+      "api_style": "openai_compatible",
+      "endpoint": "http://may-chu:11434/v1",
+      "key_url": null,
+      "data_region": "Trong tổ chức",
+      "retention_note": "Chạy trên máy của tổ chức; dữ liệu không ra ngoài.",
+      "models": []
+    }
+  ],
+  "roles": [
+    {"role": "planner", "task": "planning", "label": "Lập kế hoạch", "description": "Hiểu câu hỏi, chọn bảng, chỉ số, công cụ; đọc danh mục dữ liệu và hội thoại."},
+    {"role": "responder", "task": "answer_writing", "label": "Viết câu trả lời", "description": "Viết câu trả lời từ kết quả truy vấn: đọc số liệu thật của Data Space."},
+    {"role": "orchestrator-planner", "task": "planning", "label": "Điều phối nhiều bước", "description": "Lập kế hoạch cho câu hỏi nhiều bước."},
+    {"role": "orchestrator-summary", "task": "answer_writing", "label": "Tổng hợp nhiều bước", "description": "Gộp kết quả các bước thành câu trả lời."},
+    {"role": "orchestrator-judge", "task": "answer_writing", "label": "Kiểm tra bước", "description": "Xét kết quả một bước có đủ để đi tiếp."},
+    {"role": "rewriter", "task": "planning", "label": "Viết lại câu hỏi", "description": "Viết câu hỏi nối tiếp thành một câu đủ nghĩa để tìm tài liệu."},
+    {"role": "suggester", "task": "answer_writing", "label": "Gợi ý câu hỏi", "description": "Gợi ý câu hỏi tiếp theo."},
+    {"role": "visualize", "task": "answer_writing", "label": "Chọn biểu đồ", "description": "Chọn cách vẽ kết quả."},
+    {"role": "judge", "task": "answer_writing", "label": "Chấm bộ đánh giá", "description": "Chấm câu trả lời của bộ đánh giá; nên khác model của Viết câu trả lời."},
+    {"role": "vision", "task": "doc_reading", "label": "Đọc hình trong tài liệu", "description": "Đọc biểu đồ trong tài liệu thành bảng; cần model nhận ảnh."},
+    {"role": "text_to_sql", "task": "sql_generation", "label": "Viết SQL", "description": "Viết SQL trên lược đồ thật của nguồn."},
+    {"role": "guardrail", "task": "pii_classification", "label": "Lọc đầu vào", "description": "Xét câu hỏi trước khi agent chạy: đọc nguyên văn người dùng gõ."},
+    {"role": "embedder", "task": "embedding", "label": "Nhúng văn bản", "description": "Vector của tài liệu và câu hỏi.", "fixed_reason": "Đổi model nhúng làm mọi chỉ mục vector đã dựng không còn dùng được; đổi bằng cách dựng lại chỉ mục khi triển khai."}
+  ]
+}

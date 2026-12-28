@@ -147,6 +147,10 @@ class Profiles:
     def for_role(self, role: str) -> ModelProfile:
         return self._by_role.get(role) or default_for(role)
 
+    def described(self) -> bool:
+        """Some role has a profile: what an unreachable /model/info never gives."""
+        return bool(self._by_role)
+
     def names(self, roles: tuple[str, ...] = (PLANNING_ROLE, "responder")) -> dict[str, str]:
         """role → `name (window)`, for a report that must say which model it measured."""
         out = {}
@@ -156,13 +160,23 @@ class Profiles:
         return out
 
 
+def _order(row: Mapping[str, Any]) -> float:
+    for part in ("litellm_params", "model_info"):
+        section = row.get(part)
+        order = section.get("order") if isinstance(section, Mapping) else None
+        if isinstance(order, int | float) and not isinstance(order, bool):
+            return float(order)
+    return float("inf")
+
+
 def from_model_info(
     rows: list[Mapping[str, Any]], overrides: Mapping[str, Mapping[str, Any]] | None = None
 ) -> Profiles:
-    """Profiles from /model/info's `data` rows (one per deployment; the first of a role counts)
-    with `overrides` (role → keys) over them."""
+    """Profiles from /model/info's `data` rows (one per deployment) with `overrides` (role → keys)
+    over them. Of a role's deployments the one LiteLLM serves counts: the lowest `order`, as its
+    router picks (a role assigned on Quản trị > Mô hình AI has order 1 over config.yaml's)."""
     infos: dict[str, dict[str, Any]] = {}
-    for row in rows:
+    for row in sorted(rows, key=_order):
         role = row.get("model_name")
         info = row.get("model_info")
         if isinstance(role, str) and role not in infos:

@@ -29,17 +29,17 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import cron
-from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import governance, org
 from services.api.catalogue import endpoint
-from services.api.kernel.auth import CurrentPrincipal, Principal
+from services.api.kernel.auth import CurrentPrincipal
 from services.api.kernel.db import transaction
 from services.api.kernel.problems import FieldError, Problem, not_available
 from services.api.modules.agent import agents_of_runs, run_usage
 from services.api.modules.eval import eval_runs
+from services.api.modules.governance import gateway, settings
+from services.api.modules.governance.settings import LOCAL_ONLY_TASKS
 
 router = APIRouter()
 ROLE = "svc_governance"
@@ -55,8 +55,6 @@ Task = Literal[
     "ocr",
     "pii_classification",
 ]
-# Tasks that never go to a frontier model (model_config CHECK, BR-180).
-LOCAL_ONLY_TASKS = {"embedding", "reranking", "ocr", "pii_classification", "sql_generation"}
 SETTING_KEYS = {
     "max_cost_per_run",
     "input_filter",
@@ -149,26 +147,6 @@ def _invalid(field: str, message: str) -> Problem:
         "validation_failed",
         message,
         errors=[FieldError(field=field, code="invalid", message=message)],
-    )
-
-
-def _event(
-    session: AsyncSession,
-    principal: Principal,
-    aggregate_type: str,
-    aggregate_id: uuid.UUID,
-    event_type: str,
-    **payload: Any,
-) -> None:
-    session.add(
-        governance.Outbox(
-            id=uuid7(),
-            org_id=principal.org_id,
-            aggregate_type=aggregate_type,
-            aggregate_id=aggregate_id,
-            event_type=event_type,
-            payload=json.loads(json.dumps(payload, default=str)),
-        )
     )
 
 
@@ -336,60 +314,16 @@ async def put_ai_setting(
     key: Annotated[str, Path(max_length=100)], body: SettingPut, principal: CurrentPrincipal
 ) -> AiSettingView:
     _check_setting(key, body.value)
-    stamp = _now()
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(
-            select(governance.AiSetting)
-            .where(governance.AiSetting.org_id == principal.org_id, governance.AiSetting.key == key)
-            .with_for_update()
-        )
-        before = None
-        if row is None:
-            row = governance.AiSetting(
-                id=uuid7(),
-                org_id=principal.org_id,
-                key=key,
-                value=body.value,
-                version=1,
-                created_by=principal.user_id,
-                updated_by=principal.user_id,
-                created_at=stamp,
-                updated_at=stamp,
-            )
-            session.add(row)
-        else:
-            before = {"value": row.value, "version": row.version}
-            row.value = body.value
-            row.version += 1
-            row.updated_by, row.updated_at = principal.user_id, stamp
-        await session.flush()
-        # The old value goes to the audit trail (tab 3b ai_setting.version); the gateway reloads
-        # its rules from the change event.
-        _event(
-            session,
-            principal,
-            "ai_setting",
-            row.id,
-            "audit.requested",
-            action="ai_setting.put",
-            object_kind="ai_setting",
-            object_id=row.id,
-            actor_id=principal.user_id,
-            client_id=principal.client_id,
-            before=before,
-            after={"value": row.value, "version": row.version},
-        )
-        _event(
-            session,
-            principal,
-            "ai_setting",
-            row.id,
-            "ai_setting.changed",
-            key=key,
-            version=row.version,
-        )
+        row = await settings.write_setting(session, principal, key, body.value)
+        if key == "frontier_routing":
+            await gateway.drop_ineligible(session, principal)
         await session.refresh(row)
-        return AiSettingView.model_validate(row)
+        view = AiSettingView.model_validate(row)
+    if key == "frontier_routing":
+        # Switching frontier off takes its roles back to the local models at once.
+        await gateway.sync(principal)
+    return view
 
 
 # ---------------------------------------------------------------- system health
