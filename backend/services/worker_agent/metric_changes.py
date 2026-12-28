@@ -128,6 +128,8 @@ def _compiled_version(row: context.MetricVersion, code: str) -> c.MetricVersion:
         allowed_dimension_ids=frozenset(row.allowed_dimensions or ()),
         certified=row.status == "certified",
         time_grain=row.time_grain,
+        time_dimension_id=row.time_dimension_id,
+        business_condition_codes=tuple(row.business_condition_codes or ()),
     )
 
 
