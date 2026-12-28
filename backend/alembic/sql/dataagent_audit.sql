@@ -223,7 +223,7 @@ ALTER TABLE audit.export_job ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON audit.export_job USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 
 GRANT USAGE ON SCHEMA audit TO svc_audit, audit_read;
-GRANT SELECT, INSERT, UPDATE, DELETE ON audit.outbox TO svc_audit;
+GRANT SELECT, INSERT ON audit.outbox TO svc_audit;
 GRANT SELECT, INSERT, UPDATE, DELETE ON audit.audit_log TO svc_audit;
 GRANT SELECT ON audit.audit_log TO audit_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON audit.security_event TO svc_audit;

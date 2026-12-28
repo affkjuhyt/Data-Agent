@@ -211,7 +211,9 @@ def grants(schema: str, tables: list[dict], with_outbox: bool) -> list[str]:
     svc, read = f"svc_{schema}", f"{schema}_read"
     out = [f"GRANT USAGE ON SCHEMA {schema} TO {svc}, {read};"]
     if with_outbox:
-        out.append(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {schema}.outbox TO {svc};")
+        # An event is written with the change it reports and is then the relay's: the module
+        # that wrote it can neither edit nor delete it before it is published.
+        out.append(f"GRANT SELECT, INSERT ON {schema}.outbox TO {svc};")
     for t in tables:
         # Immutable records (D1 item 6): no UPDATE or DELETE for the owning service.
         verbs = "SELECT, INSERT" if t["immutable"] else "SELECT, INSERT, UPDATE, DELETE"

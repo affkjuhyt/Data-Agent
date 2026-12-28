@@ -49,7 +49,7 @@ DDL, `NOLOGIN NOBYPASSRLS`; Job `db-init` cấp `LOGIN` và mật khẩu từ va
 
 | Vai trò | Việc |
 | --- | --- |
-| `svc_<schema>` | Module sở hữu schema đó đọc và ghi nó; đọc schema khác qua `<schema>_read` theo `cross_reads` của `definitions.json` |
+| `svc_<schema>` | Module sở hữu schema đó đọc và ghi nó, trừ outbox của nó: ở đó chỉ SELECT, INSERT; đọc schema khác qua `<schema>_read` theo `cross_reads` của `definitions.json` |
 | `<schema>_read` | Quyền đọc một schema, cấp cho vai trò khác |
 | `svc_outbox_relay` | Ở cả hai CSDL (khoá kết nối thứ hai `svc_outbox_relay_audit` cho CSDL audit): đọc mọi outbox, chỉ được đánh dấu đã phát hoặc ghi lần thử lỗi, và chỉ chèn `outbox.dead_letter` vào `integration.outbox` |
 | `svc_audit` | Chỉ chèn `audit.audit_log`; trigger chuỗi băm đánh số |
@@ -202,7 +202,8 @@ tính lại `seq`, `hash` của dòng được chuyển.
 
 `gen_ddl.outbox(schema)` sinh `<schema>.outbox` cho mọi schema: `id`, `org_id`, `aggregate_type`, `aggregate_id`,
 `event_type`, `payload`, `created_at`, `published_at`, `attempts`, `last_error`, `next_attempt_at`, `dead_at`; chỉ mục
-một phần cho dòng chưa phát và chưa chết; `org_isolation`; quyền của `svc_outbox_relay` (§2). Đổi cột outbox là đổi
+một phần cho dòng chưa phát và chưa chết; `org_isolation`; quyền của `svc_outbox_relay` (§2). Module của schema chỉ
+đọc và chèn: sự kiện đã ghi thì không ai ngoài relay đổi được, kể cả `audit.requested` trước khi nó vào nhật ký kiểm toán. Đổi cột outbox là đổi
 generator, không sửa tay từng schema. `integration.v_outbox_dead` gộp sự kiện chết của mọi outbox. Claim, thử lại và
 sự kiện chết ở [ARCHITECTURE](../ARCHITECTURE.md) §4; danh mục sự kiện ở [api](api.md) §8.
 

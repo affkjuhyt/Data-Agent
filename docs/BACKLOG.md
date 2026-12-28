@@ -79,13 +79,14 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | AL-24 | Ghi dùng tài nguyên mỗi lượt chạy (cpu/mem/thời lượng) vào receipt/compute_run | analytics | | todo | Tham chiếu qModel (`docs/research/qmodel/compute-tasks.md`: ProcessResourceMonitor→resourceStatsJson); đọc từ cgroup/pod |
-| AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | | todo | Phát ở `agentic/tools/forecast.py` |
+| AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | AL-26 | todo | Phát ở `agentic/tools/forecast.py` và `api/modules/forecast/models.py`; hôm nay mọi mô hình có 0 biến nên route và tool từ chối giả định trước khi phát |
+| AL-26 | Huấn luyện dự báo đa biến: biến ngoại sinh (ngày lễ, chỉ số đã chứng nhận khác), kiểm rò rỉ theo thời điểm biết, xác nhận trong Cần bạn, SARIMAX/LightGBM, đóng góp từng biến; ghi `model_version.features` | analytics | | todo | Quyết định 13/12 (UC-15-02, UC-15-05); `libs/forecast_fit` mới đơn biến, không đường nào ghi `features` |
 | AL-19 | Phép tính của agent ghi `qa.compute_run` để replay xác nhận được | analytics | | todo | Bất biến 8; `turn/persist.py` chỉ niêm phong truy vấn |
 | AL-20 | Dự báo kiểm `scope_policy_hash` với chính sách của người hỏi | analytics | | todo | Hash đã ghi, chưa ai so |
 | AL-21 | Mã tin cậy `FORECAST` riêng cho số dự báo | analytics | | chờ quyết định | Hiện `EXPLORATORY` kèm nhãn experimental |
 | AL-22 | Bỏ công tắc lùi `AGENT_SANDBOX_TRANSPORT=json`, `CHART_CHECK=off`, `SCIPY_STATS=off` và `ipc.sha256` | analytics | | todo | `ipc.sha256` không ai gọi |
 | AL-23 | Bỏ chế độ `AGENT_PYTHON_SANDBOX=local` | analytics | | chờ quyết định | Manifest dev và production dùng `service` |
-| AL-24 | Một lượt thành các tile có SQL thật trong Phiên (mỗi khối dữ liệu một tile chạy lại được), thay tile `question` chỉ được liệt kê | analytics | | todo | Mở đường cho "chạy lại đúng kế hoạch cũ trên dữ liệu mới" và báo cáo định kỳ từ chat; báo cáo của lượt (ui.md §5.9) chỉ trình bày câu trả lời |
+| AL-25 | Một lượt thành các tile có SQL thật trong Phiên (mỗi khối dữ liệu một tile chạy lại được), thay tile `question` chỉ được liệt kê | analytics | | todo | Mở đường cho "chạy lại đúng kế hoạch cũ trên dữ liệu mới" và báo cáo định kỳ từ chat; báo cáo của lượt (ui.md §5.9) chỉ trình bày câu trả lời |
 | AN-11 | Agent lập kế hoạch nhiều ô (N/M) khi dựng bảng, duyệt trước khi ghi | analytics | | todo | Dựng bảng qua phiên đã có |
 | AUD-03 | Bản tin: cảnh báo của Data Space chính kiểm `can_ask` và chính sách cột | analytics | | todo | `digests.alerts` không kiểm; `kpis` có kiểm |
 | IA-02 | Analyst Workspace: plan canvas, sửa nút DAG và chạy lại xuôi dòng, inspector, cây artifact | analytics | AN-11 | chờ quyết định | Gồm F4 |
@@ -133,7 +134,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-37 | Thu UPDATE, DELETE trên `<schema>.outbox` khỏi `svc_<schema>`: module chỉ INSERT, chỉ relay đổi cột trạng thái | database | | todo | Hôm nay grant chung của schema cho cả hai (`dataagent.sql`, vd. `qa.outbox` của `svc_qa`), nên một module sửa được sự kiện, `audit.requested` gồm cả, trước khi relay nhận; grep 20/12 không thấy module nào sửa hay xoá outbox của mình |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
 ## 7. Giao diện

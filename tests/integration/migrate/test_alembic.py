@@ -1338,3 +1338,20 @@ def test_a_migrated_cluster_has_a_fresh_installs_column_comments(admin):
     assert _one(db, receipt) is None
     _alembic(db, "upgrade", "head")
     assert _one(db, token).endswith("|period=2026-W41}}")
+
+
+def test_a_migrated_cluster_only_appends_to_its_outboxes(admin):
+    # v3_0110: no svc_<schema> keeps UPDATE or DELETE on its outbox, in either database;
+    # downgrade gives both back to every one of the 22.
+    _fresh(admin, "chain_outbox", "chain_outbox_audit")
+    db, audit = _db(admin, "chain_outbox"), _db(admin, "chain_outbox_audit")
+    edits = (
+        "SELECT count(*) FROM information_schema.table_privileges WHERE table_name = 'outbox' "
+        "AND left(grantee, 4) = 'svc_' AND privilege_type IN ('UPDATE', 'DELETE')"
+    )
+    _alembic(db, "upgrade", "head")
+    assert (_one(db, edits), _one(audit, edits)) == (0, 0)
+    _alembic(db, "downgrade", "v3_0109")
+    assert (_one(db, edits), _one(audit, edits)) == (21 * 2, 2)
+    _alembic(db, "upgrade", "head")
+    assert (_one(db, edits), _one(audit, edits)) == (0, 0)
