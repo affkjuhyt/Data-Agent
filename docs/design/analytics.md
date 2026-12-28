@@ -292,6 +292,25 @@ chủ monitor, chia theo kỳ và theo chiều tách của monitor. Luật đư�
 - Cảnh báo mới chờ hết `cooldown_hours` của luật (mặc định 24 giờ) kể từ cảnh báo chỉ số trước.
 - Cảnh báo và sự kiện `alert.fired` trên `monitor.outbox` ghi trong một giao dịch dưới khoá dòng monitor.
 
+**Người đọc thấy gì.** Số của cảnh báo được đọc với quyền của chủ monitor. Ở mọi nơi cảnh báo hiện ra, luật
+cho người đọc R là một:
+- Nơi hiện ra: danh sách và trang cảnh báo, `:ack`, `:assign`, `:close`, `:reopen`, thông báo `alert.fired`,
+  bản tin, phiên điều tra.
+- Chỉ số **bị chặn** với R thì R không thấy cảnh báo: không có trong danh sách, 404 khi mở hay thao tác, không
+  có thông báo, không mở phiên điều tra. Người được giao một cảnh báo mà về sau bị chặn cũng nhận 404, và cảnh
+  báo giữ `assigned` để giao lại.
+- R **thấy ít hơn** và không phải chủ monitor thì cảnh báo `metric` mất số. `summary` chỉ còn chỉ số, kỳ và
+  luật (`libs/contracts/v1/alert.py`, nơi định dạng summary được viết và cắt). `value` và `explanation` là
+  null; `threshold_value` giữ nguyên.
+- Worker (`alert_readers.py`): bị chặn là chỉ số trong `blocked_metric_ids`, hoặc không biên dịch được trên
+  những gì R đọc được. Thấy ít hơn là `sees_less` với vai agent hay vai người.
+- Api (`monitor/support.reader_limits`): bị chặn là một chính sách cột trên bảng chỉ số đọc, hay một chính sách
+  che trên cột mà measure của nó đọc. Khi có chính sách nào áp cho R mà không lần ra chỉ số đọc bảng nào, chỉ
+  số cũng bị chặn. Các chính sách được tính với vai người (`governance/public.metric_limits` trên
+  `context/public.metric_reads`). Thấy ít hơn là R có row scope (`org/public.row_scoped`), hoặc một chính sách
+  dòng trên bảng chỉ số đọc.
+- Forecast dùng cùng luật chặn đó.
+
 ### 9.4 Giải thích bằng mô hình
 
 Luật quyết, mô hình chỉ giải thích (bất biến 11). Chỉ sau khi cảnh báo đã commit, mô hình (vai `responder`,
@@ -309,7 +328,8 @@ mọi monitor đang chạy của chỉ số, `paused_reason` nêu phiên bản m
 ### 9.6 Điều tra từ cảnh báo
 
 - `POST /v1/workspaces` với `created_from=alert` tạo một phiên điều tra. Api hỏi `monitor/public.alert_subject`
-  chỉ số, kỳ và chiều tách của cảnh báo, trong Data Space của người gọi.
+  chỉ số, kỳ và chiều tách của cảnh báo, trong Data Space của người gọi. Mô tả của phiên là summary như người
+  gọi được thấy (§9.3).
 - Kế hoạch dựng bằng `libs/contracts/v1/investigation.py`, api và worker dùng chung. Bước `s1`
   `query_metric` lấy kỳ này so kỳ trước, theo chiều tách nếu có. Bước `s2` `explain_change` phân rã chênh lệch
   theo mọi chiều người hỏi được cắt.
@@ -410,10 +430,7 @@ một lần cho mỗi nhóm quyền:
   (`api/modules/monitor/schemas.py`): PDF cần trình duyệt headless và font tiếng Việt trong ảnh worker.
 - Bản sao email và Teams là thẻ có tiêu đề, ngày và link, không có số hay file.
 - Bản tin (`kind=digest`, `digests.py`) dựng một lần với quyền của chủ lịch, và chỉ chủ lịch đọc. Cảnh báo
-  trong đó chỉ thuộc chỉ số chủ lịch hỏi được: Data Space qua `can_ask_data_space`, chỉ số không nằm trong
-  `blocked_metric_ids`. Số trong cảnh báo được đọc theo phạm vi dòng của chủ monitor. Nếu chủ lịch bị giới
-  hạn (`sees_less`) và không phải chủ monitor, cảnh báo chỉ giữ chỉ số, kỳ và luật, bỏ số. Trang Cảnh báo
-  của api chưa lọc như vậy (AUD-04).
+  trong đó theo luật người đọc của §9.3.
 
 ### 11.3 Kết luận của báo cáo
 

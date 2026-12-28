@@ -8,6 +8,8 @@ it asks here instead of reading governance.access_policy itself.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
+from typing import TypeVar
 
 from sqlalchemy import select
 
@@ -16,6 +18,7 @@ from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
 
 ROLE = "svc_governance"
+K = TypeVar("K")
 
 
 async def dataset_has_access_policies(principal: Principal, dataset_id: uuid.UUID) -> bool:
@@ -59,6 +62,52 @@ async def hidden_datasets(
             return set()
         user, roles, groups = await _subject(session, principal, principal.user_id)
     return {d for d, applies_to in rows if _applies(applies_to, user.id, roles, groups, "person")}
+
+
+async def metric_limits(
+    principal: Principal,
+    data_space: uuid.UUID,
+    reads: Mapping[K, Mapping[uuid.UUID, frozenset[str] | None] | None],
+) -> tuple[set[K], set[K]]:
+    """(blocked, narrowed) among metrics by what they read (context/public.metric_reads), for
+    the caller as they read data themselves (actor person). Blocked: a column policy on a table
+    one reads, a mask on a column one of its measures reads, or, while any policy holds for the
+    caller, nothing traced. Narrowed: a row policy on a table one reads."""
+    from services.api.modules.governance.policies import _applies, _subject
+
+    ap = governance.AccessPolicy
+    async with transaction(ROLE, principal) as session:
+        rows = (
+            await session.execute(
+                select(ap.dataset_id, ap.kind, ap.columns, ap.applies_to).where(
+                    ap.data_space_id == data_space, ap.status == "active"
+                )
+            )
+        ).all()
+        if not rows:
+            return set(), set()
+        user, roles, groups = await _subject(session, principal, principal.user_id)
+    held = [row for row in rows if _applies(row.applies_to, user.id, roles, groups, "person")]
+    if not held:
+        return set(), set()
+    blocked: set[K] = set()
+    narrowed: set[K] = set()
+    for key, read in reads.items():
+        if not read:
+            blocked.add(key)
+            continue
+        for policy in held:
+            if policy.dataset_id not in read:
+                continue
+            columns = read[policy.dataset_id]
+            masked = {str(c).lower() for c in policy.columns or []}
+            if policy.kind == "column" or (
+                policy.kind == "mask" and (columns is None or columns & masked)
+            ):
+                blocked.add(key)
+            elif policy.kind == "row":
+                narrowed.add(key)
+    return blocked, narrowed - blocked
 
 
 async def cover_renamed_columns(

@@ -1,8 +1,9 @@
 """A monitor's alert told to the people who watch it (UC-08-02, AC-08-02-01).
 
 `alert.fired` (monitor.outbox, monitor_runs.py) is written with the alert. Here:
-* The monitor's owner and its recipients each get a notification of kind alert. Its body is the
-  alert's three lines (what changed, the rule, what to do) with a link to the alert. Each person
+* The monitor's owner and its recipients each get a notification of kind alert, if they may see
+  the alert (alert_readers.py). Its body is the alert's three lines (what changed, the rule, what
+  to do), without the figures for a reader who may see less, with a link to the alert. Each person
   gets it on the external channels their preference for alerts names (channels/gateway.deliver).
   The external card carries the title and the link only, never a figure (BR-68).
 * A monitor set to `with_analysis` also has its investigation opened (AL-11). This is the
@@ -26,7 +27,7 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, monitor, notify
 from libs.dataagent_db.models import workspace as ws
 from libs.dataagent_db.outbox_relay import Event, Handler
-from services.worker_agent import report_runs
+from services.worker_agent import alert_readers, report_runs
 from services.worker_agent.channels import gateway, quiet
 from services.worker_agent.channels.cards import alert_card
 
@@ -157,26 +158,31 @@ async def fired(event: Event) -> None:
         ).first()
     code = metric[0] if metric else str(row.metric_id)
     name = (metric[1] if metric else None) or code
+    stale = alert.kind == "data_stale"
+    # Data not updated is the owner's to chase (AC-08-02-04); a metric alert is every watcher's.
+    readers = []
+    for user in await _seated(row, [row.owner_id] if stale else _recipients(row)):
+        seen = await alert_readers.reading(event.org_id, row.data_space_id, user)
+        if seen is not None and row.metric_id in seen.readable:
+            readers.append(seen)
     session_id = (
         await _investigation(event.org_id, row, alert, code, name)
-        if row.notify_mode == "with_analysis" and alert.kind == "metric"
+        if row.notify_mode == "with_analysis"
+        and alert.kind == "metric"
+        and any(seen.reader == row.owner_id for seen in readers)
         else None
     )
-    stale = alert.kind == "data_stale"
     title = (
         f"dữ liệu chưa cập nhật cho {name}"
         if stale
         else f"{name} kỳ {alert.period_label or ''}".strip()
     )
     link = f"/analysis/alerts/{alert.id}"
-    body = alert.summary + (
-        f"\nPhiên điều tra đã mở: /analysis/sessions/{session_id}" if session_id else ""
-    )
-    # Data not updated is the owner's to chase (AC-08-02-04); a metric alert is every watcher's.
-    told = await _seated(row, [row.owner_id] if stale else _recipients(row))
-    for user in told:
-        await _tell(event.org_id, row, alert, user, title, body, link)
-    logger.info("worker-agent | alert %s told to %d people", alert.id, len(told))
+    opened = f"\nPhiên điều tra đã mở: /analysis/sessions/{session_id}" if session_id else ""
+    for seen in readers:
+        body = seen.shown(alert.summary, alert.kind, alert.period_label, row.owner_id) + opened
+        await _tell(event.org_id, row, alert, seen.reader, title, body, link)
+    logger.info("worker-agent | alert %s told to %d people", alert.id, len(readers))
 
 
 async def _tell(

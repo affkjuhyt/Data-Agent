@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs.contracts.v1.alert import without_figures
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, monitor, org
 from services.api.catalogue import endpoint
@@ -46,10 +47,12 @@ from services.api.modules.monitor.schemas import (
 from services.api.modules.monitor.support import (
     ROLE,
     active_user,
+    bare,
     emit,
     in_data_space,
     invalid_field,
     now,
+    reader_limits,
 )
 
 router = APIRouter()
@@ -353,10 +356,23 @@ async def list_alerts(
     to: datetime.datetime | None = None,
 ) -> Page[AlertView]:
     alert = monitor.Alert
+    async with transaction(ROLE, principal) as session:
+        watched = set(
+            await session.scalars(
+                select(monitor.Monitor.metric_id)
+                .where(monitor.Monitor.data_space_id == data_space)
+                .distinct()
+            )
+        )
+    limits = await reader_limits(principal, data_space, watched)
     query = (
         select(alert)
         .join(monitor.Monitor, monitor.Monitor.id == alert.monitor_id)
-        .where(alert.org_id == principal.org_id, monitor.Monitor.data_space_id == data_space)
+        .where(
+            alert.org_id == principal.org_id,
+            monitor.Monitor.data_space_id == data_space,
+            monitor.Monitor.metric_id.not_in(limits[0]),
+        )
     )
     if status == "unresolved":
         query = query.where(alert.status.in_(UNRESOLVED))
@@ -384,9 +400,10 @@ async def list_alerts(
     )
     async with transaction(ROLE, principal) as session:
         rows = list((await session.scalars(query)).all())
-    rows, token = next_page(rows, order=order, page=page)
+        rows, token = next_page(rows, order=order, page=page)
+        seen = await _as_seen(session, principal, data_space, rows, limits)
     return Page(
-        items=[AlertView.model_validate(r, from_attributes=True) for r in rows],
+        items=[_alert_view(row, seen[row.id]) for row in rows if row.id in seen],
         next_page_token=token,
     )
 
@@ -398,7 +415,7 @@ async def _alert(
     data_space: uuid.UUID,
     *,
     lock: bool = True,
-) -> monitor.Alert:
+) -> tuple[monitor.Alert, bool]:
     # Another Data Space's alert is the same 404 as a missing one (A1.7).
     query = (
         select(monitor.Alert)
@@ -410,9 +427,50 @@ async def _alert(
         )
     )
     row = await session.scalar(query.with_for_update(of=monitor.Alert) if lock else query)
-    if row is None:
+    # An alert on a metric the caller may not read is the same 404 (docs/design/analytics.md §9).
+    seen = await _as_seen(session, principal, data_space, [row]) if row is not None else {}
+    if row is None or row.id not in seen:
         raise Problem(404, "not_found", "Alert not found.")
-    return row
+    return row, seen[row.id]
+
+
+async def _as_seen(
+    session: AsyncSession,
+    principal: Principal,
+    data_space: uuid.UUID,
+    rows: list[monitor.Alert],
+    limits: tuple[set[uuid.UUID], set[uuid.UUID]] | None = None,
+) -> dict[uuid.UUID, bool]:
+    """The alerts the caller may see, each with whether the figures its monitor's owner read are
+    withheld from them (support.reader_limits)."""
+    found = await session.execute(
+        select(monitor.Monitor.id, monitor.Monitor.metric_id, monitor.Monitor.owner_id).where(
+            monitor.Monitor.id.in_({row.monitor_id for row in rows})
+        )
+    )
+    watched = {monitor_id: (metric, owner) for monitor_id, metric, owner in found.all()}
+    blocked, narrowed = limits or await reader_limits(
+        principal, data_space, {metric for metric, _ in watched.values()}
+    )
+    seen: dict[uuid.UUID, bool] = {}
+    for row in rows:
+        metric, owner = watched[row.monitor_id]
+        if metric not in blocked:
+            seen[row.id] = bare(principal, row.kind, metric, owner, narrowed)
+    return seen
+
+
+def _alert_view(row: monitor.Alert, withheld: bool) -> AlertView:
+    view = AlertView.model_validate(row, from_attributes=True)
+    if not withheld:
+        return view
+    return view.model_copy(
+        update={
+            "summary": without_figures(row.summary, row.period_label),
+            "value": None,
+            "explanation": None,
+        }
+    )
 
 
 @router.get(
@@ -424,8 +482,8 @@ async def get_alert(
     alert_id: AlertId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> AlertView:
     async with transaction(ROLE, principal) as session:
-        row = await _alert(session, alert_id, principal, data_space, lock=False)
-        return AlertView.model_validate(row, from_attributes=True)
+        row, withheld = await _alert(session, alert_id, principal, data_space, lock=False)
+        return _alert_view(row, withheld)
 
 
 def _alert_event(
@@ -463,7 +521,7 @@ async def ack_alert(
     alert_id: AlertId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> AlertView:
     async with transaction(ROLE, principal) as session:
-        row = await _alert(session, alert_id, principal, data_space)
+        row, withheld = await _alert(session, alert_id, principal, data_space)
         if row.status != "open":
             raise Problem(
                 409,
@@ -474,7 +532,7 @@ async def ack_alert(
         row.updated_by, row.updated_at = principal.user_id, now()
         _alert_event(session, principal, row, "alert.acknowledged", previous, data_space)
         await session.flush()
-        return AlertView.model_validate(row, from_attributes=True)
+        return _alert_view(row, withheld)
 
 
 @router.post(
@@ -486,7 +544,7 @@ async def assign_alert(
     body: AlertAssign, alert_id: AlertId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> AlertView:
     async with transaction(ROLE, principal) as session:
-        row = await _alert(session, alert_id, principal, data_space)
+        row, withheld = await _alert(session, alert_id, principal, data_space)
         if row.status == "closed":
             raise Problem(409, "invalid_state", "The alert is closed.")
         if not await active_user(session, principal, body.assignee_id):
@@ -499,7 +557,7 @@ async def assign_alert(
         row.updated_by, row.updated_at = principal.user_id, now()
         _alert_event(session, principal, row, "alert.assigned", previous, data_space)
         await session.flush()
-        return AlertView.model_validate(row, from_attributes=True)
+        return _alert_view(row, withheld)
 
 
 @router.post(
@@ -515,7 +573,7 @@ async def close_alert(
 ) -> AlertView:
     note = (body.close_note or "").strip() or None
     async with transaction(ROLE, principal) as session:
-        row = await _alert(session, alert_id, principal, data_space)
+        row, withheld = await _alert(session, alert_id, principal, data_space)
         if row.status == "closed":
             raise Problem(409, "invalid_state", "The alert is already closed.")
         if note is None and rules.close_needs_note(row.value, row.threshold_value, row.figures):
@@ -532,7 +590,7 @@ async def close_alert(
         row.updated_by, row.updated_at = principal.user_id, at
         _alert_event(session, principal, row, "alert.closed", previous, data_space)
         await session.flush()
-        return AlertView.model_validate(row, from_attributes=True)
+        return _alert_view(row, withheld)
 
 
 @router.post(
@@ -547,7 +605,7 @@ async def reopen_alert(
     if not reason:
         raise invalid_field("reason", "reason is required.")
     async with transaction(ROLE, principal) as session:
-        row = await _alert(session, alert_id, principal, data_space)
+        row, withheld = await _alert(session, alert_id, principal, data_space)
         if row.status != "closed":
             raise Problem(
                 409, "invalid_state", f"The alert is {row.status}; only a closed one is reopened."
@@ -587,7 +645,7 @@ async def reopen_alert(
             after={"status": row.status, "reason": reason},
         )
         await session.flush()
-        return AlertView.model_validate(row, from_attributes=True)
+        return _alert_view(row, withheld)
 
 
 router.include_router(reports.router)

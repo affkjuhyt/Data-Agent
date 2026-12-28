@@ -38,6 +38,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import clock, cron
+from libs.contracts.v1.alert import headline
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import monitor
 from libs.language import causal
@@ -113,9 +114,10 @@ def figure_json(f: backtests.Figure, query_run_id: uuid.UUID) -> dict[str, Any]:
 def summary(row: monitor.Monitor, metric: str, period: str, figures: list[dict[str, Any]]) -> str:
     """Three lines: what changed, against which rule, what to do (the column's own contract).
 
-    The figures were read with the owner's row scope, and every reader of the Data Space's alerts
-    sees the summary: a split monitor's summary counts the members that fired and names neither
-    them nor their numbers (they stay in `figures`, which no endpoint serves yet)."""
+    The figures are read with the owner's rights; a reader whose rights are narrower is given the
+    summary without them (libs/contracts/v1/alert.py). A split monitor's summary counts the
+    members that fired and names neither them nor their numbers (they stay in `figures`, which no
+    endpoint serves yet)."""
     rule = row.rule if isinstance(row.rule, dict) else {}
     split = backtests.split_of(row.scope_filter) is not None
     if row.rule_kind == "threshold":
@@ -144,7 +146,7 @@ def summary(row: monitor.Monitor, metric: str, period: str, figures: list[dict[s
         what = "" if split else f": {first['compared_to']} → {first['value']} ({first['change']}%)"
     count = f", {len(figures)} thành viên vượt luật" if split else ""
     return (
-        f"{metric} kỳ {period}{what}{count}.\n{why}\n"
+        f"{headline(metric, period, what + count)}\n{why}\n"
         "Mở điều tra từ cảnh báo này để xem nguyên nhân trước khi xử lý."
     )
 

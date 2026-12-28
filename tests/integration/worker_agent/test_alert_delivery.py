@@ -18,6 +18,7 @@ from services.worker_agent.channels import gateway
 from .conftest import Seed
 from .test_answers import Bank, build, seat, warehouse  # noqa: F401  (fixture)
 from .test_channels import TEAMS, Recorder
+from .test_digest_alerts import member
 from .test_monitor_runs import AT, watch
 
 pytestmark = [pytest.mark.integration]
@@ -175,6 +176,61 @@ async def test_only_the_watchers_who_may_open_the_data_space_are_told(
     )
     # The owner holds the space as its steward; the seated watcher is told; no one else.
     assert {row[0] for row in told} == {bank.user, seated}
+
+
+async def test_a_reader_who_may_see_less_is_told_without_the_figures(
+    seed: Seed, bank: Bank
+) -> None:
+    narrow = member(bank, row_scope=json.dumps({"branch_code": ["HN1"]}))
+    made = watch(bank, "threshold", {"direction": "above", "value": 5})
+    seed.one(
+        "UPDATE monitor.monitor SET recipients = %s WHERE id = %s RETURNING id",
+        json.dumps([{"user_id": str(narrow)}]),
+        made,
+    )
+    assert (await monitor_runs.evaluate(bank.org, made, AT)).startswith("alert ")
+    event = _event(seed, made)
+    await alert_delivery.fired(event)
+    told = dict(
+        seed.all(
+            "SELECT user_id, body FROM notify.notification WHERE source_ref = %s",
+            event.aggregate_id,
+        )
+    )
+    # The owner read the figures; the narrower reader gets the metric, period and rule only.
+    assert "=" in told[bank.user].splitlines()[0]
+    assert told[narrow].splitlines()[0] == "Tỷ lệ nợ xấu kỳ 2026-09."
+    assert told[narrow].splitlines()[1:] == told[bank.user].splitlines()[1:]
+
+
+async def test_an_alert_on_a_metric_its_watchers_may_not_read_is_told_to_no_one(
+    seed: Seed, bank: Bank
+) -> None:
+    made = watch(bank, "threshold", {"direction": "above", "value": 5})
+    assert (await monitor_runs.evaluate(bank.org, made, AT)).startswith("alert ")
+    # NPL_RATIO reads group_code: masked, the metric is withheld from every reader.
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Ẩn nhóm nợ",
+        kind="mask",
+        columns=["group_code"],
+        mask_method="last4",
+        status="active",
+        simulated_at="2026-09-01T08:00:00Z",
+        activated_at="2026-09-01T09:00:00Z",
+        activated_by=bank.user,
+    )
+    event = _event(seed, made)
+    await alert_delivery.fired(event)
+    assert (
+        seed.one(
+            "SELECT count(*) FROM notify.notification WHERE source_ref = %s", event.aggregate_id
+        )
+        == 0
+    )
 
 
 @pytest.mark.req("AC-08-02-04")

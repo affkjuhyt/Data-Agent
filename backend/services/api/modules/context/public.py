@@ -312,3 +312,67 @@ async def metric_version_ids(
         ).all()
     name = next((v.display_name for v in versions if v.version == metric.current_version), code)
     return name, [v.id for v in versions]
+
+
+# The tables a metric reads, each with the physical columns its measures read there (None: a
+# measure that cannot be parsed, so any column may be read).
+Reads = dict[uuid.UUID, frozenset[str] | None]
+
+
+async def metric_reads(
+    principal: Principal, data_space: uuid.UUID, metric_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Reads | None]:
+    """What the version in force of each metric reads, through its measures; None for a metric
+    whose formula cannot be parsed or that has no version in force."""
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import ParseError
+
+    def columns(expression: str) -> frozenset[str] | None:
+        try:
+            return frozenset(c.name.lower() for c in parse_one(expression).find_all(exp.Column))
+        except ParseError:
+            return None
+
+    ids = set(metric_ids)
+    m, v = context.Metric, context.MetricVersion
+    async with transaction(ROLE, principal) as session:
+        formulas = dict(
+            (
+                await session.execute(
+                    select(m.id, v.expression)
+                    .join(v, (v.metric_id == m.id) & (v.version == m.current_version))
+                    .where(m.data_space_id == data_space, m.id.in_(ids))
+                )
+            )
+            .tuples()
+            .all()
+        )
+        measures = (
+            await session.execute(
+                select(
+                    context.SemanticMeasure.code,
+                    context.SemanticMeasure.expression,
+                    context.SemanticEntity.primary_dataset_id,
+                )
+                .join(
+                    context.SemanticEntity,
+                    context.SemanticEntity.id == context.SemanticMeasure.entity_id,
+                )
+                .where(context.SemanticMeasure.data_space_id == data_space)
+            )
+        ).all()
+    by_code = {code.lower(): (expression, dataset) for code, expression, dataset in measures}
+    out: dict[uuid.UUID, Reads | None] = {}
+    for metric_id in ids:
+        named = columns(formulas[metric_id]) if metric_id in formulas else None
+        if named is None:
+            out[metric_id] = None
+            continue
+        reads: Reads = {}
+        for name in named & by_code.keys():
+            expression, dataset = by_code[name]
+            physical = columns(expression)
+            known = reads.get(dataset, frozenset())
+            reads[dataset] = None if physical is None or known is None else known | physical
+        out[metric_id] = reads
+    return out

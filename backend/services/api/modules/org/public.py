@@ -178,3 +178,37 @@ async def open_agent_account(
             object_id=data_space_id,
             after={"created": [row.id], "agent_id": agent_id},
         )
+
+
+async def row_scoped(principal: Principal, data_space: uuid.UUID) -> bool:
+    """Whether the caller's reads of the Data Space are bounded by a row scope, as the worker
+    bounds their queries (query/scope.active_row_scopes): not its steward, and no current ask
+    membership without one. No ask membership at all counts as bounded (fails closed)."""
+    member = org.DataSpaceMember
+    async with scoped_session(ROLE, principal.org_id) as session:
+        steward = await session.scalar(
+            select(org.DataSpace.steward_id).where(org.DataSpace.id == data_space)
+        )
+        if steward == principal.user_id:
+            return False
+        scopes = (
+            await session.execute(
+                select(member.row_scope, org.Role.capabilities)
+                .join(org.Role, org.Role.id == member.role_id)
+                .where(
+                    member.data_space_id == data_space,
+                    or_(
+                        and_(
+                            member.principal_type.in_(("user", "agent")),
+                            member.principal_id == principal.user_id,
+                        ),
+                        and_(
+                            member.principal_type == "group",
+                            member.principal_id.in_(my_groups(principal.user_id)),
+                        ),
+                    ),
+                    still_valid(member.valid_until),
+                )
+            )
+        ).all()
+    return not any(scope is None for scope, held in scopes if "ask" in (held or []))

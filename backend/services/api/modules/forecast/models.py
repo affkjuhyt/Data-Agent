@@ -18,14 +18,11 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
 
 from libs import forecast_release as release
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, governance
+from libs.dataagent_db.models import context
 from libs.dataagent_db.models import forecast as fc
-from libs.dataagent_db.models import org as org_models
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -42,6 +39,7 @@ from services.api.kernel.pagination import (
 )
 from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.audit import record_self_approval
+from services.api.modules.context.public import metric_reads
 from services.api.modules.forecast import jobs, rules, store
 from services.api.modules.forecast.schemas import (
     AccuracyPage,
@@ -63,6 +61,7 @@ from services.api.modules.forecast.schemas import (
     VersionReject,
 )
 from services.api.modules.forecast.store import ROLE
+from services.api.modules.governance.public import metric_limits
 
 router = APIRouter()
 
@@ -325,134 +324,15 @@ def _in_force(version: context.MetricVersion, at: datetime.datetime) -> bool:
     )
 
 
-def _policy_applies(
-    policy: governance.AccessPolicy,
-    principal: Principal,
-    role_ids: set[uuid.UUID],
-    group_ids: set[uuid.UUID],
-) -> bool:
-    """An empty applies_to covers everyone; otherwise the caller must be named."""
-    raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
-    users = {str(value) for value in raw.get("user_ids") or []}
-    roles = {str(value) for value in raw.get("role_ids") or []}
-    groups = {str(value) for value in raw.get("group_ids") or []}
-    # Defining a model is the person themselves, not an agent run.
-    actors = {str(value) for value in raw.get("actors") or []}
-    if actors and "person" not in actors:
-        return False
-    if not (users or roles or groups):
-        return True
-    return (
-        str(principal.user_id) in users
-        or bool(roles & {str(role) for role in role_ids})
-        or bool(groups & {str(group) for group in group_ids})
-    )
-
-
-def _column_names(expression: str) -> set[str] | None:
-    """Column names in `expression`, or None when it cannot be parsed (fail closed)."""
-    try:
-        return {column.name for column in parse_one(expression).find_all(exp.Column)}
-    except ParseError:
-        return None
-
-
-async def _policy_blocks(
-    session: AsyncSession,
-    principal: Principal,
-    data_space: uuid.UUID,
-    version: context.MetricVersion,
-) -> bool:
-    """A column or mask policy that applies to the caller covers a measure this metric reads.
-
-    The same rule as the semantic layer's blocked_metric_ids, limited to policies that apply
-    to this caller: a hidden table, or a masked column of a measure, means the caller may not
-    define a forecast on the metric.
-    """
-    names = _column_names(version.expression)
-    if names is None:
+async def _policy_blocks(principal: Principal, data_space: uuid.UUID, metric_id: uuid.UUID) -> bool:
+    """A policy that applies to the caller keeps from them what the metric reads: they may not
+    define a forecast on it (governance/public.metric_limits)."""
+    reads = await metric_reads(principal, data_space, {metric_id})
+    if reads[metric_id] is None:
         # Fail closed, but not as a permission denial — the formula itself cannot be checked.
-        raise Problem(
-            422,
-            "business_rule_violated",
-            "The metric formula cannot be checked.",
-        )
-    if not names:
-        return False
-    measures = (
-        await session.scalars(
-            select(context.SemanticMeasure).where(
-                context.SemanticMeasure.data_space_id == data_space,
-                context.SemanticMeasure.code.in_(names),
-            )
-        )
-    ).all()
-    if not measures:
-        return False
-    entities = {
-        row.id: row
-        for row in (
-            await session.scalars(
-                select(context.SemanticEntity).where(
-                    context.SemanticEntity.id.in_({measure.entity_id for measure in measures})
-                )
-            )
-        ).all()
-    }
-    dataset_ids = {
-        entity.primary_dataset_id
-        for measure in measures
-        if (entity := entities.get(measure.entity_id)) is not None
-    }
-    if not dataset_ids:
-        return False
-    policies = (
-        await session.scalars(
-            select(governance.AccessPolicy).where(
-                governance.AccessPolicy.data_space_id == data_space,
-                governance.AccessPolicy.status == "active",
-                governance.AccessPolicy.kind.in_(("column", "mask")),
-                governance.AccessPolicy.dataset_id.in_(dataset_ids),
-            )
-        )
-    ).all()
-    if not policies:
-        return False
-    role_ids = set(
-        (
-            await session.scalars(
-                select(org_models.UserRole.role_id).where(
-                    org_models.UserRole.user_id == principal.user_id
-                )
-            )
-        ).all()
-    )
-    group_ids = set(
-        (
-            await session.scalars(
-                select(org_models.UserGroupMember.group_id).where(
-                    org_models.UserGroupMember.user_id == principal.user_id
-                )
-            )
-        ).all()
-    )
-    for measure in measures:
-        entity = entities.get(measure.entity_id)
-        if entity is None:
-            continue
-        physical = _column_names(measure.expression)
-        for policy in policies:
-            if policy.dataset_id != entity.primary_dataset_id:
-                continue
-            if not _policy_applies(policy, principal, role_ids, group_ids):
-                continue
-            # A column policy hides the table the measure is read from.
-            if policy.kind == "column":
-                return True
-            masked = {column.lower() for column in policy.columns or []}
-            if physical is None or any(name.lower() in masked for name in physical):
-                return True
-    return False
+        raise Problem(422, "business_rule_violated", "The metric formula cannot be checked.")
+    blocked, _ = await metric_limits(principal, data_space, reads)
+    return metric_id in blocked
 
 
 async def _usable_metric(
@@ -481,7 +361,7 @@ async def _usable_metric(
     if (
         version is None
         or not _in_force(version, store.now())
-        or await _policy_blocks(session, principal, data_space, version)
+        or await _policy_blocks(principal, data_space, metric.id)
     ):
         raise Problem(403, "policy_denied", "You may not use this metric.")
     return metric, version
@@ -540,8 +420,7 @@ async def create_model(
     data_space: CurrentDataSpace,
     response: Response,
 ) -> ForecastModelCreated:
-    # Column and mask policies live in governance, which svc_forecast cannot read. svc_qa can,
-    # and it is the role that already decides whether a caller may use a metric.
+    # svc_qa reads the metric, as wherever a caller uses one; its policies are governance's.
     async with transaction("svc_qa", principal) as reading:
         metric, version = await _usable_metric(reading, principal, data_space, body.metric_code)
         await _check_scope(reading, data_space, version, body.scope)

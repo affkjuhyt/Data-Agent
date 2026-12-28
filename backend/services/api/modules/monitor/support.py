@@ -1,4 +1,5 @@
-"""What the monitor module's route files share: its role, the outbox writer, membership checks."""
+"""What the monitor module's route files share: its role, the outbox writer, membership checks,
+what of an alert a reader may see."""
 
 from __future__ import annotations
 
@@ -99,6 +100,33 @@ async def check_work_calendar(
     )
     if found is None:
         raise invalid_field("work_calendar_id", "No such work calendar.")
+
+
+async def reader_limits(
+    principal: Principal, data_space: uuid.UUID, metric_ids: set[uuid.UUID]
+) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
+    """(blocked, bare) among the metrics, for the caller: an alert on a blocked one is not theirs
+    to see; one on a bare one is shown without the figures its monitor's owner read (unless they
+    own it), as the worker's alert_readers.py tells it."""
+    from services.api.modules.context.public import metric_reads
+    from services.api.modules.governance.public import metric_limits
+    from services.api.modules.org.public import row_scoped
+
+    if not metric_ids:
+        return set(), set()
+    reads = await metric_reads(principal, data_space, metric_ids)
+    blocked, narrowed = await metric_limits(principal, data_space, reads)
+    if await row_scoped(principal, data_space):
+        narrowed = metric_ids - blocked
+    return blocked, narrowed
+
+
+def bare(
+    principal: Principal, kind: str, metric: uuid.UUID, owner: uuid.UUID, narrowed: set[uuid.UUID]
+) -> bool:
+    """Whether a metric alert is shown without its figures: they were read with its monitor's
+    owner's rights and the caller's are narrower."""
+    return kind == "metric" and metric in narrowed and owner != principal.user_id
 
 
 def invalid_field(field: str, message: str) -> Problem:

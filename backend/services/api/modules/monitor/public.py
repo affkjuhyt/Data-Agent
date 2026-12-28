@@ -12,10 +12,11 @@ from dataclasses import dataclass
 
 from sqlalchemy import select
 
+from libs.contracts.v1.alert import without_figures
 from libs.dataagent_db.models import context, monitor
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
-from services.api.modules.monitor.support import ROLE
+from services.api.modules.monitor.support import ROLE, bare, reader_limits
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,8 @@ class AlertSubject:
 async def alert_subject(
     principal: Principal, data_space: uuid.UUID, alert_id: uuid.UUID
 ) -> AlertSubject | None:
-    """The alert's subject, or None when it is not an alert of this Data Space."""
+    """The alert's subject, or None when it is not an alert of this Data Space or not one the
+    caller may see; its summary as they may see it (support.reader_limits)."""
     async with transaction(ROLE, principal) as session:
         found = (
             await session.execute(
@@ -54,6 +56,14 @@ async def alert_subject(
         if found is None:
             return None
         alert, row, code, current = found
+        blocked, narrowed = await reader_limits(principal, data_space, {row.metric_id})
+        if row.metric_id in blocked:
+            return None
+        summary = (
+            without_figures(alert.summary, alert.period_label)
+            if bare(principal, alert.kind, row.metric_id, row.owner_id, narrowed)
+            else alert.summary
+        )
         # The name of the version in force; a metric without one is named by its code.
         name = await session.scalar(
             select(context.MetricVersion.display_name).where(
@@ -70,7 +80,7 @@ async def alert_subject(
             metric_name=name or code,
             period=alert.period_label,
             split=split if isinstance(split, str) and split and split != "none" else None,
-            summary=alert.summary,
+            summary=summary,
         )
 
 
