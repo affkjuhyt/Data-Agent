@@ -103,6 +103,27 @@ async def _figures(session: AsyncSession, version_ids: list[uuid.UUID]) -> Figur
     return {v: (backtests.get(v), rolling.get(v)) for v in version_ids}
 
 
+async def _withheld(reading: store.Reading, rows: list[fc.ForecastModel], figures: Figures) -> None:
+    """MASE of a current version the caller may not read the figures of is left out."""
+    for row in rows:
+        if row.current_version_id in figures and not await reading.ok(
+            await reading.session.get(fc.ModelVersion, row.current_version_id), row.metric_code
+        ):
+            figures[row.current_version_id] = (None, None)
+
+
+async def _version_view(
+    reading: store.Reading, row: fc.ModelVersion, metric_code: str
+) -> ModelVersionView:
+    """The version; its card (backtest, limits) and fitted parameters only for a reader of its
+    figures."""
+    view = ModelVersionView.model_validate(row)
+    if not await reading.ok(row, metric_code):
+        view.model_card = None
+        view.params = None
+    return view
+
+
 def _model_view(row: fc.ForecastModel, figures: Figures) -> ForecastModelView:
     view = ForecastModelView.model_validate(row)
     if row.current_version_id is not None:
@@ -155,6 +176,7 @@ async def list_models(
         figures = await _figures(
             session, [r.current_version_id for r in rows if r.current_version_id]
         )
+        await _withheld(store.Reading(session, principal, data_space), rows, figures)
     return Page(items=[_model_view(r, figures) for r in rows], next_page_token=token)
 
 
@@ -171,17 +193,23 @@ async def get_model(
         figures = await _figures(
             session, [row.current_version_id] if row.current_version_id else []
         )
+        reading = store.Reading(session, principal, data_space)
+        await _withheld(reading, [row], figures)
         out = ForecastModelDetail(**_model_view(row, figures).model_dump())
         if row.current_version_id is not None:
             current = await session.get(fc.ModelVersion, row.current_version_id)
-            out.current_version = ModelVersionView.model_validate(current) if current else None
+            out.current_version = (
+                await _version_view(reading, current, row.metric_code) if current else None
+            )
         pending = await session.scalar(
             select(fc.ModelVersion)
             .where(fc.ModelVersion.model_id == row.id, fc.ModelVersion.status == "pending_approval")
             .order_by(fc.ModelVersion.version.desc())
             .limit(1)
         )
-        out.pending_version = ModelVersionView.model_validate(pending) if pending else None
+        out.pending_version = (
+            await _version_view(reading, pending, row.metric_code) if pending else None
+        )
     return out
 
 
@@ -194,7 +222,7 @@ async def get_version(
     version_id: VersionId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> ModelVersionView:
     async with transaction(ROLE, principal) as session:
-        row, _ = await store.version(session, version_id, principal, data_space)
+        row, _ = await store.version(session, version_id, principal, data_space, figures=True)
     return ModelVersionView.model_validate(row)
 
 
@@ -209,7 +237,7 @@ async def get_backtest(
     version_id: VersionId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> BacktestView:
     async with transaction(ROLE, principal) as session:
-        row, _ = await store.version(session, version_id, principal, data_space)
+        row, _ = await store.version(session, version_id, principal, data_space, figures=True)
         run = await release.latest_backtest(session, row)
     if run is None:
         raise Problem(404, "not_found", "The version has no backtest yet.")
@@ -236,7 +264,9 @@ async def submit_version(
         except release.SubmitRefused as exc:
             raise Problem(exc.status, exc.code, str(exc)) from exc
         await session.flush()
-        return ModelVersionView.model_validate(row)
+        return await _version_view(
+            store.Reading(session, principal, data_space), row, owner.metric_code
+        )
 
 
 @router.post(
@@ -274,7 +304,9 @@ async def approve_version(
                 object_kind="model_version",
                 object_id=row.id,
             )
-        return ModelVersionView.model_validate(row)
+        return await _version_view(
+            store.Reading(session, principal, data_space), row, owner.metric_code
+        )
 
 
 @router.post(
@@ -310,7 +342,9 @@ async def reject_version(
                 object_kind="model_version",
                 object_id=row.id,
             )
-        return ModelVersionView.model_validate(row)
+        return await _version_view(
+            store.Reading(session, principal, data_space), row, owner.metric_code
+        )
 
 
 def _in_force(version: context.MetricVersion, at: datetime.datetime) -> bool:
@@ -662,6 +696,8 @@ async def list_predictions(
         serving = await _serving_version(session, owner, model_version_id)
         if serving is None:
             return PredictionPage(items=[])
+        if not await store.readable(session, principal, data_space, serving, owner.metric_code):
+            raise Problem(403, "policy_denied", store.NARROWER)
         scenario = None
         if scenario_id is not None:
             scenario = await session.scalar(
@@ -734,12 +770,14 @@ async def list_accuracy(
     a = fc.AccuracyLog
     async with transaction(ROLE, principal) as session:
         owner = await store.model(session, model_id, principal, data_space)
-        versions = select(fc.ModelVersion.id).where(fc.ModelVersion.model_id == owner.id)
-        query = select(a).where(a.model_version_id.in_(versions))
-        figured = owner.current_version_id
+        readable = await store.Reading(session, principal, data_space).versions(owner)
+        query = select(a).where(a.model_version_id.in_(readable))
+        figured = owner.current_version_id if owner.current_version_id in readable else None
         if model_version_id is not None:
             # 422 on model_version_id when it is not a version of this model.
             await _serving_version(session, owner, model_version_id)
+            if model_version_id not in readable:
+                raise Problem(403, "policy_denied", store.NARROWER)
             query = query.where(a.model_version_id == model_version_id)
             figured = model_version_id
         if as_of:

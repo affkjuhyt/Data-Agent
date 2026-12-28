@@ -459,6 +459,8 @@ async def test_a_queued_job_trains_backtests_and_submits_a_version(
     assert created_by == shop.analyst
     assert [r["action"] for r in card["review"]] == ["submit"]
     assert len(card["scope_policy_hash"]) == 64
+    # Who may read its figures is judged on what the series read, and as whom.
+    assert card["series_read_as"] == str(shop.owner) and len(card["series_dataset_ids"]) == 1
     assert card["limits"]
     assert {row["algorithm"] for row in card["backtest"]} == {c.algorithm for c in CANDIDATES}
     # The query run the series was read by is the version's snapshot.
@@ -894,6 +896,15 @@ async def test_a_what_if_asked_in_ask_runs_as_the_studio_scenario_and_says_it_is
             (str(version), str(model)),
         )
     monkeypatch.setattr(tool, "ETA", {k: dt.timedelta(seconds=0) for k in tool.ETA})
+    # The asker reads the Data Space whole, so the serving version's figures are theirs to see.
+    seed.row(
+        "org.data_space_member",
+        org_id=shop.org,
+        data_space_id=shop.space,
+        principal_type="user",
+        principal_id=shop.analyst,
+        role_id=seed.one("SELECT id FROM org.role WHERE org_id = %s AND code = 'ASK'", shop.org),
+    )
     ctx = ToolContext(
         org_id=shop.org,
         space_id=shop.space,

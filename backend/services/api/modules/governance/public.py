@@ -64,6 +64,32 @@ async def hidden_datasets(
     return {d for d, applies_to in rows if _applies(applies_to, user.id, roles, groups, "person")}
 
 
+async def policies_held(
+    principal: Principal, data_space: uuid.UUID, dataset_ids: list[uuid.UUID] | None
+) -> list[tuple[uuid.UUID, int, str | None]]:
+    """(id, version, condition) of the active access policies that hold for the caller, as they
+    read data themselves (actor person), on `dataset_ids`, or on every dataset of the Data Space
+    when None."""
+    from services.api.modules.governance.policies import _applies, _subject
+
+    ap = governance.AccessPolicy
+    query = select(ap.id, ap.version, ap.condition_expr, ap.applies_to).where(
+        ap.data_space_id == data_space, ap.status == "active"
+    )
+    if dataset_ids is not None:
+        query = query.where(ap.dataset_id.in_(dataset_ids))
+    async with transaction(ROLE, principal) as session:
+        rows = (await session.execute(query)).all()
+        if not rows:
+            return []
+        user, roles, groups = await _subject(session, principal, principal.user_id)
+    return [
+        (row.id, row.version, row.condition_expr)
+        for row in rows
+        if _applies(row.applies_to, user.id, roles, groups, "person")
+    ]
+
+
 async def metric_limits(
     principal: Principal,
     data_space: uuid.UUID,
