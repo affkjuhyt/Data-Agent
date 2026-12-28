@@ -18,7 +18,7 @@ from services.api.kernel.auth import Principal
 LOCAL_ONLY_TASKS = {"embedding", "reranking", "ocr", "pii_classification", "sql_generation"}
 
 
-def outbox(
+def _outbox(
     session: AsyncSession,
     principal: Principal,
     aggregate_type: str,
@@ -76,7 +76,7 @@ async def write_setting(
         row.version += 1
         row.updated_by, row.updated_at = principal.user_id, stamp
     await session.flush()
-    outbox(
+    _outbox(
         session,
         principal,
         "ai_setting",
@@ -90,7 +90,7 @@ async def write_setting(
         before=before,
         after={"value": row.value, "version": row.version},
     )
-    outbox(
+    _outbox(
         session, principal, "ai_setting", row.id, "ai_setting.changed", key=key, version=row.version
     )
     return row

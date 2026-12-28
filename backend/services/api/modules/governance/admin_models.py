@@ -39,7 +39,6 @@ from services.api.kernel.problems import FieldError, Problem, not_available
 from services.api.modules.agent import agents_of_runs, run_usage
 from services.api.modules.eval import eval_runs
 from services.api.modules.governance import gateway, settings
-from services.api.modules.governance.settings import LOCAL_ONLY_TASKS
 
 router = APIRouter()
 ROLE = "svc_governance"
@@ -273,9 +272,10 @@ def _check_setting(key: str, value: Any) -> None:
         if not isinstance(value, dict) or not isinstance(value.get("enabled"), bool):
             raise _invalid("value", "frontier_routing is {enabled, tasks, data_space_ids}.")
         tasks = value.get("tasks", [])
-        if not isinstance(tasks, list) or set(tasks) & LOCAL_ONLY_TASKS:
+        if not isinstance(tasks, list) or set(tasks) & settings.LOCAL_ONLY_TASKS:
             raise _invalid(
-                "value", f"These tasks never route to a frontier model: {sorted(LOCAL_ONLY_TASKS)}."
+                "value",
+                f"These tasks never route to a frontier model: {sorted(settings.LOCAL_ONLY_TASKS)}.",
             )
         spaces = value.get("data_space_ids", [])
         if not isinstance(spaces, list):

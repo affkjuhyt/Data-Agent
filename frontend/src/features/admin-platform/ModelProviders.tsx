@@ -310,8 +310,12 @@ function RoutingKpis({ log }: { log: RoutingLog }) {
   );
 }
 
-const keyLabel = (provider: AiProvider) =>
-  provider.has_api_key ? 'Đã lưu' : provider.kind === 'local' ? 'Không cần' : 'Chưa có';
+const keyState = (provider: AiProvider): { label: string; tone: StatusTone } =>
+  provider.has_api_key
+    ? { label: 'Đã lưu', tone: 'success' }
+    : provider.kind === 'local'
+      ? { label: 'Không cần', tone: 'neutral' }
+      : { label: 'Chưa có', tone: 'warning' };
 
 function ProviderTable({
   items,
@@ -339,7 +343,7 @@ function ProviderTable({
       { id: 'model', value: (provider) => provider.model_name },
       { id: 'endpoint', value: (provider) => provider.endpoint_label },
       { id: 'retention', value: (provider) => retentionLabel(provider) },
-      { id: 'key', value: (provider) => keyLabel(provider) },
+      { id: 'key', value: (provider) => keyState(provider).label },
       { id: 'ac06', value: (provider) => AC06[provider.ac06_status].label },
       { id: 'cost', value: (provider) => provider.month_cost_vnd },
     ],
@@ -404,16 +408,8 @@ function ProviderTable({
                     )}
                   </td>
                   <td className={TD}>
-                    <StatusChip
-                      tone={
-                        provider.has_api_key
-                          ? 'success'
-                          : provider.kind === 'local'
-                            ? 'neutral'
-                            : 'warning'
-                      }
-                    >
-                      {keyLabel(provider)}
+                    <StatusChip tone={keyState(provider).tone}>
+                      {keyState(provider).label}
                     </StatusChip>
                   </td>
                   <td className={TD}>

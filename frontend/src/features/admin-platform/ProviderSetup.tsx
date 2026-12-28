@@ -17,6 +17,35 @@ import {
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { formatLatency } from './format';
 
+/** A model id typed, or picked from the provider's suggestions. */
+export function ModelNameInput({
+  listId,
+  value,
+  onChange,
+  models,
+}: {
+  listId: string;
+  value: string;
+  onChange: (value: string) => void;
+  models: string[];
+}) {
+  return (
+    <>
+      <Input
+        value={value}
+        list={listId}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="tên model"
+      />
+      <datalist id={listId}>
+        {models.map((id) => (
+          <option key={id} value={id} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
 /*
  * Declaring a provider from a preset (D116): the vendor fills the endpoint, API style, data region
  * and suggested models, the admin pastes the key once. The key goes to the api, which stores it in
@@ -154,17 +183,12 @@ export function AddProviderDialog({
             label="Model mặc định"
             hint="Danh sách thật của hãng: bấm “Kiểm tra khoá” sau khi thêm."
           >
-            <Input
+            <ModelNameInput
+              listId="provider-models"
               value={form.model}
-              list="provider-models"
-              onChange={(e) => set({ model: e.target.value })}
-              placeholder="tên model"
+              onChange={(model) => set({ model })}
+              models={preset.models.map((m) => m.id)}
             />
-            <datalist id="provider-models">
-              {preset.models.map((m) => (
-                <option key={m.id} value={m.id} />
-              ))}
-            </datalist>
           </Field>
           {frontier && (
             <>

@@ -57,16 +57,13 @@ def _view(row: governance.ModelProvider, **update: object) -> ModelProviderView:
 
 
 async def _owned(
-    session: AsyncSession, principal: Principal, provider_id: uuid.UUID
+    session: AsyncSession, principal: Principal, provider_id: uuid.UUID, *, lock: bool = True
 ) -> governance.ModelProvider:
-    row = await session.scalar(
-        select(governance.ModelProvider)
-        .where(
-            governance.ModelProvider.id == provider_id,
-            governance.ModelProvider.org_id == principal.org_id,
-        )
-        .with_for_update()
+    query = select(governance.ModelProvider).where(
+        governance.ModelProvider.id == provider_id,
+        governance.ModelProvider.org_id == principal.org_id,
     )
+    row = await session.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise Problem(404, "not_found", "Model provider not found.")
     return row
@@ -406,14 +403,7 @@ async def test_model_provider(
     principal: CurrentPrincipal,
 ) -> ModelProviderTestResult:
     async with transaction(ROLE, principal) as session:
-        provider = await session.scalar(
-            select(governance.ModelProvider).where(
-                governance.ModelProvider.id == provider_id,
-                governance.ModelProvider.org_id == principal.org_id,
-            )
-        )
-        if provider is None:
-            raise Problem(404, "not_found", "Model provider not found.")
+        provider = await _owned(session, principal, provider_id, lock=False)
         prompt_hash = hashlib.sha256(vendors.TEST_PROMPT.encode()).hexdigest()
         row = governance.ModelRouteDecision(
             id=uuid7(),
@@ -521,14 +511,7 @@ async def list_model_provider_models(
 ) -> ModelProviderModels:
     """The provider's own model list. No prompt is sent, so it checks a key before approval."""
     async with transaction(ROLE, principal) as session:
-        provider = await session.scalar(
-            select(governance.ModelProvider).where(
-                governance.ModelProvider.id == provider_id,
-                governance.ModelProvider.org_id == principal.org_id,
-            )
-        )
-    if provider is None:
-        raise Problem(404, "not_found", "Model provider not found.")
+        provider = await _owned(session, principal, provider_id, lock=False)
     try:
         latency_ms, models = await asyncio.to_thread(vendors.list_models, provider)
     except vendors.ProviderUnavailable as exc:

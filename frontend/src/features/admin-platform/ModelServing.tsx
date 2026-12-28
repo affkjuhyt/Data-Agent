@@ -6,7 +6,6 @@ import { Checkbox } from '../../design-system/Checkbox';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Dialog } from '../../design-system/Dialog';
 import { Field } from '../../design-system/Field';
-import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { StatusChip } from '../../design-system/StatusChip';
@@ -26,6 +25,7 @@ import {
   type ModelRole,
 } from '../../lib/v1/adminPlatform';
 import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
+import { ModelNameInput } from './ProviderSetup';
 
 /*
  * "Vai trò & model" (D116): which model serves each role of the agent. LiteLLM's own deployments
@@ -345,17 +345,12 @@ function AssignDialog({
                 : 'Đang lấy danh sách model…'
           }
         >
-          <Input
+          <ModelNameInput
+            listId="role-models"
             value={model}
-            list="role-models"
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="tên model"
+            onChange={setModel}
+            models={models.data?.models ?? []}
           />
-          <datalist id="role-models">
-            {(models.data?.models ?? []).map((id) => (
-              <option key={id} value={id} />
-            ))}
-          </datalist>
         </Field>
       )}
       {frontier && (
