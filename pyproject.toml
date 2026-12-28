@@ -97,6 +97,10 @@ filterwarnings = [
     # Whichever test imported litellm first used to decide whether collection
     # died on it, so a file passed or failed depending on what ran before it.
     "ignore:Valid config keys have changed in V2:UserWarning",
+    # ingest's Backfill reads "from" by alias; FastAPI rebuilds a body model's fields behind an
+    # lru_cache of 128, so once enough other bodies ran in one worker it is rebuilt on a request and
+    # pydantic warns the alias has no effect there (it still has on the model).
+    "ignore:The 'alias' attribute with value 'from':UserWarning",
 ]
 
 # ─── Coverage ──────────────────────────────────────────────────────────────
