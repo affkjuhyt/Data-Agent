@@ -88,7 +88,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AL-25 | Một lượt thành các tile có SQL thật trong Phiên (mỗi khối dữ liệu một tile chạy lại được), thay tile `question` chỉ được liệt kê | analytics | | todo | Mở đường cho "chạy lại đúng kế hoạch cũ trên dữ liệu mới" và báo cáo định kỳ từ chat; báo cáo của lượt (ui.md §5.9) chỉ trình bày câu trả lời |
 | AN-11 | Agent lập kế hoạch nhiều ô (N/M) khi dựng bảng, duyệt trước khi ghi | analytics | | todo | Dựng bảng qua phiên đã có |
 | AUD-04 | Trang Cảnh báo (`GET /v1/alerts`, xem một cảnh báo) và thư báo cảnh báo bỏ cảnh báo của chỉ số mà chính sách cột chặn người xem, và bỏ số (summary, `value`, `explanation`) với người bị giới hạn hẹp hơn chủ monitor | api | | todo | Bản tin đã lọc (`digests.alerts`); api chưa có tập chỉ số bị chặn của worker (`loader.blocked_metric_ids`), phải tính từ `access_policy` |
-| AUD-05 | `semantic/loader.load` bỏ bảng cá nhân của người khác (BR-111), như `query/scope.datasets_read` và `sqlgen/space.load_space` | agent | | todo | Hôm nay chỉ số, chiều và giá trị trên bảng cá nhân của người khác vẫn vào từ vựng; truy vấn thì bị từ chối |
 | IA-02 | Analyst Workspace: plan canvas, sửa nút DAG và chạy lại xuôi dòng, inspector, cây artifact | analytics | AN-11 | chờ quyết định | Gồm F4 |
 
 ## 4. Tài liệu

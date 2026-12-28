@@ -182,6 +182,8 @@ def _other_space_table(world: Ctx) -> str:
         ("code of a retired entity", {"code": "cu"}, 409),
         ("table of another space", {"primary_dataset_id": "other"}, 422),
         ("table with an entity", {"primary_dataset_id": "customers"}, 409),
+        # BR-111: an entity is the whole Data Space's, a personal table its owner's alone.
+        ("personal table", {"primary_dataset_id": "personal"}, 422),
         ("unknown column", {"key_columns": ["khong_co"]}, 422),
         ("no column", {"key_columns": []}, 422),
         ("nine columns", {"key_columns": [f"c{i}" for i in range(9)]}, 422),
@@ -201,7 +203,20 @@ async def test_create_refuses(world: Ctx, case: str, change: dict[str, Any], sta
         key_columns=["id"],
         status="retired",
     )
-    tables = {"other": _other_space_table(world), "customers": str(world.rows["customers"])}
+    personal = _dataset(
+        world.seed,
+        world.org,
+        world.space,
+        "rieng",
+        scope="personal",
+        created_by=world.users["steward"],
+    )
+    _columns(world, personal, "ma_cn")
+    tables = {
+        "other": _other_space_table(world),
+        "customers": str(world.rows["customers"]),
+        "personal": str(personal),
+    }
     body: dict[str, Any] = {
         "code": "chi_nhanh",
         "name": "Chi nhánh",

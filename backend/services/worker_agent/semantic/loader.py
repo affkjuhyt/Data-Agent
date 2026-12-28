@@ -18,7 +18,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import cast, func, or_, select
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
@@ -58,6 +59,10 @@ class Overlay:
                 for name in ("metric_version_ids", "synonym_ids", "relationship_ids")
             )
         )
+
+
+# The person the session reads as (libs/dataagent_db.scoped_session sets app.user_id).
+_ASKER = cast(func.nullif(func.current_setting("app.user_id", True), ""), PG_UUID(as_uuid=True))
 
 
 @dataclass
@@ -119,9 +124,21 @@ async def load(
             )
         )
     ).all()
+    # Withheld whole, as a column policy withholds a table: someone else's personal table (BR-111,
+    # as query/scope.datasets_read). The asker is the session's; with none, every personal table.
+    personal = select(catalog.Dataset.id).where(
+        catalog.Dataset.id.in_(dataset_ids),
+        catalog.Dataset.scope == "personal",
+        or_(
+            catalog.Dataset.created_by.is_(None),
+            catalog.Dataset.created_by != _ASKER,
+            _ASKER.is_(None),
+        ),
+    )
+    personal_ids = set((await session.scalars(personal)).all())
     protected_dataset_ids = {
         policy.dataset_id for policy in active_column_policies if policy.kind == "column"
-    }
+    } | personal_ids
     restricted_columns = {
         policy.dataset_id: {str(column).lower() for column in policy.columns or []}
         for policy in active_column_policies
@@ -134,6 +151,7 @@ async def load(
                 select(catalog.Dataset).where(
                     catalog.Dataset.id.in_(dataset_ids - protected_dataset_ids),
                     catalog.Dataset.enabled.is_(True),
+                    catalog.Dataset.deleted_at.is_(None),
                 )
             )
         ).all()
@@ -208,6 +226,34 @@ async def load(
             version_rows[m.id] = chosen
         elif chosen is not None:
             broken_rows[m.id] = chosen
+    entity_dataset = {e.id: e.primary_dataset_id for e in entities}
+    measures_by_code = {m.code: m for m in measures}
+    # Someone else's personal table is not even named: its entity, measures, dimensions and the
+    # metrics read from it leave the layer, where a column policy's table leaves them named.
+    hidden: set[uuid.UUID] = set()
+    if personal_ids:
+
+        def on_personal(expression: str) -> bool:
+            try:
+                columns = list(parse_one(expression).find_all(exp.Column))
+            except ParseError:
+                return False
+            return any(
+                entity_dataset[measures_by_code[col.name].entity_id] in personal_ids
+                for col in columns
+                if col.name in measures_by_code
+            )
+
+        hidden_metric_ids = {
+            mid for mid, v in {**version_rows, **broken_rows}.items() if on_personal(v.expression)
+        }
+        version_rows = {k: v for k, v in version_rows.items() if k not in hidden_metric_ids}
+        broken_rows = {k: v for k, v in broken_rows.items() if k not in hidden_metric_ids}
+        entities = [e for e in entities if e.primary_dataset_id not in personal_ids]
+        shown = {e.id for e in entities}
+        measures = [m for m in measures if m.entity_id in shown]
+        hidden = hidden_metric_ids | {d.id for d in dims if d.entity_id not in shown}
+        dims = [d for d in dims if d.entity_id in shown]
     versions = {
         mid: c.MetricVersion(
             id=v.id,
@@ -227,10 +273,6 @@ async def load(
         for mid, v in version_rows.items()
     }
     dim_by_id = {d.id: d for d in dims}
-    # The catalog type of each column a dimension names directly: a time column stored as text
-    # is compared as text (compiler._text_bounds). An expression is not a column, so it has none.
-    entity_dataset = {e.id: e.primary_dataset_id for e in entities}
-    measures_by_code = {m.code: m for m in measures}
 
     def restricted(expression: str, *, unseen_too: bool = False) -> bool:
         """Whether a metric reads a dataset or a column a policy keeps from the asker; with
@@ -275,6 +317,8 @@ async def load(
         for metric_id, version in broken_rows.items()
         if not restricted(version.expression, unseen_too=True)
     }
+    # The catalog type of each column a dimension names directly: a time column stored as text
+    # is compared as text (compiler._text_bounds). An expression is not a column, so it has none.
     column_types = {
         (col.dataset_id, col.name): col.normalized_type
         for col in (
@@ -385,6 +429,8 @@ async def load(
     ).all()
     targets: dict[str, tuple[str, ...]] = {}
     for s in synonyms:
+        if s.target_id in hidden:
+            continue
         if s.target_kind == "metric":
             targets[s.phrase_norm] = ("metric", str(s.target_id))
         elif s.target_kind == "dimension":

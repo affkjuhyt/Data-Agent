@@ -293,6 +293,20 @@ async def test_a_file_that_does_not_resolve_writes_nothing(seed: Seed) -> None:
     ]
 
 
+async def test_a_personal_table_is_refused_as_an_entity(seed: Seed) -> None:
+    # BR-111: an entity is the whole Data Space's context, a personal table its owner's alone.
+    space = Space(seed)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.dataset SET scope = 'personal' WHERE data_space_id = %s"
+            " AND table_name = 'branch'",
+            (str(space.id),),
+        )
+    with pytest.raises(sy.ImportProblem) as caught:
+        await space.load(MODEL)
+    assert any("silver.branch là bảng cá nhân" in p for p in caught.value.problems)
+
+
 async def test_a_name_two_datasets_share_is_refused_and_an_id_resolves(seed: Seed) -> None:
     # GEN-22: two sources of one space may each have silver.loan; the name fits neither.
     space = Space(seed)

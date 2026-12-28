@@ -697,6 +697,10 @@ def _check(file: SemanticFile, datasets: Datasets, known: set[str]) -> None:
     for sm in file.semantic_models:
         if sm.model not in datasets:
             problems.append(datasets.problem(f"semantic_models.{sm.name}", sm.model))
+        elif datasets[sm.model].scope == "personal":
+            problems.append(
+                f"semantic_models.{sm.name}: bảng {sm.model} là bảng cá nhân, không làm entity được"
+            )
         for m in sm.measures:
             try:
                 measure_expression(m)

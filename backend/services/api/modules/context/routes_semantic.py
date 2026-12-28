@@ -967,10 +967,18 @@ async def _check_table_and_keys(
     *,
     except_entity: uuid.UUID | None = None,
 ) -> None:
-    """The table is of this Data Space and no other live entity holds it; the key columns are
-    columns of it."""
-    if not await _datasets_in_space(session, {dataset_id}, data_space):
+    """The table is of this Data Space, shared, and no other live entity holds it; the key
+    columns are columns of it."""
+    scope = await session.scalar(
+        select(catalog.Dataset.scope).where(
+            catalog.Dataset.id == dataset_id, catalog.Dataset.data_space_id == data_space
+        )
+    )
+    if scope is None:
         raise field_error("primary_dataset_id", "The table must belong to this Data Space.")
+    # An entity is the whole Data Space's context; a personal table is its owner's alone (BR-111).
+    if scope == "personal":
+        raise field_error("primary_dataset_id", "A personal table cannot be an entity.")
     entity = context.SemanticEntity
     holder = await session.scalar(
         select(entity.code).where(

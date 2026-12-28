@@ -98,6 +98,11 @@ prompt viết cho cửa sổ 16 384 token và lớn theo cửa sổ của model 
 2. Quyền hỏi Data Space; không có thì từ chối `ACCESS_DENIED`, không đọc gì.
 3. Layer ngữ nghĩa, với `data_scope` của lượt eval áp vào (`DataScope.of(payload)`); corpus (§5.2), tên và mô tả Data
    Space, truy vấn đã duyệt `active`, chỉ số nháp và measure người hỏi đọc được (`semantic/uncertified.load_uncertified`).
+   Layer (`semantic/loader.load`) không có bảng đã xoá, và cũng không nêu tên bảng cá nhân của người khác: entity, measure,
+   chiều của bảng đó, cùng chỉ số đọc nó, đều không vào. Người hỏi lấy từ `app.user_id` của session; không có người hỏi
+   thì không thấy bảng cá nhân nào. Bảng bị chính sách cột che thì khác: chỉ số đọc nó vẫn được nêu tên, nhưng nằm trong
+   `blocked_metric_ids`. Api không cho đặt entity trên bảng cá nhân. Phiên bản chỉ số đọc bảng cá nhân, qua measure, chiều
+   hay phép nối, thì không được chứng nhận.
 4. Lịch sử, slots (§5.4), số vòng hỏi lại đã dùng, `audience`, `deep`, ngân sách, kế hoạch dựng sẵn của cuộc điều tra.
 5. `ToolContext`: tổ chức, Data Space, người hỏi, câu hỏi, ngày hôm nay (`question.as_of` hoặc theo múi giờ của Data
    Space), kỳ đọc từ câu hỏi, `knowledge_mode`, `knowledge_at`, workspace rỗng.

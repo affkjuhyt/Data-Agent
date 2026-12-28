@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import String, cast, func, literal, select, update
+from sqlalchemy import String, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from libs.dataagent_db import scoped_session, space_schema, uuid7
@@ -385,6 +385,40 @@ async def _columns_out_of_reach(session: Any, actor: uuid.UUID, compiled: c.Comp
     return sorted(name for key, name in kept.items() if key in read)
 
 
+async def _personal_tables(
+    session: Any, space_id: uuid.UUID, version: c.MetricVersion, dataset_ids: Any = ()
+) -> list[str]:
+    """The personal tables, by name, among `dataset_ids` and those the version's measures are
+    read from (asked of the catalogue: the layer leaves out someone else's personal table)."""
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import ParseError
+
+    try:
+        names = {column.name for column in parse_one(version.expression).find_all(exp.Column)}
+    except ParseError:
+        names = set()  # the compile says why
+    dataset, entity, measure = catalog.Dataset, context.SemanticEntity, context.SemanticMeasure
+    measured = (
+        select(entity.primary_dataset_id)
+        .join(measure, measure.entity_id == entity.id)
+        .where(measure.data_space_id == space_id, measure.code.in_(names))
+    )
+    found = await session.scalars(
+        select(func.coalesce(dataset.display_name, dataset.table_name)).where(
+            dataset.scope == "personal",
+            or_(dataset.id.in_(measured), dataset.id.in_(list(dataset_ids))),
+        )
+    )
+    return sorted(str(name) for name in found.all())
+
+
+def _personal_refusal(version: c.MetricVersion, personal: list[str]) -> str:
+    return (
+        f"{version.display_name} đọc bảng phạm vi cá nhân {', '.join(personal)}:"
+        " nâng bảng lên phạm vi Data Space (qua duyệt) trước khi chứng nhận."
+    )
+
+
 async def _by_month(
     event: Event,
     actor: uuid.UUID,
@@ -406,6 +440,13 @@ async def _by_month(
         if not await can_ask_data_space(session, data_space_id=space_id, principal_id=actor):
             return {}, None, "Người chạy thử không có quyền hỏi dữ liệu của Data Space này."
         space = await load(session, space_id)
+        # BR-111, AC-06-02-04: a personal table is its owner's own; a certified definition
+        # reads only what the Data Space shares, so it is raised to data_space scope (through
+        # its review) before the metric is certified on it. Before the compile, which fails on
+        # someone else's; after it, for one reached through a dimension or a join.
+        personal = await _personal_tables(session, space_id, version)
+        if personal:
+            return {}, _personal_refusal(version, personal), None
         try:
             time_dim = c.time_dimension_of(version, space.layer)
             if time_dim is None:
@@ -418,26 +459,9 @@ async def _by_month(
             compiled = c.compile_metric(request, space.layer, dialect="postgres")
         except c.CompileError as exc:
             return {}, f"Không biên dịch được {version.display_name}: {exc}", None
-        # BR-111, AC-06-02-04: a personal table is its owner's own; a certified definition
-        # reads only what the Data Space shares, so it is raised to data_space scope (through
-        # its review) before the metric is certified on it.
-        personal = (
-            await session.scalars(
-                select(
-                    func.coalesce(catalog.Dataset.display_name, catalog.Dataset.table_name)
-                ).where(
-                    catalog.Dataset.id.in_(list(compiled.dataset_ids)),
-                    catalog.Dataset.scope == "personal",
-                )
-            )
-        ).all()
+        personal = await _personal_tables(session, space_id, version, compiled.dataset_ids)
         if personal:
-            return (
-                {},
-                f"{version.display_name} đọc bảng phạm vi cá nhân {', '.join(sorted(str(p) for p in personal))}:"
-                " nâng bảng lên phạm vi Data Space (qua duyệt) trước khi chứng nhận.",
-                None,
-            )
+            return {}, _personal_refusal(version, personal), None
         # AC-07-01-04: a column the definition reads that a column or mask policy keeps from
         # the person running the preview: the definition does not compile for them, said by name.
         hidden = await _columns_out_of_reach(session, actor, compiled)

@@ -471,6 +471,30 @@ async def test_a_definition_on_a_personal_table_is_not_certified_until_the_table
     assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v2) == "draft"
 
 
+@pytest.mark.req("AC-06-02-04")
+async def test_a_personal_table_reached_through_a_filter_is_refused_too(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    metric, _ = du_no(bank)
+    # The previewer's own: in their layer, so the version compiles, joining it for the filter.
+    seed.one(
+        "UPDATE catalog.dataset SET scope = 'personal', created_by = %s, display_name = 'Chi nhánh"
+        " của tôi' WHERE org_id = %s AND table_name = 'branch' RETURNING id",
+        bank.user,
+        bank.org,
+    )
+    v2 = new_version(bank, metric, dims=["vung"])
+    seed.one(
+        "UPDATE context.metric_version SET filters = %s WHERE id = %s RETURNING id",
+        json.dumps([{"dimension": "vung", "op": "=", "values": ["Miền Bắc"]}]),
+        v2,
+    )
+    impact = seed.one("SELECT impact FROM inbox.proposal WHERE id = %s", await preview(bank, v2))
+    [problem] = [b for b in impact["breaks"] if b["kind"] == "definition"]
+    assert "bảng phạm vi cá nhân Chi nhánh của tôi" in problem["text"]
+
+
 @pytest.mark.req("AC-07-01-05")
 async def test_a_month_whose_denominator_is_zero_is_empty_with_a_warning_not_an_error(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
