@@ -306,8 +306,9 @@ cho người đọc R là một:
   những gì R đọc được. Thấy ít hơn là `sees_less` với vai agent hay vai người.
 - Api (`monitor/support.reader_limits`): bị chặn là một chính sách cột trên bảng chỉ số đọc, hay một chính sách
   che trên cột mà measure của nó đọc. Khi có chính sách nào áp cho R mà không lần ra chỉ số đọc bảng nào, chỉ
-  số cũng bị chặn. Các chính sách được tính với vai người (`governance/public.metric_limits` trên
-  `context/public.metric_reads`). Thấy ít hơn là R có row scope (`org/public.row_scoped`), hoặc một chính sách
+  số cũng bị chặn. Bảng chỉ số đọc gồm bảng của các measure, và bảng của các chiều mà bộ lọc mặc định, hạn định
+  nghiệp vụ hay chiều thời gian của nó lọc theo (`context/public.metric_reads`). Phần nào không lần ra được thì
+  chỉ số bị chặn. Các chính sách được tính với vai người (`governance/public.metric_limits`). Thấy ít hơn là R có row scope (`org/public.row_scoped`), hoặc một chính sách
   dòng trên bảng chỉ số đọc.
 - Forecast dùng cùng luật chặn đó.
 

@@ -190,3 +190,48 @@ async def test_a_row_policy_on_its_table_withholds_the_figures_from_a_person_onl
     _policy(mon, made["dataset"], "row", {"user_ids": [colleague]}, condition_expr="group_code = 1")
     seen = (await _listed(mon, "colleague"))[alert]
     assert (seen["summary"], seen["value"]) == (BARE, None)
+
+
+async def test_a_policy_on_a_table_its_filter_reads_counts_too(mon: Org) -> None:  # noqa: F811
+    made = _metrics(mon)
+    branch = mon.seed.row(
+        "catalog.dataset",
+        org_id=mon.org,
+        data_space_id=mon.space,
+        origin="derived",
+        schema_name="bank",
+        table_name="branch",
+        enabled=True,
+    )
+    entity = mon.seed.row(
+        "context.semantic_entity",
+        org_id=mon.org,
+        data_space_id=mon.space,
+        code="chi_nhanh",
+        name="Chi nhánh",
+        primary_dataset_id=branch,
+        key_columns=["code"],
+    )
+    mon.seed.row(
+        "context.semantic_dimension",
+        org_id=mon.org,
+        data_space_id=mon.space,
+        entity_id=entity,
+        code="vung",
+        name="vùng",
+        expression="region_name",
+    )
+    mon.run(
+        "UPDATE context.metric_version SET filters = %s WHERE metric_id = %s",
+        Json([{"dimension": "vung", "op": "=", "values": ["Miền Bắc"]}]),
+        made["du_no"],
+    )
+    alert = str(_alert(mon, made["du_no"]))
+    colleague = str(mon.users["colleague"])
+    _policy(mon, branch, "row", {"user_ids": [colleague]}, condition_expr="code = 'HN1'")
+    assert (await _listed(mon, "colleague"))[alert]["summary"] == BARE
+    _policy(
+        mon, branch, "mask", {"user_ids": [colleague]}, columns=["region_name"], mask_method="last4"
+    )
+    assert alert not in await _listed(mon, "colleague")
+    assert (await _listed(mon, "owner"))[alert]["summary"] == DU_NO

@@ -314,64 +314,124 @@ async def metric_version_ids(
     return name, [v.id for v in versions]
 
 
-# The tables a metric reads, each with the physical columns its measures read there (None: a
-# measure that cannot be parsed, so any column may be read).
+# The tables a metric reads, each with the physical columns it reads there (None: an expression
+# that cannot be parsed, so any column may be read).
 Reads = dict[uuid.UUID, frozenset[str] | None]
+
+
+def _columns(expression: str) -> frozenset[str] | None:
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import ParseError
+
+    try:
+        return frozenset(c.name.lower() for c in parse_one(expression).find_all(exp.Column))
+    except ParseError:
+        return None
+
+
+def _leaf_dimensions(tree: Any) -> set[str] | None:
+    """The dimension codes a business condition's leaves filter on; None for a malformed tree."""
+    if not isinstance(tree, Mapping):
+        return None
+    if tree.get("op") == "leaf":
+        leaf = tree.get("leaf")
+        code = leaf.get("dimension") if isinstance(leaf, Mapping) else None
+        return {code} if isinstance(code, str) else None
+    children = tree.get("children")
+    if not isinstance(children, list) or not children:
+        return None
+    found: set[str] = set()
+    for child in children:
+        named = _leaf_dimensions(child)
+        if named is None:
+            return None
+        found |= named
+    return found
+
+
+def _filtered_on(
+    filters: Any, condition_codes: Any, time_code: str | None, trees: Mapping[str, Any]
+) -> set[str] | None:
+    """The dimension codes a version filters on by itself; None when one cannot be traced."""
+    found = {time_code} if time_code else set()
+    for item in filters or []:
+        code = item.get("dimension") if isinstance(item, Mapping) else None
+        if not isinstance(code, str):
+            return None
+        found.add(code)
+    for code in condition_codes or []:
+        leaves = _leaf_dimensions(trees.get(code))
+        if leaves is None:
+            return None
+        found |= leaves
+    return found
 
 
 async def metric_reads(
     principal: Principal, data_space: uuid.UUID, metric_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, Reads | None]:
-    """What the version in force of each metric reads, through its measures; None for a metric
-    whose formula cannot be parsed or that has no version in force."""
-    from sqlglot import exp, parse_one
-    from sqlglot.errors import ParseError
-
-    def columns(expression: str) -> frozenset[str] | None:
-        try:
-            return frozenset(c.name.lower() for c in parse_one(expression).find_all(exp.Column))
-        except ParseError:
-            return None
-
+    """What the version in force of each metric reads: its measures, and the dimensions its
+    default filters, named business conditions and time dimension filter on (on their own
+    tables). None for a metric with no version in force or with a part that cannot be traced."""
     ids = set(metric_ids)
     m, v = context.Metric, context.MetricVersion
+    dim, entity, measure = (
+        context.SemanticDimension,
+        context.SemanticEntity,
+        context.SemanticMeasure,
+    )
+    bc, bcv = context.BusinessCondition, context.BusinessConditionVersion
     async with transaction(ROLE, principal) as session:
-        formulas = dict(
-            (
-                await session.execute(
-                    select(m.id, v.expression)
-                    .join(v, (v.metric_id == m.id) & (v.version == m.current_version))
-                    .where(m.data_space_id == data_space, m.id.in_(ids))
-                )
-            )
-            .tuples()
-            .all()
-        )
-        measures = (
+        versions = (
             await session.execute(
                 select(
-                    context.SemanticMeasure.code,
-                    context.SemanticMeasure.expression,
-                    context.SemanticEntity.primary_dataset_id,
+                    m.id, v.expression, v.filters, v.business_condition_codes, v.time_dimension_id
                 )
-                .join(
-                    context.SemanticEntity,
-                    context.SemanticEntity.id == context.SemanticMeasure.entity_id,
-                )
-                .where(context.SemanticMeasure.data_space_id == data_space)
+                .join(v, (v.metric_id == m.id) & (v.version == m.current_version))
+                .where(m.data_space_id == data_space, m.id.in_(ids))
             )
         ).all()
-    by_code = {code.lower(): (expression, dataset) for code, expression, dataset in measures}
-    out: dict[uuid.UUID, Reads | None] = {}
-    for metric_id in ids:
-        named = columns(formulas[metric_id]) if metric_id in formulas else None
-        if named is None:
-            out[metric_id] = None
+        measures = (
+            await session.execute(
+                select(measure.code, measure.expression, entity.primary_dataset_id)
+                .join(entity, entity.id == measure.entity_id)
+                .where(measure.data_space_id == data_space)
+            )
+        ).all()
+        dimensions = (
+            await session.execute(
+                select(dim.id, dim.code, dim.expression, entity.primary_dataset_id)
+                .join(entity, entity.id == dim.entity_id)
+                .where(dim.data_space_id == data_space)
+            )
+        ).all()
+        trees: dict[str, Any] = {}
+        for code, tree in (
+            await session.execute(
+                select(bc.code, bcv.tree)
+                .join(bcv, bcv.business_condition_id == bc.id)
+                .where(bc.data_space_id == data_space, bc.status == "active")
+                .where(bcv.status == "certified")
+                .order_by(bcv.version.desc())
+            )
+        ).all():
+            trees.setdefault(code, tree)
+    by_measure = {code.lower(): (expression, ds) for code, expression, ds in measures}
+    by_dimension = {code: (expression, ds) for _, code, expression, ds in dimensions}
+    code_of = {dim_id: code for dim_id, code, _, _ in dimensions}
+    out: dict[uuid.UUID, Reads | None] = dict.fromkeys(ids)
+    for metric_id, expression, filters, condition_codes, time_dimension in versions:
+        named = _columns(expression)
+        filtered = _filtered_on(filters, condition_codes, code_of.get(time_dimension), trees)
+        if time_dimension is not None and time_dimension not in code_of:
+            filtered = None
+        if named is None or filtered is None or not filtered <= by_dimension.keys():
             continue
+        parts = [by_measure[name] for name in named & by_measure.keys()]
+        parts += [by_dimension[code] for code in filtered]
         reads: Reads = {}
-        for name in named & by_code.keys():
-            expression, dataset = by_code[name]
-            physical = columns(expression)
+        for part, dataset in parts:
+            physical = _columns(part)
             known = reads.get(dataset, frozenset())
             reads[dataset] = None if physical is None or known is None else known | physical
         out[metric_id] = reads
