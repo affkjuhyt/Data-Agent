@@ -84,8 +84,29 @@ async def job(
     if row is None:
         raise Problem(404, "not_found", "Forecast job not found.")
     if figures:
-        await check_figures(session, principal, data_space, row.model_version_id, row.metric_code)
+        await _job_figures(session, principal, data_space, row)
     return row
+
+
+async def _job_figures(
+    session: AsyncSession, principal: Principal, data_space: uuid.UUID, row: fc.ForecastJob
+) -> None:
+    """403 unless the caller may read every version the job's predictions came from, its own
+    included; a prediction of no version the caller can be judged on is refused."""
+    found = set(
+        (
+            await session.scalars(
+                select(fc.Prediction.model_version_id)
+                .where(fc.Prediction.job_id == row.id)
+                .distinct()
+            )
+        ).all()
+    )
+    reading = Reading(session, principal, data_space)
+    for version_id in found | ({row.model_version_id} - {None}):
+        version = await session.get(fc.ModelVersion, version_id)
+        if version is None or not await reading.ok(version, row.metric_code):
+            raise Problem(403, "policy_denied", NARROWER)
 
 
 async def model(

@@ -173,3 +173,24 @@ async def test_a_version_trained_before_its_tables_were_kept_is_judged_on_the_wh
     assert set((await _statuses(fx, "analyst", routes)).values()) == {200}
     _policy(fx, _table(fx), {})  # on a table the series may never have read
     assert set((await _statuses(fx, "analyst", routes)).values()) == {403}
+
+
+async def test_a_job_shows_no_figure_another_version_served_that_the_reader_may_not_read(
+    fx: Fx,  # noqa: F811
+) -> None:
+    _trained(fx, _table(fx), [])
+    narrower = _table(fx)
+    _policy(fx, narrower, {})
+    card = {
+        readers.SERIES_TABLES: [str(narrower)],
+        readers.READ_AS: str(fx.users["owner"]),
+        readers.POLICY_HASH: readers.policy_hash([]),
+    }
+    fx.run("UPDATE forecast.model_version SET model_card = %s WHERE id = %s", Json(card), fx.draft)
+    job = fx.job(status="ready", version=fx.published)
+    fx.prediction(fx.published, _ahead(1), job=job)
+    routes = [f"/v1/forecasts/{job}"]
+    assert set((await _statuses(fx, "analyst", routes)).values()) == {200}
+    fx.prediction(fx.draft, _ahead(2), job=job, experimental=True)
+    assert set((await _statuses(fx, "analyst", routes)).values()) == {403}
+    assert set((await _statuses(fx, "owner", routes)).values()) == {200}

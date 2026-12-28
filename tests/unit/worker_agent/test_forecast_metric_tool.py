@@ -20,6 +20,16 @@ from .turn_modules import turn
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _readable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The asker reads every version here; forecast_readers has its own tests."""
+
+    async def readable(ctx: object, version: object, metric: str) -> bool:
+        return True
+
+    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._readable", readable)
+
+
 class _Pred:
     def __init__(self, period: dt.date, point: float) -> None:
         self.period = period
@@ -124,6 +134,22 @@ def test_a_forecast_learned_on_more_than_the_asker_sees_is_forbidden(
     result = asyncio.run(ForecastMetric().run(_ctx(), ForecastMetricArgs(metric="X", horizon=3)))
     assert (result.ok, result.failure) == (False, "forbidden")
     assert result.detail in (None, {})
+
+
+def test_a_job_served_by_a_version_the_asker_may_not_read_is_forbidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_resolve(ctx, **kwargs):  # type: ignore[no-untyped-def]
+        return _Job(), [_Pred(dt.date(2026, 12, 1), 10.0)], _Version()
+
+    async def narrower(ctx: object, version: object, metric: str) -> bool:
+        return False
+
+    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._resolve", fake_resolve)
+    monkeypatch.setattr("services.worker_agent.agentic.tools.forecast._readable", narrower)
+    ctx = _ctx()
+    result = asyncio.run(ForecastMetric().run(ctx, ForecastMetricArgs(metric="X", horizon=1)))
+    assert (result.ok, result.failure) == (False, "forbidden")
 
 
 def test_bad_frequency_is_arguments() -> None:

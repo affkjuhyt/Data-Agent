@@ -135,6 +135,9 @@ class ForecastMetric(Tool):
             return ToolResult(False, str(exc), failure="unavailable")
         except _Narrower:
             return ToolResult(False, NARROWER, failure="forbidden")
+        # The version that served the job, which may not be the one checked before it ran.
+        if predictions and not await _readable(ctx, version, args.metric):
+            return ToolResult(False, NARROWER, failure="forbidden")
 
         if job.status == "failed":
             reason = (job.progress or {}).get("error") or (job.progress or {}).get("reason") or ""
