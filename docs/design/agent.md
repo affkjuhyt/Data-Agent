@@ -704,6 +704,10 @@ có `order` nhỏ nhất (cái LiteLLM phục vụ) quyết định. Đổi mode
 [RUNBOOK](../RUNBOOK.md)); đổi lúc chạy từ màn Quản trị > Mô hình AI: deployment `order` 1 qua `/model/new` của LiteLLM
 (D116, [spec](../specs/2026-12-28-ai-providers.md)).
 
+Worker gọi LiteLLM bằng virtual key `LITELLM_WORKER_KEY` (chỉ route suy luận và model của các vai). Mỗi lời gọi đọc
+header `x-litellm-model-id` (deployment đã trả lời) và ghi `frontier` vào `models` của turn trace theo
+`model_info.dataagent_frontier` của deployment đó; receipt có `frontier_used` khi một lời gọi như vậy có mặt.
+
 ## 17. Agent gọi agent và nghỉ hưu
 
 Agent gọi agent khai bằng trigger `agent_call`; đích là `condition.agent_id`. `PUT /v1/agents/{id}/triggers` từ

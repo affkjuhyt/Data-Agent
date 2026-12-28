@@ -1011,7 +1011,19 @@ of that role with `order` 1 (`POST /model/new`, kept in the `litellm` database w
 `STORE_MODEL_IN_DB`), which LiteLLM serves instead of `config.yaml`'s; "Về tại chỗ" deletes it. Only
 the organisation named by the api's `LLM_GATEWAY_ORG_ID` may assign (one LiteLLM serves the
 installation). Production's NetworkPolicy lets neither the api nor LiteLLM reach the internet, so a
-frontier provider works there only once their egress is opened (through `egress-proxy`).
+frontier provider works there only once their egress is opened (through `egress-proxy`); that proxy's
+allow-list is what holds at serving time, since LiteLLM resolves a provider's host itself on each call.
+
+The guards an operator meets: an on-site provider must resolve to a private address, or be listed in
+the api's `LLM_ONPREM_HOSTS` (comma-separated); loopback, link-local and cloud metadata addresses are
+refused whatever the kind. Roles are assignable only while the installation has one organisation; with
+a second one the screen says so and the api withdraws every assigned role. A change LiteLLM cannot
+take (disabling a provider, a new key, the AI policy) answers 503 and is not saved. The api reconciles
+LiteLLM every `MODEL_ROLES_RECONCILE_S` (300 s), deleting role deployments nobody asked for. Only
+LiteLLM and the api hold the master key (`LITELLM_ADMIN_KEY` in `api-secrets`); the workers' key is
+the virtual key `LITELLM_WORKER_KEY`, inference routes and role models only, made by the deploy
+(`roles/k8s_litellm`). `LITELLM_SALT_KEY` encrypts the provider keys LiteLLM stores: on an install
+that ran without it, set `vault_litellm_salt_key` to the old master key, or assign the roles again.
 
 **The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3.6-35b-a3b` /
 `qwen3.6-35b-a3b-thinking` (today's two entries), `qwen4-35b-a3b` / `qwen4-35b-a3b-thinking` (the Qwen4

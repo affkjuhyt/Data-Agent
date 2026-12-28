@@ -6357,12 +6357,22 @@
     "Quản trị"
    ],
    "body": {
-    "value": true
+    "value": true,
+    "expected_version": false
    },
    "query": [],
-   "returns": "AiSetting",
-   "errors": [],
-   "request_text": "value*"
+   "returns": "AiSetting; frontier_routing rút ngay các vai trò không còn được phép khỏi LiteLLM",
+   "errors": [
+    [
+     409,
+     "conflict"
+    ],
+    [
+     503,
+     "model_unavailable"
+    ]
+   ],
+   "request_text": "value*, expected_version"
   },
   "GET /v1/admin/system/health": {
    "group": "Quản trị",
@@ -6516,11 +6526,19 @@
     "status": false
    },
    "query": [],
-   "returns": "ModelProvider; đổi endpoint, secret_ref, data_region, zero_retention thì tự tắt và xoá duyệt",
+   "returns": "ModelProvider; đổi endpoint, secret_ref, data_region, zero_retention thì tự tắt và xoá duyệt; vai trò không còn hợp lệ bị rút khỏi LiteLLM trong cùng giao dịch",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     503,
+     "model_unavailable"
     ]
    ],
    "request_text": "display_name, endpoint, secret_ref, data_region, zero_retention, contract_ref, price, monthly_budget_vnd, enabled, status"
@@ -6588,6 +6606,10 @@
      "not_found"
     ],
     [
+     422,
+     "validation_failed"
+    ],
+    [
      503,
      "model_unavailable"
     ]
@@ -6617,7 +6639,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "gateway (ok|no_data), gateway_error, can_assign, roles: vai trò, tác vụ, đang phục vụ, tại chỗ, đã gán, drift",
+   "returns": "gateway (ok|no_data), gateway_error, can_assign, assign_blocked_reason, roles: vai trò, tác vụ, served_externally, đang phục vụ, tại chỗ, đã gán, drift; tổ chức không giữ cổng chỉ thấy served_externally, không thấy deployment nào",
    "errors": [],
    "request_text": "—"
   },
@@ -6632,7 +6654,7 @@
     "accept_data_exposure": false
    },
    "query": [],
-   "returns": "ModelRoles sau khi LiteLLM nhận deployment (order 1); ai_setting model_roles có version, audit",
+   "returns": "ModelRoles sau khi LiteLLM nhận deployment (order 1); ai_setting model_roles có version, audit ghi data_exposure_accepted (ai, lúc nào, provider, vùng dữ liệu) khi gán frontier",
    "errors": [
     [
      404,
@@ -6645,6 +6667,10 @@
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
     ],
     [
      503,
