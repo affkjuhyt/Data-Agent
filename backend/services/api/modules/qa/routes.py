@@ -28,7 +28,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
-from services.api.kernel.export_links import export_links
+from services.api.kernel.export_links import sign_in_org
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -1318,12 +1318,8 @@ async def get_export(
         view = _export_view(export)
         if view.status == "expired":
             raise Problem(410, "gone", "The download link has expired (BR-86).")
-        key = export.object_key
-        # The worker writes da-exports/{org_id}/{job_id}.{ext}; a key outside the caller's
-        # organisation is never signed, whatever the row says.
-        if export.status == "ready" and key and key.startswith(f"{principal.org_id}/"):
-            links = getattr(request.app.state, "export_links", None) or export_links()
-            view.download_url = await links.sign(key)
+        if export.status == "ready":
+            view.download_url = await sign_in_org(request, principal.org_id, export.object_key)
             if view.download_url is not None:
                 # AC-01-06-05: every download link handed out is in the audit log.
                 scope.audit(

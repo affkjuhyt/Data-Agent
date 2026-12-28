@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { cn } from '../../lib/utils';
-import { csvBlob, downloadBlob } from '../../lib/csv';
 import type { ForecastStat } from '../../lib/v1/forecast';
 import { Table } from '../../design-system/Table';
 
@@ -140,6 +139,3 @@ export function DataTable<T>({
     </div>
   );
 }
-
-/** Saves a CSV built as text. */
-export const downloadCsv = (name: string, text: string) => downloadBlob(name, csvBlob(text));

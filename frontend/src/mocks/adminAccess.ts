@@ -1099,19 +1099,18 @@ export function createAdminAccessHandlers() {
       );
     }),
     http.get('*/v1/audit/exports/:id', ({ params }) => {
-      const job = exports.get(String(params.id));
+      let job = exports.get(String(params.id));
       if (!job) return problem(404, 'not_found', 'No such export.');
       // A queued export is written and signed by the next read.
       if (job.status === 'queued') {
-        const ready: AuditExport = {
+        job = {
           ...job,
           status: 'ready',
           signature: 'MEUCIQDx3sYk8b',
           expires_at: daysFromNow(1),
           updated_at: new Date().toISOString(),
         };
-        exports.set(job.id, ready);
-        return HttpResponse.json({ ...ready, download_url: `/mock-files/audit/${job.id}.csv` });
+        exports.set(job.id, job);
       }
       // The requester of a ready file gets a fresh signed link on every read (BR-86).
       return HttpResponse.json(

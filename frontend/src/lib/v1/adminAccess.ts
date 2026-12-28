@@ -23,8 +23,6 @@ type Schemas = components['schemas'];
 type Uuid = string;
 type Timestamp = string;
 
-/* A list the screens count and search whole is read to its last page (dataPrep.allPages). */
-
 /* ─── Người dùng và vai trò (UC-11-01) ───────────────────────────────── */
 
 /** GET /v1/admin/users: "người dùng và vai trò hiệu lực". */

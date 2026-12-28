@@ -36,6 +36,6 @@ export function csvFileName(question: string, when: Date = new Date()): string {
   return `${slug}-${stamp}.csv`;
 }
 
-/** Trigger a browser download. No-op where Blob URLs are unavailable (tests). */
+/** Saves toCsv's text (it carries its BOM); false where Blob URLs do not exist (tests). */
 export const downloadCsv = (fileName: string, csv: string): boolean =>
   downloadBlob(fileName, new Blob([csv], { type: 'text/csv;charset=utf-8' }));

@@ -5,7 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { csvBlob, csvText, downloadBlob } from '../../lib/csv';
+import { downloadCsv } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import { comparePeriodVersions, type PeriodComparison } from '../../lib/v1/periods';
 import { useV1 } from '../../lib/v1/useV1';
@@ -18,13 +18,10 @@ import { Table } from '../../design-system/Table';
  * a pair, the api's newest two versions are compared (lib/v1/periods.ts).
  */
 
-function csvOf(result: PeriodComparison): string {
+function csvOf(result: PeriodComparison): unknown[][] {
   const head = ['Chỉ số', result.left.label, result.right.label, 'Chênh', 'Vì sao'];
-  const rows = result.rows.map((r) => [r.metric, r.left, r.right, r.delta, r.reason ?? '']);
-  return csvText([head, ...rows]);
+  return [head, ...result.rows.map((r) => [r.metric, r.left, r.right, r.delta, r.reason ?? ''])];
 }
-
-const download = (name: string, text: string) => downloadBlob(name, csvBlob(text));
 
 export default function CompareVersionsPage() {
   const { navigate } = useAppState();
@@ -50,7 +47,7 @@ export default function CompareVersionsPage() {
                 >
                   Đổi bản
                 </Button>
-                <Button onClick={() => download('so-sanh-ky.csv', csvOf(r))}>Xuất</Button>
+                <Button onClick={() => downloadCsv('so-sanh-ky.csv', csvOf(r))}>Xuất</Button>
               </>
             }
           />

@@ -29,7 +29,7 @@ from libs.dataagent_db.models import audit
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
-from services.api.kernel.export_links import export_links
+from services.api.kernel.export_links import sign_in_org
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -324,19 +324,10 @@ async def get_audit_export(
         view = ExportJobView.model_validate(job)
         if job.expires_at is not None and job.expires_at <= datetime.datetime.now(datetime.UTC):
             view.status = "expired"
-        key = job.object_key
-        # BR-86: only the requester gets a link, and only to a file of the caller's organisation
-        # (the worker writes da-exports/{org_id}/audit/{id}.{format}), whatever the row says.
-        if (
-            view.status == "ready"
-            and job.requested_by == principal.user_id
-            and key
-            and key.startswith(f"{principal.org_id}/")
-        ):
-            links = getattr(request.app.state, "export_links", None) or export_links()
-            view.download_url = await links.sign(key)
+        # BR-86: only the requester gets a link; every link handed out is logged (AC-01-06-05).
+        if view.status == "ready" and job.requested_by == principal.user_id:
+            view.download_url = await sign_in_org(request, principal.org_id, job.object_key)
             if view.download_url is not None:
-                # AC-01-06-05: every download link handed out is in the audit log.
                 _record(
                     session,
                     principal,

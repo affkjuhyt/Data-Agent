@@ -41,15 +41,11 @@ export function downloadBlob(fileName: string, blob: Blob): boolean {
   return true;
 }
 
-/** CSV text as a file: the BOM makes Excel read the Vietnamese text as UTF-8. */
-export const csvBlob = (text: string) =>
-  new Blob(['\ufeff', text], { type: 'text/csv;charset=utf-8' });
-
-/** Rows as CSV text: every field quoted, CRLF line ends. */
-export const csvText = (rows: unknown[][]) =>
-  rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-
-/** Downloads the rows as a CSV file. */
-export function downloadCsv(fileName: string, rows: unknown[][]): boolean {
-  return downloadBlob(fileName, csvBlob(csvText(rows)));
+/** Saves CSV text, or rows quoted cell by cell with CRLF ends; the BOM makes Excel read UTF-8. */
+export function downloadCsv(fileName: string, content: string | unknown[][]): boolean {
+  const text =
+    typeof content === 'string'
+      ? content
+      : content.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  return downloadBlob(fileName, new Blob(['\ufeff', text], { type: 'text/csv;charset=utf-8' }));
 }

@@ -4,8 +4,11 @@ MinIO `da-exports/{org_id}/…`; the api only signs a short GET for its requeste
 from __future__ import annotations
 
 import os
+import uuid
 from typing import Protocol
 from urllib.parse import urlparse
+
+from fastapi import Request
 
 from services.api.kernel.problems import Problem
 
@@ -54,6 +57,15 @@ class MinioExportLinks:
             raise Problem(503, "source_unavailable", "Export storage is unavailable.") from exc
 
 
-def export_links() -> ExportLinks:
+def _configured() -> ExportLinks:
     url = os.getenv("MINIO_URL", "").strip()
     return MinioExportLinks(url) if url else UnconfiguredExportLinks()
+
+
+async def sign_in_org(request: Request, org_id: uuid.UUID, key: str | None) -> str | None:
+    """A link to `key` only when it lies under `{org_id}/`, whatever the row says; a test sets
+    its own signer on `app.state.export_links`."""
+    if not key or not key.startswith(f"{org_id}/"):
+        return None
+    links: ExportLinks = getattr(request.app.state, "export_links", None) or _configured()
+    return await links.sign(key)
