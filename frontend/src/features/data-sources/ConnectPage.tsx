@@ -13,15 +13,7 @@ import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
-import { V1Error } from '../../lib/v1/client';
-import {
-  getConnection,
-  listConnections,
-  testConnection,
-  connectionTested,
-  type ConnectionDetail,
-  type ConnectionRow,
-} from '../../lib/v1/connections';
+import { getConnection, testConnection, type ConnectionDetail } from '../../lib/v1/connections';
 import {
   DEFAULT_LOAD_PLAN,
   activateSource,
@@ -46,105 +38,103 @@ import {
   type NewSource,
 } from '../../lib/v1/sources';
 import { invalidateV1, useV1 } from '../../lib/v1/useV1';
+import { AddSourceStart } from './AddSourceStart';
 import { CheckList } from './CheckList';
-import { ConnectionStep, type SourceChoice } from './ConnectionStep';
-import { ConnectorPicker } from './ConnectorPicker';
+import { ConnectionStep } from './ConnectionStep';
 import { SchemaChoice, schemasToRead } from './SchemaChoice';
+import { StepBar } from './StepBar';
 import {
   DEFAULT_SCHEDULE,
   clearDraft,
   readDraft,
   writeDraft,
   type DraftStep,
+  type SourceChoice,
   type TableAssignment,
 } from './connectDraft';
 import { Table } from '../../design-system/Table';
 
 /*
- * "Kết nối nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connector
- * catalogue; /data/connect/<connector> runs steps 2–5:
- *   2 "Kết nối" — the source's name, a connection already there or a new one, federated vs ingest;
+ * "Thêm nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connections to read
+ * through (AddSourceStart); /data/connect/<connection id> runs steps 2–5 on one of them:
+ *   2 "Thiết lập" — the source's name, federated vs ingest;
  *   3 "Kiểm tra" — the connection's checks; a write grant blocks the flow and shows the REVOKE
  *     that fixes it. Then the schemas to read, where the engine has several. Only now is the
  *     source made, and tested on those schemas;
- *   4 "Chọn dữ liệu" — no frame in Figma: a checklist of the tables the test found;
- *   5 "Gán Data Space" (2280:16726) — each table's Data Space and owner, scan and
- *     profiling schedules, and what happens after saving.
+ *   4 "Chọn dữ liệu" — a checklist of the tables the test found;
+ *   5 "Gán Data Space" — each table's Data Space and owner, scan and profiling schedules, and
+ *     what happens after saving.
  */
 type Step = DraftStep;
 
-const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Gán Data Space'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function ConnectPage() {
   const { routeId } = useAppState();
-  const connectors = useV1(['listConnectors', routeId], routeId ? listConnectors : null);
-  if (!routeId) return <ConnectorPicker />;
-  return (
-    <AsyncRegion state={connectors} what="connector">
-      {(page) => {
-        const connector = page.items.find((c) => c.code === routeId);
-        if (!connector?.form)
-          return (
-            <div className="px-da-3xl py-da-xl">
-              <Notice tone="error">Connector “{routeId}” chưa có màn thiết lập.</Notice>
-            </div>
-          );
-        return <ConnectFlowHost connector={connector} />;
-      }}
-    </AsyncRegion>
+  // An older address named the kind (/data/connect/mysql): it opens the list of connections.
+  const connectionId = routeId && UUID.test(routeId) ? routeId : null;
+  const connection = useV1(
+    ['getConnection', connectionId],
+    connectionId ? () => getConnection(connectionId) : null,
+    { cache: false },
   );
-}
-
-/** "Bắt đầu lại" drops the draft and mounts the flow afresh. */
-function ConnectFlowHost({ connector }: { connector: Connector }) {
-  const [round, setRound] = useState(0);
-  const connections = useV1(['listConnections'], listConnections);
+  const connectors = useV1(['listConnectors'], listConnectors);
+  if (!connectionId) return <AddSourceStart />;
   return (
-    <AsyncRegion state={connections} what="kết nối">
-      {(page) => (
-        <ConnectFlow
-          key={round}
-          connector={connector}
-          connections={page.items.filter((c) => c.kind === connector.code)}
-          restart={() => {
-            clearDraft(connector.code);
-            setRound((r) => r + 1);
+    <AsyncRegion state={connection} what="kết nối">
+      {(read) => (
+        <AsyncRegion state={connectors} what="loại kết nối">
+          {(page) => {
+            const connector = page.items.find((c) => c.code === read.kind);
+            if (!connector?.form)
+              return (
+                <div className="px-da-3xl py-da-xl">
+                  <Notice tone="error">Loại kết nối “{read.kind}” chưa thêm nguồn được.</Notice>
+                </div>
+              );
+            return <ConnectFlowHost connector={connector} connection={read} />;
           }}
-        />
+        </AsyncRegion>
       )}
     </AsyncRegion>
   );
 }
 
+/** "Bắt đầu lại" drops the draft and mounts the flow afresh. */
+function ConnectFlowHost(props: { connector: Connector; connection: ConnectionDetail }) {
+  const [round, setRound] = useState(0);
+  return (
+    <ConnectFlow
+      key={round}
+      {...props}
+      restart={() => {
+        clearDraft(props.connection.id);
+        setRound((r) => r + 1);
+      }}
+    />
+  );
+}
+
 function ConnectFlow({
   connector,
-  connections,
+  connection: read,
   restart,
 }: {
   connector: Connector;
-  connections: ConnectionRow[];
+  connection: ConnectionDetail;
   restart: () => void;
 }) {
   const { navigate, dataSpace } = useAppState();
   const toast = useToast();
   const formId = useId();
-  const [resumed] = useState(() => readDraft(connector.code));
+  const [resumed] = useState(() => readDraft(read.id));
   const [step, setStep] = useState<Step>(resumed?.step ?? 2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState<SourceChoice>(
-    resumed?.choice ?? {
-      name: '',
-      mode: 'ingest',
-      way: connections.length > 0 ? 'existing' : 'new',
-      existingId: null,
-    },
+    resumed?.choice ?? { name: read.name, mode: 'ingest' },
   );
-  const [typed, setTyped] = useState(resumed?.typed);
-  const [madeId, setMadeId] = useState(resumed?.madeId ?? null);
-  // As last read; `connection` is the one step 3 shows and the source goes through.
-  const [made, setMade] = useState<ConnectionDetail | null>(null);
-  const [connection, setConnection] = useState<ConnectionDetail | null>(null);
+  const [connection, setConnection] = useState(read);
   const [sourceId, setSourceId] = useState<string | null>(resumed?.sourceId ?? null);
   const [schemas, setSchemas] = useState<string[] | null>(resumed?.schemas ?? null);
   const [test, setTest] = useState<ConnectionTest | null>(null);
@@ -157,9 +147,8 @@ function ConnectFlow({
     profiling: resumed?.schedule.profiling ?? DEFAULT_SCHEDULE.profiling,
   });
   const [load, setLoad] = useState<LoadPlan>({ ...DEFAULT_LOAD_PLAN, ...resumed?.load });
-  const connectionId = choice.way === 'new' ? madeId : choice.existingId;
-  const [restoring, setRestoring] = useState(Boolean(resumed && (connectionId || madeId)));
-  const isOwn = (c: ConnectionRow) => !dataSpace || c.data_space_id === dataSpace.id;
+  const [restoring, setRestoring] = useState(Boolean(resumed && resumed.step > 2));
+  const isOwn = !dataSpace || connection.data_space_id === dataSpace.id;
   const chosenTables = (test?.tables ?? []).filter((t) => chosen.has(t.name));
   const datasetIds = chosenTables.flatMap((t) => (t.dataset_id ? [t.dataset_id] : []));
   const cursorColumns = useV1(
@@ -176,12 +165,11 @@ function ConnectFlow({
         : null;
 
   useEffect(() => {
-    if (!madeId && !sourceId && !choice.name && !choice.existingId && !typed?.host) return;
-    writeDraft(connector.code, {
+    // Nothing made yet on step 2: a reload starts at step 2 again, not at an older step.
+    if (step === 2 && !sourceId) return clearDraft(read.id);
+    writeDraft(read.id, {
       step,
       choice,
-      madeId,
-      typed,
       sourceId,
       schemas,
       chosen: [...chosen],
@@ -190,54 +178,24 @@ function ConnectFlow({
       load,
       maskConfirmed,
     });
-  }, [
-    connector.code,
-    step,
-    choice,
-    madeId,
-    typed,
-    sourceId,
-    schemas,
-    chosen,
-    assign,
-    schedule,
-    load,
-    maskConfirmed,
-  ]);
+  }, [read.id, step, choice, sourceId, schemas, chosen, assign, schedule, load, maskConfirmed]);
 
-  // After a reload the connection, the test and the tables are read again; a connection or a
-  // source gone or archived meanwhile starts the flow over. Until they are read, no step shows.
+  // After a reload the test and the tables are read again; a source gone or archived meanwhile
+  // starts the flow over. Until they are read, no step shows.
   const restore = () => {
     if (!resumed || !restoring) return;
-    const startOver = () => {
-      toast({ tone: 'info', message: 'Kết nối hay nguồn đang làm dở không còn; bắt đầu lại.' });
-      restart();
-    };
     void run(async () => {
-      const read = async (id: string | null) => {
-        try {
-          return id ? await getConnection(id) : null;
-        } catch (e) {
-          if (e instanceof V1Error && e.status === 404) return null;
-          throw e;
-        }
-      };
-      const [current, own, rows] = await Promise.all([
-        read(connectionId),
-        read(madeId),
-        resumed.sourceId ? listSourceRows() : null,
-      ]);
+      const rows = resumed.sourceId ? await listSourceRows() : null;
       const row = rows?.items.find((r) => r.id === resumed.sourceId);
-      const gone = (connectionId && !current) || (madeId && !own);
-      if (gone || (rows && (!row || row.status === 'archived'))) return startOver();
-      setMade(own);
-      setRestoring(false);
-      if (!current) return;
-      setConnection(current);
-      setSchemas(schemasToRead(current, resumed.schemas));
+      if (rows && (!row || row.status === 'archived')) {
+        toast({ tone: 'info', message: 'Nguồn đang làm dở không còn; bắt đầu lại.' });
+        return restart();
+      }
+      setSchemas(schemasToRead(connection, resumed.schemas));
       const tables = resumed.step >= 4 && row ? await tablesOf(row.id, resumed.schemas) : [];
       if (resumed.step >= 4 && tables.length === 0) setStep(3);
-      setTest({ ...(row ? testFromSource(row) : testFromConnection(current)), tables });
+      setTest({ ...(row ? testFromSource(row) : testFromConnection(connection)), tables });
+      setRestoring(false);
     });
   };
   // Once, on the draft this flow was opened with.
@@ -259,52 +217,28 @@ function ConnectFlow({
   const tablesOf = async (id: string, read: string[] | null) =>
     (await listScannedTables(id)).filter((t) => !read || read.includes(schemaOf(t.name)));
 
-  const keep = (read: ConnectionDetail) => {
-    setConnection(read);
-    if (choice.way === 'new') setMade(read);
-  };
-  const checkConnection = async (
-    current: ConnectionDetail,
-    // Another Data Space's connection is tested only there: its last result is read.
-    readTested = isOwn(current) ? testConnection : getConnection,
-  ) => {
-    const checked = await readTested(current.id);
-    keep(checked);
+  // Another Data Space's connection is tested only there: its last result is read.
+  const checkConnection = async () => {
+    const checked = await (isOwn ? testConnection : getConnection)(connection.id);
+    setConnection(checked);
     setSchemas((earlier) => schemasToRead(checked, earlier));
     setTest(testFromConnection(checked));
     setStep(3);
   };
 
-  const toTest = (save: (() => Promise<{ id: string; status: string }>) | null) =>
+  const toTest = () =>
     run(async () => {
-      if (sourceId && connection) {
-        await renameSource(sourceId, choice.name.trim());
-        return checkConnection(connection);
-      }
-      let id = choice.way === 'new' ? madeId : choice.existingId;
-      try {
-        const saved = await save?.();
-        if (saved) {
-          id = saved.id;
-          setMadeId(id);
-          invalidateV1([['listConnections'], ['railCounts']]);
-        }
-        if (!id) return;
-        // The api asks for the test of a changed address itself: only its result is awaited.
-        await checkConnection(
-          await getConnection(id),
-          saved?.status === 'testing' ? connectionTested : undefined,
-        );
-      } catch (e) {
-        // The next try is made on the connection as it is now, not as it was before this one.
-        if (id) await getConnection(id).then(keep, () => undefined);
-        throw e;
-      }
+      if (sourceId) await renameSource(sourceId, choice.name.trim());
+      await checkConnection();
     });
+
+  const toList = () => {
+    clearDraft(read.id);
+    navigate('data', 'CONNECT');
+  };
 
   const chooseTables = () =>
     run(async () => {
-      if (!connection) return;
       const read = schemas ? [...schemas].sort() : undefined;
       let id = sourceId;
       if (id) {
@@ -365,7 +299,7 @@ function ConnectFlow({
               load,
             )
           : null;
-      clearDraft(connector.code);
+      clearDraft(read.id);
       if (loaded?.failed.length)
         toast({
           tone: 'error',
@@ -384,21 +318,15 @@ function ConnectFlow({
     });
 
   const passed =
-    connection?.status === 'ok' && (test?.checks.every((c) => !checkFailed(c)) ?? false);
+    connection.status === 'ok' && (test?.checks.every((c) => !checkFailed(c)) ?? false);
   const needsMask = (test?.tables ?? []).some(
     (t) => chosen.has(t.name) && (t.personal_columns ?? []).some((c) => !c.confirmed),
   );
   const actions: Record<Step, ReactNode> = {
     2: (
       <>
-        <Button
-          kind="ghost"
-          onClick={() => {
-            clearDraft(connector.code);
-            navigate('data', 'SOURCES');
-          }}
-        >
-          Huỷ
+        <Button kind="ghost" onClick={toList}>
+          Quay lại
         </Button>
         <Button kind="primary" type="submit" form={formId} loading={busy} disabled={restoring}>
           Kiểm tra
@@ -413,17 +341,14 @@ function ConnectFlow({
           onClick={() =>
             void run(async () => {
               // A test may have ended since: the edit starts from the connection as it is now.
-              if (connection) keep(await getConnection(connection.id));
+              setConnection(await getConnection(connection.id));
               setStep(2);
             })
           }
         >
           Quay lại
         </Button>
-        <Button
-          loading={busy}
-          onClick={() => connection && void run(() => checkConnection(connection))}
-        >
+        <Button loading={busy} onClick={() => void run(checkConnection)}>
           Kiểm tra lại
         </Button>
         <Button
@@ -471,8 +396,8 @@ function ConnectFlow({
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
-        breadcrumb={['Dữ liệu', 'Nguồn', 'Kết nối mới']}
-        title={`Kết nối ${connector.name}`}
+        breadcrumb={['Dữ liệu', 'Nguồn dữ liệu', 'Thêm nguồn']}
+        title="Thêm nguồn"
         actions={actions[step]}
       />
       <StepBar current={step} />
@@ -486,8 +411,7 @@ function ConnectFlow({
               </Button>
             }
           >
-            Đang tiếp tục kết nối làm dở.
-            {connectionId && ' Tài khoản và mật khẩu đã lưu của kết nối được giữ.'}
+            Đang tiếp tục thêm nguồn làm dở.
           </Notice>
         </div>
       )}
@@ -513,21 +437,18 @@ function ConnectFlow({
           {step === 2 && !restoring && (
             <ConnectionStep
               formId={formId}
-              connector={connector}
+              connection={connection}
               choice={choice}
               onChoice={(changed) => setChoice((c) => ({ ...c, ...changed }))}
-              connections={connections}
-              made={made}
-              typed={typed}
-              onTyped={setTyped}
-              settled={sourceId ? connection : null}
+              settled={Boolean(sourceId)}
+              onChange={toList}
               onRestart={restart}
-              onSubmit={(saveFirst) => void toTest(saveFirst)}
+              onSubmit={() => void toTest()}
             />
           )}
           {step === 3 && test && (
             <>
-              {connection && !isOwn(connection) && (
+              {!isOwn && (
                 <div className="px-da-3xl pt-da-lg">
                   <Notice tone={connection.status === 'ok' ? 'info' : 'warning'}>
                     {connection.status === 'ok'
@@ -537,7 +458,7 @@ function ConnectFlow({
                 </div>
               )}
               <TestResult test={test} />
-              {connector.schemas && connection?.status === 'ok' && (
+              {connector.schemas && connection.status === 'ok' && (
                 <SchemaChoice
                   found={connection.last_test?.schemas}
                   chosen={schemas ?? []}
@@ -586,50 +507,6 @@ function ConnectFlow({
         />
       )}
     </div>
-  );
-}
-
-/** "Bước": done steps show a check in an outlined circle, the current one is filled. */
-function StepBar({ current }: { current: number }) {
-  return (
-    <ol
-      aria-label="Các bước kết nối"
-      className="flex flex-wrap items-center border-b border-border px-da-3xl py-da-lg"
-    >
-      {STEPS.map((label, i) => {
-        const n = i + 1;
-        const state = n < current ? 'done' : n === current ? 'current' : 'todo';
-        return (
-          <Fragment key={label}>
-            {i > 0 && <li aria-hidden className="mx-da-lg h-px w-10 bg-border" />}
-            <li
-              aria-current={state === 'current' ? 'step' : undefined}
-              className="flex items-center gap-da-md"
-            >
-              <span
-                className={cn(
-                  'inline-flex size-5 items-center justify-center rounded-full da-caption',
-                  state === 'done' && 'border border-foreground text-foreground',
-                  state === 'current' && 'bg-foreground text-card',
-                  state === 'todo' && 'border border-border-strong text-muted-foreground',
-                )}
-              >
-                {state === 'done' ? <Icon name="check" size={12} label="Xong" /> : n}
-              </span>
-              <span
-                className={cn(
-                  state === 'current' ? 'text-foreground da-body-strong' : 'da-body-small',
-                  state === 'done' && 'text-foreground',
-                  state === 'todo' && 'text-muted-foreground',
-                )}
-              >
-                {label}
-              </span>
-            </li>
-          </Fragment>
-        );
-      })}
-    </ol>
   );
 }
 

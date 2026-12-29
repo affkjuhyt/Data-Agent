@@ -4,16 +4,18 @@ import type { SourceRow } from '../../lib/v1/sources';
 import { resumeDraft } from './connectDraft';
 import { doorOf } from './sourceDoors';
 
-/** A database source left without tables goes back into the connect flow, at its test. */
+/** A database source left without tables goes back into "Thêm nguồn", at its test. */
 export function ResumeConnectButton({ source }: { source: SourceRow }) {
   const { navigate } = useAppState();
-  if (source.status === 'archived' || doorOf(source.connector) !== 'warehouse') return null;
+  const connectionId = source.connection_id;
+  if (source.status === 'archived' || !connectionId || doorOf(source.connector) !== 'warehouse')
+    return null;
   return (
     <Button
       kind="secondary"
       onClick={() => {
-        resumeDraft(source);
-        navigate('data', 'CONNECT', source.connector);
+        resumeDraft({ ...source, connection_id: connectionId });
+        navigate('data', 'CONNECT', connectionId);
       }}
     >
       Tiếp tục kết nối
