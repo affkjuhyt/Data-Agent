@@ -43,6 +43,7 @@ import { CheckList } from './CheckList';
 import { ConnectionStep } from './ConnectionStep';
 import { SchemaChoice, schemasToRead } from './SchemaChoice';
 import { StepBar } from './StepBar';
+import { doorOf } from './sourceDoors';
 import {
   DEFAULT_SCHEDULE,
   clearDraft,
@@ -67,12 +68,10 @@ import { Table } from '../../design-system/Table';
  */
 type Step = DraftStep;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export default function ConnectPage() {
   const { routeId } = useAppState();
   // An older address named the kind (/data/connect/mysql): it opens the list of connections.
-  const connectionId = routeId && UUID.test(routeId) ? routeId : null;
+  const connectionId = routeId && !doorOf(routeId) ? routeId : null;
   const connection = useV1(
     ['getConnection', connectionId],
     connectionId ? () => getConnection(connectionId) : null,

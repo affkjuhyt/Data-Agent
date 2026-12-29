@@ -86,16 +86,25 @@ và tệp thì không có.
   database, không tìm thấy máy chủ, không tới được máy chủ, TLS. Câu của driver không được lưu vì có thể chứa tên tài khoản.
   SQL Server không phân biệt được sai mật khẩu với sai tên database.
 - **Form theo loại.** Mỗi loại khai báo các ô của mình trong `source_drivers/registry.py` (`FormField`); `GET /v1/connectors`
-  trả danh sách ô ở `form`, và `ConnectionFields.tsx` vẽ cho cả màn Kết nối lẫn bước 2 của "Kết nối nguồn". Lựa chọn TLS lấy từ
-  `ssl_modes`. Ô bí mật tên là `secret`, chỉ đi vào OpenBao.
-- **"Kết nối nguồn" kiểm tra kết nối trước, tạo nguồn sau** (`ConnectPage`): bước 2 chọn kết nối có sẵn hoặc tạo mới, bước 3
-  kiểm tra kết nối rồi mới tạo nguồn qua `connection_id`, kiểm tra nguồn và quét. Kết nối của Data Space khác không kiểm tra
-  được từ đây, nên bước 3 hiện kết quả gần nhất của nó.
+  trả danh sách ô ở `form`, và `ConnectionFields.tsx` vẽ chúng trên trang Tạo kết nối. Lựa chọn TLS lấy từ
+  `ssl_modes`. Ô bí mật tên là `secret`, chỉ đi vào OpenBao. `category` là nhóm của loại trên trang đó (`database`: Cơ sở
+  dữ liệu SQL, gồm cả ClickHouse; `warehouse`: Kho đám mây).
+- **Trang Tạo kết nối** (`ConnectionSetupPage`, `/data/connection_setup`, sửa là `/data/connection_setup/<id>`): bên trái
+  các loại chia nhóm có ô tìm, bên phải form của loại đang chọn và phần gập "Cần chuẩn bị gì" (`prep_notes`, `sample_sql`).
+  Đổi loại giữ ô đã gõ, cổng và TLS về mặc định của loại mới; sửa thì khoá loại. "Lưu và kiểm tra" chờ kết quả ngay trên
+  trang: đạt thì đi tiếp, không đạt thì ở lại trên chính kết nối đó (địa chỉ chuyển sang `/<id>`), nên lần sau là sửa, không
+  sinh kết nối thứ hai. Mở từ "Thêm nguồn" (`?from=connect`) thì đạt sẽ quay lại bước 2 với kết nối vừa tạo.
+- **"Thêm nguồn" kiểm tra kết nối trước, tạo nguồn sau** (`ConnectPage`). Bước 1 (`/data/connect`, `AddSourceStart`): ba lối
+  (cơ sở dữ liệu, tệp, REST API) và danh sách kết nối có tìm và lọc theo loại; bấm một dòng sang bước 2
+  (`/data/connect/<id kết nối>`): tên nguồn (mặc định tên kết nối) và cách dùng. Bước 3 kiểm tra kết nối rồi mới tạo nguồn
+  qua `connection_id`, kiểm tra nguồn và quét. Kết nối dùng chung của Data Space khác chưa kiểm tra đạt thì không chọn được ở
+  bước 1, và không kiểm tra được từ đây: bước 3 hiện kết quả gần nhất của nó. Nháp khi tải lại trang nằm trong
+  sessionStorage theo id kết nối (`connectDraft.ts`), không bao giờ có mật khẩu.
 - **Chọn schema** (PostgreSQL, SQL Server; `Driver.schemas`): `last_test.schemas` liệt kê schema tài khoản đọc được kèm số bảng;
   lựa chọn nằm ở nguồn (`scan_schemas`), để trống thì đọc `public` hoặc `dbo`. Khi chưa chọn, quyền ghi được xét trên mọi schema
   tài khoản thấy; đổi `scan_schemas` đưa nguồn về `draft` (`schemas_changed`) vì tài khoản có thể ghi được ở schema mới.
-- **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, tạo, sửa, kiểm tra, xoá; kết nối dùng chung của Data Space khác
-  chỉ xem.
+- **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, kiểm tra, xoá; tạo và sửa mở trang Tạo kết nối; menu ⋯ có "Thêm
+  nguồn từ kết nối này" (vào thẳng bước 2). Kết nối dùng chung của Data Space khác chỉ xem, và thêm nguồn được khi đã đạt.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 
 ## 3. Nạp dữ liệu (worker-ingest)

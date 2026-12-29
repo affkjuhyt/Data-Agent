@@ -1,4 +1,9 @@
-import { DEFAULT_LOAD_PLAN, type LoadPlan, type NewSource, type SourceRow } from '../../lib/v1/sources';
+import {
+  DEFAULT_LOAD_PLAN,
+  type LoadPlan,
+  type NewSource,
+  type SourceRow,
+} from '../../lib/v1/sources';
 
 /*
  * "Thêm nguồn" kept across a reload or a detour, in this tab only (sessionStorage), per connection:

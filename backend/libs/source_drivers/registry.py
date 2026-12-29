@@ -184,7 +184,7 @@ REGISTRY: dict[str, Driver] = {
         Driver(
             kind="clickhouse",
             name="ClickHouse",
-            category="warehouse",
+            category="database",
             subtitle="Kho phân tích cột",
             form=_sql_form("clickhouse", 8123, "Bảng được đọc từ database này."),
             capabilities=Capabilities(

@@ -14,8 +14,7 @@ import { SSL_MODES, type Connector, type ConnectorField } from '../../lib/v1/sou
 
 /*
  * The form of a connection, drawn from the fields its kind declares (GET /v1/connectors), for the
- * Kết nối screen and for step 2 of "Kết nối nguồn". A new kind adds its fields in the driver
- * registry, not here.
+ * Tạo kết nối page. A new kind adds its fields in the driver registry, not here.
  */
 const moved = (values: { host: string; port: number | null }, now: ConnectionRow) =>
   values.host !== (now.host ?? '') || values.port !== now.port;
@@ -60,10 +59,8 @@ const schemaFor = (connectors: Connector[], now: ConnectionRow | null) =>
         refuse('username', 'Nhập cả tài khoản của mật khẩu này.');
     });
 
-export type ConnectionValues = z.input<ReturnType<typeof schemaFor>>;
+type ConnectionValues = z.input<ReturnType<typeof schemaFor>>;
 type SavedValues = z.output<ReturnType<typeof schemaFor>>;
-/** What may be kept in the tab across a reload. */
-export type TypedConnection = Partial<Omit<ConnectionValues, 'secret'>>;
 
 const defaultsOf = (connector: Connector | undefined) => ({
   port: (connectorField(connector, 'port')?.default ?? null) as number | null,
@@ -71,11 +68,7 @@ const defaultsOf = (connector: Connector | undefined) => ({
 });
 
 /** The first connector is the kind a new connection starts with. */
-export const useConnectionForm = (
-  connectors: Connector[],
-  now: ConnectionDetail | null,
-  typed?: TypedConnection,
-) =>
+export const useConnectionForm = (connectors: Connector[], now: ConnectionDetail | null) =>
   useSchemaForm(schemaFor(connectors, now), {
     kind: now?.kind ?? connectors[0]?.code ?? '',
     name: now?.name ?? '',
@@ -85,10 +78,17 @@ export const useConnectionForm = (
     secret: '',
     shared: now?.shared ?? false,
     ...(now ? { port: now.port, sslmode: now.config.sslmode ?? null } : defaultsOf(connectors[0])),
-    ...typed,
   });
 
 type ConnectionFormState = ReturnType<typeof useConnectionForm>;
+
+/** Another kind keeps what was typed; its port and TLS start from that kind's defaults. */
+export function switchKind(form: ConnectionFormState, connector: Connector) {
+  const defaults = defaultsOf(connector);
+  form.setValue('kind', connector.code, { shouldDirty: true });
+  form.setValue('port', defaults.port, { shouldDirty: true });
+  form.setValue('sslmode', defaults.sslmode);
+}
 
 /** Creates the connection, or sends only what changed of `now`. */
 export function saveConnection(
@@ -126,27 +126,18 @@ export function saveConnection(
 export function ConnectionFields({
   form,
   now,
-  connectors,
-  nameLabel = 'Tên',
+  connector,
 }: {
   form: ConnectionFormState;
   now: ConnectionRow | null;
-  connectors: Connector[];
-  nameLabel?: string;
+  connector: Connector | undefined;
 }) {
   const errors = form.formState.errors;
-  const [kind, host, port] = form.watch(['kind', 'host', 'port']);
-  const connector = connectors.find((c) => c.code === kind);
+  const [host, port] = form.watch(['host', 'port']);
   const keepsAccount =
     now !== null &&
     now.has_credentials &&
     !moved({ host: host.trim(), port: port ? Number(port) : null }, now);
-  const changeKind = (code: string) => {
-    const defaults = defaultsOf(connectors.find((c) => c.code === code));
-    form.setValue('kind', code, { shouldDirty: true });
-    form.setValue('port', defaults.port, { shouldDirty: true });
-    form.setValue('sslmode', defaults.sslmode);
-  };
   const hintOf = (field: ConnectorField) => {
     if (field.name !== 'username' || !now?.has_credentials) return field.hint ?? undefined;
     return keepsAccount
@@ -156,19 +147,7 @@ export function ConnectionFields({
 
   return (
     <>
-      {!now && connectors.length > 1 && (
-        <FormRow label="Loại">
-          {() => (
-            <Select
-              label="Loại"
-              value={kind}
-              onChange={changeKind}
-              options={connectors.map((c) => ({ value: c.code, label: c.name }))}
-            />
-          )}
-        </FormRow>
-      )}
-      <FormRow label={nameLabel} error={errors.name?.message}>
+      <FormRow label="Tên kết nối" error={errors.name?.message}>
         {(field) => <Input {...field} autoComplete="off" {...form.register('name')} />}
       </FormRow>
       {(connector?.form ?? []).map((spec) => (

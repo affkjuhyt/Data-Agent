@@ -3,7 +3,6 @@ import { useAppState } from '../../AppStateContext';
 import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
-import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ManagePage } from '../../design-system/ManagePage';
 import type { MenuEntry } from '../../design-system/Menu';
@@ -15,18 +14,15 @@ import { useBulkAction } from '../../design-system/useBulkAction';
 import {
   checkFailed,
   deleteSource,
-  listConnectors,
   listSourceRows,
   patchSource,
   testSource,
   type SourceRow,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { ConnectorIcon } from './ConnectorPicker';
-import { DataDoors } from './DataDoors';
+import { ConnectorIcon } from './ConnectorIcon';
 import { SourceEditDialog } from './SourceEditDialog';
 import { SourceInspector } from './SourceInspector';
-import { offerable } from './sourceDoors';
 import {
   dataSpacesText,
   freshnessText,
@@ -51,9 +47,7 @@ export default function SourcesPage() {
   const { navigate } = useAppState();
   const toast = useToast();
   const sources = useV1(['listSourceRows'], listSourceRows);
-  const connectors = useV1(['listConnectors'], listConnectors);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   // The archive is its own list: an archived source reads nothing and is only restored.
   const [archiveShown, setArchiveShown] = useState(false);
@@ -64,11 +58,7 @@ export default function SourcesPage() {
     () => (sources.data?.items ?? []).filter((s) => (s.status === 'archived') === archiveShown),
     [sources.data, archiveShown],
   );
-  const doors = (connectors.data?.items ?? []).filter(offerable);
-  const openDoor = (target: { page: string; id?: string }) => {
-    setAddOpen(false);
-    navigate('data', target.page, target.id);
-  };
+  const add = () => navigate('data', 'CONNECT');
   const view = useTableView(items, {
     search: (s) => `${s.name} ${s.endpoint} ${s.connector_label} ${s.connector}`,
     filters: [
@@ -243,18 +233,22 @@ export default function SourcesPage() {
               />
             </div>
           ) : (
-            <div className="flex flex-col gap-4 px-6 py-6">
+            <div className="px-6 py-6">
               <EmptyState
                 icon="database"
                 title="Chưa có dữ liệu để hỏi"
-                description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
+                description="Thêm một nguồn: cơ sở dữ liệu qua kết nối, tệp CSV/Excel hoặc REST API."
+                action={
+                  <Button kind="primary" onClick={add}>
+                    Thêm nguồn
+                  </Button>
+                }
               />
-              <DataDoors connectors={doors} onOpen={openDoor} />
             </div>
           )
         }
-        onCreate={() => setAddOpen(true)}
-        createLabel="Kết nối nguồn"
+        onCreate={add}
+        createLabel="Thêm nguồn"
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
         rowActions={archiveShown ? archivedActions : rowActions}
@@ -341,15 +335,6 @@ export default function SourcesPage() {
           )
         }
       />
-      <Dialog
-        open={addOpen}
-        title="Kết nối nguồn"
-        description="Chọn cách đọc. Chỉ những cách sản phẩm đọc được."
-        size="md"
-        onClose={() => setAddOpen(false)}
-      >
-        <DataDoors connectors={doors} onOpen={openDoor} />
-      </Dialog>
       {editing && <SourceEditDialog source={editing} onClose={() => setEditing(null)} />}
       {archive.dialog}
       {remove.dialog}

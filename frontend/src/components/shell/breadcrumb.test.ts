@@ -16,12 +16,12 @@ describe('breadcrumb', () => {
   it('keeps the record name and leaves its parents as links', () => {
     const crumbs = combineCrumbs(routeCrumbs('data', 'SOURCE'), [
       'Dữ liệu',
-      'Cơ sở dữ liệu',
+      'Nguồn dữ liệu',
       'Kho AC',
     ]);
     expect(crumbs.map((c) => [c.label, Boolean(c.area), Boolean(c.current)])).toEqual([
       ['Dữ liệu', true, false],
-      ['Cơ sở dữ liệu', true, false],
+      ['Nguồn dữ liệu', true, false],
       ['Kho AC', false, true],
     ]);
   });

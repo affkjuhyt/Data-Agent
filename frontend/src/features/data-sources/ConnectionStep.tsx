@@ -77,7 +77,10 @@ export function ConnectionStep({
           )}
         </div>
       </section>
-      <FormRow label="Tên nguồn" error={tried && !choice.name.trim() ? 'Nhập tên nguồn.' : undefined}>
+      <FormRow
+        label="Tên nguồn"
+        error={tried && !choice.name.trim() ? 'Nhập tên nguồn.' : undefined}
+      >
         {(field) => (
           <Input
             {...field}

@@ -347,7 +347,7 @@ describe('AreaSidebar', () => {
 
   it('lights the page a detail screen belongs to', () => {
     render(sidebar({ page: 'SOURCE' }));
-    expect(screen.getByRole('link', { name: 'Cơ sở dữ liệu' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Nguồn dữ liệu' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -355,7 +355,7 @@ describe('AreaSidebar', () => {
 
   it('leaves out what the viewer may not open', () => {
     render(sidebar({ capabilities: [] }));
-    expect(screen.queryByRole('link', { name: 'Cơ sở dữ liệu' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Nguồn dữ liệu' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Lượt nạp' })).toBeNull();
   });
 

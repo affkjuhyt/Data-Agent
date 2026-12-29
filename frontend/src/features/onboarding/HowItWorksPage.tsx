@@ -148,7 +148,7 @@ export default function HowItWorksPage() {
 
       <div className="flex gap-da-md">
         <LinkButton area="data" page="CONNECT" kind="primary">
-          Bắt đầu: kết nối nguồn đầu tiên
+          Bắt đầu: thêm nguồn đầu tiên
         </LinkButton>
         <Button onClick={askSample}>Thử hỏi với dữ liệu mẫu</Button>
       </div>

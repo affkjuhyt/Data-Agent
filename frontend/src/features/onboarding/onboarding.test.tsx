@@ -83,8 +83,8 @@ describe('OnboardingPage', () => {
     const onFinish = vi.fn();
     wrap(<OnboardingPage onFinish={onFinish} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Quay lại' }));
-    expect(screen.getByRole('heading', { name: 'Kết nối nguồn' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở Kết nối nguồn' }));
+    expect(screen.getByRole('heading', { name: 'Thêm nguồn' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Thêm nguồn' }));
     expect(onFinish).toHaveBeenCalledWith({ area: 'data', page: 'CONNECT' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ qua, làm sau' }));
@@ -106,7 +106,7 @@ describe('HowItWorksPage', () => {
     const steps = screen.getAllByRole('listitem').filter((li) => li.querySelector('button'));
     fireEvent.click(within(steps[2]).getByRole('button'));
     expect(navigate).toHaveBeenCalledWith('analyst', 'EXPLORE');
-    fireEvent.click(screen.getByRole('link', { name: 'Bắt đầu: kết nối nguồn đầu tiên' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Bắt đầu: thêm nguồn đầu tiên' }));
     expect(navigate).toHaveBeenLastCalledWith('data', 'CONNECT');
   });
 });

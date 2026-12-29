@@ -61,7 +61,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
     {
       label: 'Nguồn',
       items: [
-        { id: 'SOURCES', label: 'Cơ sở dữ liệu', icon: 'database', requires: 'admin_data' },
+        { id: 'SOURCES', label: 'Nguồn dữ liệu', icon: 'database', requires: 'admin_data' },
         { id: 'CONNECTIONS', label: 'Kết nối', icon: 'plug', requires: 'admin_data' },
         { id: 'CRAWL', label: 'Thu thập ngoài', icon: 'globe' },
         { id: 'UPLOAD', label: 'Tải tệp', icon: 'upload' },
@@ -256,6 +256,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     ERRORS: 'SOURCES',
     EXPLORE: 'SOURCES',
     CONNECT_API: 'SOURCES',
+    CONNECTION_SETUP: 'CONNECTIONS',
     JOB_NEW: 'JOBS',
     CRAWL_NEW: 'CRAWL',
     CRAWL_SOURCE: 'CRAWL',

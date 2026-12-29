@@ -415,7 +415,7 @@ function onboardingFixture(): Onboarding {
     state: 'pending',
     steps: [
       { key: 'domain', label: 'Chọn domain', state: 'done' },
-      { key: 'sources', label: 'Kết nối nguồn', state: 'done' },
+      { key: 'sources', label: 'Thêm nguồn', state: 'done' },
       { key: 'first_agent', label: 'Agent đầu tiên', state: 'current' },
       { key: 'invite', label: 'Mời đồng nghiệp', state: 'todo' },
     ],

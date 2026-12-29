@@ -21,7 +21,12 @@ import { connectionStatus } from './sourceFormat';
 const DOORS = [
   { code: 'database', title: 'Cơ sở dữ liệu', hint: 'Đọc qua một kết nối', page: null },
   { code: 'file', title: 'Tệp CSV, Excel', hint: 'Tải lên, thành một bảng', page: 'UPLOAD' },
-  { code: 'rest_api', title: 'REST API', hint: 'Gọi địa chỉ, nạp về theo lịch', page: 'CONNECT_API' },
+  {
+    code: 'rest_api',
+    title: 'REST API',
+    hint: 'Gọi địa chỉ, nạp về theo lịch',
+    page: 'CONNECT_API',
+  },
 ] as const;
 
 /** Step 1 of "Thêm nguồn": where the data is, then the connection a database is read through. */
@@ -151,7 +156,7 @@ export function AddSourceStart() {
                     {c.name}
                     {c.shared && <Badge>Dùng chung</Badge>}
                   </span>
-                  <span className="truncate font-mono text-[12px] text-muted-foreground">
+                  <span className="break-all font-mono text-[12px] text-muted-foreground">
                     {c.endpoint}
                   </span>
                 </div>

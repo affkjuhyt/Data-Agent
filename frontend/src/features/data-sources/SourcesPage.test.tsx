@@ -59,11 +59,8 @@ describe('SourcesPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Đóng chi tiết' }));
     expect(screen.queryByRole('complementary', { name: 'Chi tiết nguồn' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kết nối nguồn' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Kết nối nguồn' });
-    expect(within(dialog).queryByRole('button', { name: /SharePoint/ })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: /MySQL/ }));
-    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'mysql');
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm nguồn' }));
+    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT');
   });
 
   it('narrows by search and by the facets', async () => {
@@ -151,7 +148,7 @@ describe('SourcesPage', () => {
     server.events.removeAllListeners();
   });
 
-  it('shows the connector catalogue when there is no source yet', async () => {
+  it('offers Thêm nguồn when there is no source yet', async () => {
     server.use(
       http.get('*/v1/sources', () => HttpResponse.json({ items: [], next_page_token: '' })),
     );
@@ -159,10 +156,8 @@ describe('SourcesPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Chưa có dữ liệu để hỏi' }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Oracle/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /SharePoint/ })).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: /PostgreSQL/ }));
-    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'postgresql');
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm nguồn' }));
+    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT');
   });
 
   it('says why the list did not load, with a retry', async () => {
