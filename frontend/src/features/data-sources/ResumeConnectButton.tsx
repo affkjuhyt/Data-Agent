@@ -14,7 +14,7 @@ export function ResumeConnectButton({ source }: { source: SourceRow }) {
     <Button
       kind="secondary"
       onClick={() => {
-        resumeDraft({ ...source, connection_id: connectionId });
+        resumeDraft(connectionId, source);
         navigate('data', 'CONNECT', connectionId);
       }}
     >

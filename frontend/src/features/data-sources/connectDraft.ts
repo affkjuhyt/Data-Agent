@@ -61,8 +61,8 @@ export function clearDraft(connectionId: string) {
 }
 
 /** Opens the flow again on a source made earlier, at its test: the step after which it stopped. */
-export function resumeDraft(source: SourceRow & { connection_id: string }) {
-  writeDraft(source.connection_id, {
+export function resumeDraft(connectionId: string, source: SourceRow) {
+  writeDraft(connectionId, {
     step: 3,
     choice: { name: source.name, mode: source.mode },
     sourceId: source.id,

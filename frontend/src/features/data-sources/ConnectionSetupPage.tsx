@@ -86,7 +86,7 @@ function SetupForm({
   const dirty = form.formState.dirtyFields;
   const [kind, host, port, username] = form.watch(['kind', 'host', 'port', 'username']);
   const connector = offered.find((c) => c.code === kind);
-  const stops =
+  const pausesSources =
     connection !== null &&
     connection.source_count > 0 &&
     Boolean(dirty.host || dirty.port || dirty.database_name || dirty.sslmode || dirty.username);
@@ -126,13 +126,13 @@ function SetupForm({
     }
   });
 
-  const said: Record<string, string> = {
+  const typed: Record<string, string> = {
     host: host || '…',
     port: String(port ?? '…'),
     user: username || '…',
   };
   const fill = (template: string) =>
-    template.replace(/\{(\w+)\}/g, (whole, key: string) => said[key] ?? whole);
+    template.replace(/\{(\w+)\}/g, (whole, key: string) => typed[key] ?? whole);
   const shown = offered.filter((c) => !kindQuery.trim() || folds(c.name, kindQuery));
   const groups = Object.entries(GROUP).flatMap(([category, label]) => {
     const items = shown.filter((c) => c.category === category);
@@ -232,7 +232,7 @@ function SetupForm({
             {connection?.status === 'failed' && connection.last_test && (
               <CheckList checks={connection.last_test.checks} />
             )}
-            {stops && (
+            {pausesSources && (
               <Notice>
                 {connection.source_count} nguồn đang dùng kết nối này sẽ tạm dừng tới khi kiểm tra
                 đạt.

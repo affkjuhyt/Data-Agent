@@ -33,7 +33,7 @@ export function ConnectionStep({
   choice,
   onChoice,
   settled,
-  onChange,
+  onPickAnother,
   onRestart,
   onSubmit,
 }: {
@@ -43,8 +43,7 @@ export function ConnectionStep({
   onChoice: (changed: Partial<SourceChoice>) => void;
   /** The source exists: its connection and mode are settled. */
   settled: boolean;
-  /** "Đổi": back to the list of connections. */
-  onChange: () => void;
+  onPickAnother: () => void;
   onRestart: () => void;
   onSubmit: () => void;
 }) {
@@ -71,7 +70,7 @@ export function ConnectionStep({
           </span>
           <StatusChip tone={status.tone}>{status.label}</StatusChip>
           {!settled && (
-            <Button kind="secondary" onClick={onChange}>
+            <Button kind="secondary" onClick={onPickAnother}>
               Đổi
             </Button>
           )}

@@ -1,11 +1,10 @@
-import { Fragment, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { Field } from '../../design-system/Field';
-import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { MultiSelect, Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
@@ -77,7 +76,7 @@ export default function ConnectPage() {
     connectionId ? () => getConnection(connectionId) : null,
     { cache: false },
   );
-  const connectors = useV1(['listConnectors'], listConnectors);
+  const connectors = useV1(['listConnectors'], connectionId ? listConnectors : null);
   if (!connectionId) return <AddSourceStart />;
   return (
     <AsyncRegion state={connection} what="kết nối">
@@ -116,7 +115,7 @@ function ConnectFlowHost(props: { connector: Connector; connection: ConnectionDe
 
 function ConnectFlow({
   connector,
-  connection: read,
+  connection: opened,
   restart,
 }: {
   connector: Connector;
@@ -126,14 +125,14 @@ function ConnectFlow({
   const { navigate, dataSpace } = useAppState();
   const toast = useToast();
   const formId = useId();
-  const [resumed] = useState(() => readDraft(read.id));
+  const [resumed] = useState(() => readDraft(opened.id));
   const [step, setStep] = useState<Step>(resumed?.step ?? 2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState<SourceChoice>(
-    resumed?.choice ?? { name: read.name, mode: 'ingest' },
+    resumed?.choice ?? { name: opened.name, mode: 'ingest' },
   );
-  const [connection, setConnection] = useState(read);
+  const [connection, setConnection] = useState(opened);
   const [sourceId, setSourceId] = useState<string | null>(resumed?.sourceId ?? null);
   const [schemas, setSchemas] = useState<string[] | null>(resumed?.schemas ?? null);
   const [test, setTest] = useState<ConnectionTest | null>(null);
@@ -165,8 +164,8 @@ function ConnectFlow({
 
   useEffect(() => {
     // Nothing made yet on step 2: a reload starts at step 2 again, not at an older step.
-    if (step === 2 && !sourceId) return clearDraft(read.id);
-    writeDraft(read.id, {
+    if (step === 2 && !sourceId) return clearDraft(opened.id);
+    writeDraft(opened.id, {
       step,
       choice,
       sourceId,
@@ -177,7 +176,7 @@ function ConnectFlow({
       load,
       maskConfirmed,
     });
-  }, [read.id, step, choice, sourceId, schemas, chosen, assign, schedule, load, maskConfirmed]);
+  }, [opened.id, step, choice, sourceId, schemas, chosen, assign, schedule, load, maskConfirmed]);
 
   // After a reload the test and the tables are read again; a source gone or archived meanwhile
   // starts the flow over. Until they are read, no step shows.
@@ -232,7 +231,7 @@ function ConnectFlow({
     });
 
   const toList = () => {
-    clearDraft(read.id);
+    clearDraft(opened.id);
     navigate('data', 'CONNECT');
   };
 
@@ -298,7 +297,7 @@ function ConnectFlow({
               load,
             )
           : null;
-      clearDraft(read.id);
+      clearDraft(opened.id);
       if (loaded?.failed.length)
         toast({
           tone: 'error',
@@ -440,7 +439,7 @@ function ConnectFlow({
               choice={choice}
               onChoice={(changed) => setChoice((c) => ({ ...c, ...changed }))}
               settled={Boolean(sourceId)}
-              onChange={toList}
+              onPickAnother={toList}
               onRestart={restart}
               onSubmit={() => void toTest()}
             />

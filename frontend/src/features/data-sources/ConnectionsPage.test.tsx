@@ -1,6 +1,5 @@
 /** Dữ liệu › Kết nối against the v1 mock: find, delete, and the ways to the setup page and Thêm nguồn. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { RailGroup } from '../../components/shell/areas';
