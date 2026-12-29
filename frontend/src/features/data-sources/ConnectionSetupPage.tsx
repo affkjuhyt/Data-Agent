@@ -43,6 +43,8 @@ export default function ConnectionSetupPage() {
   const { routeId } = useAppState();
   // A failed test reads the connection again, and the form starts over from that read.
   const [round, setRound] = useState(0);
+  // Kept here: a page opened again on the connection it made still says what went wrong.
+  const [error, setError] = useState<string | null>(null);
   const connectors = useV1(['listConnectors'], listConnectors);
   const current = useV1(
     ['getConnection', routeId, round],
@@ -54,10 +56,11 @@ export default function ConnectionSetupPage() {
     <AsyncRegion state={connectors} what="loại kết nối">
       {(page) => {
         const kinds = page.items.filter((c) => c.form && doorOf(c.code) === 'warehouse');
-        if (!routeId) return <SetupForm kinds={kinds} connection={null} onFailed={again} />;
+        const shared = { kinds, error, setError, onFailed: again };
+        if (!routeId) return <SetupForm {...shared} connection={null} />;
         return (
           <AsyncRegion state={current} what="kết nối">
-            {(read) => <SetupForm key={round} kinds={kinds} connection={read} onFailed={again} />}
+            {(read) => <SetupForm key={round} {...shared} connection={read} />}
           </AsyncRegion>
         );
       }}
@@ -68,10 +71,14 @@ export default function ConnectionSetupPage() {
 function SetupForm({
   kinds,
   connection,
+  error,
+  setError,
   onFailed,
 }: {
   kinds: Connector[];
   connection: ConnectionDetail | null;
+  error: string | null;
+  setError: (error: string | null) => void;
   onFailed: () => void;
 }) {
   const { navigate, searchStr } = useAppState();
@@ -80,7 +87,6 @@ function SetupForm({
   const fromConnect = new URLSearchParams(searchStr).get('from') === 'connect';
   const [kindQuery, setKindQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const offered = connection ? kinds.filter((c) => c.code === connection.kind) : kinds;
   const form = useConnectionForm(offered, connection);
   const dirty = form.formState.dirtyFields;
@@ -91,36 +97,50 @@ function SetupForm({
     connection.source_count > 0 &&
     Boolean(dirty.host || dirty.port || dirty.database_name || dirty.sslmode || dirty.username);
 
+  // `from` is dropped: navigate keeps the query string, and the next page is not the setup's.
   const leave = (id?: string) =>
     fromConnect
-      ? navigate('data', 'CONNECT', id)
-      : navigate('data', 'CONNECTIONS', id ?? connection?.id);
+      ? navigate('data', 'CONNECT', id, { query: { from: '' } })
+      : navigate('data', 'CONNECTIONS', id ?? connection?.id, { query: { from: '' } });
+  // The page stays on the connection it made, so the next try edits it instead of making another.
+  const stayOn = (id: string) =>
+    connection ? onFailed() : navigate('data', 'CONNECTION_SETUP', id, { replace: true });
+  const unchanged = connection !== null && !form.formState.isDirty;
 
   const save = form.handleSubmit(async (values) => {
     setBusy(true);
     setError(null);
+    let made: string | null = null;
     try {
-      const saved = await saveConnection(values, dirty, connection);
-      invalidateV1([['listConnections'], ['getConnection'], ['railCounts'], ['listSourceRows']]);
-      // The api asks for the test of a changed address itself; a new one is tested here.
-      const tested =
-        saved.status === 'testing'
-          ? await connectionTested(saved.id)
-          : connection
-            ? null
-            : await testConnection(saved.id);
+      let tested: ConnectionDetail | null;
+      if (unchanged) {
+        // Nothing to save: a connection that has not passed is only tested again.
+        tested = await testConnection(connection.id);
+      } else {
+        const saved = await saveConnection(values, dirty, connection);
+        if (!connection) made = saved.id;
+        invalidateV1([['listConnections'], ['getConnection'], ['railCounts'], ['listSourceRows']]);
+        // The api asks for the test of a changed address itself; a new one is tested here.
+        tested =
+          saved.status === 'testing'
+            ? await connectionTested(saved.id)
+            : connection
+              ? null
+              : await testConnection(saved.id);
+      }
+      const id = made ?? connection?.id ?? '';
       if (!tested || tested.status === 'ok') {
         toast({
           tone: 'success',
-          message: tested ? `${saved.name}: kết nối được.` : `Đã lưu ${saved.name}.`,
+          message: tested ? `${tested.name}: kết nối được.` : `Đã lưu ${values.name}.`,
         });
-        return leave(saved.id);
+        return leave(id);
       }
-      // Stays here on the same connection, so the next try edits it instead of making another.
-      if (!connection) navigate('data', 'CONNECTION_SETUP', saved.id, { replace: true });
-      else onFailed();
+      stayOn(id);
     } catch (e) {
       setError((e as Error).message);
+      // Made, then its test failed to answer: never made a second time.
+      if (made) stayOn(made);
     } finally {
       setBusy(false);
     }
@@ -155,7 +175,7 @@ function SetupForm({
               type="submit"
               form={formId}
               loading={busy}
-              disabled={connection !== null && !form.formState.isDirty}
+              disabled={unchanged && connection.status === 'ok'}
             >
               {busy ? 'Đang kiểm tra…' : 'Lưu và kiểm tra'}
             </Button>
@@ -226,7 +246,11 @@ function SetupForm({
             )}
             {connection?.status === 'failed' && (
               <Notice tone="error">
-                Không kết nối được. {connection.status_reason ?? ''} Sửa rồi lưu và kiểm tra lại.
+                Không kết nối được.{' '}
+                {!connection.last_test &&
+                  connection.status_reason &&
+                  `${connection.status_reason} `}
+                Sửa rồi lưu và kiểm tra lại.
               </Notice>
             )}
             {connection?.status === 'failed' && connection.last_test && (

@@ -205,7 +205,7 @@ export default function ConnectionsPage() {
                   {c.name}
                   {c.shared && <Badge>Dùng chung</Badge>}
                 </span>
-                <span className="truncate font-mono text-[12px] text-muted-foreground">
+                <span className="break-all font-mono text-[12px] text-muted-foreground">
                   {c.endpoint}
                 </span>
               </div>

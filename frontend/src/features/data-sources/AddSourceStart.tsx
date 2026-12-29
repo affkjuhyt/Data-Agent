@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Badge } from '../../design-system/Badge';
@@ -12,6 +13,7 @@ import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { listConnections, type ConnectionRow } from '../../lib/v1/connections';
+import { CONNECTOR_LABEL } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { STEPS, StepBar } from './StepBar';
 import { ConnectorIcon } from './ConnectorIcon';
@@ -30,7 +32,7 @@ const DOORS = [
 ] as const;
 
 /** Step 1 of "Thêm nguồn": where the data is, then the connection a database is read through. */
-export function AddSourceStart() {
+export function AddSourceStart({ kind }: { kind?: string }) {
   const { navigate, dataSpace } = useAppState();
   const toast = useToast();
   const connections = useV1(['listConnections'], listConnections);
@@ -47,6 +49,13 @@ export function AddSourceStart() {
       { id: 'sources', value: (c) => c.source_count },
     ],
   });
+  // Once the list is read, a kind named by the address is the filter it starts with.
+  const kindLabel = kind && CONNECTOR_LABEL[kind];
+  const listed = Boolean(connections.data);
+  useEffect(() => {
+    if (listed && kindLabel) view.toggleFacet('kind', kindLabel);
+    // Only on the first read: a later reload keeps what the person chose since.
+  }, [listed]);
   const create = () =>
     navigate('data', 'CONNECTION_SETUP', undefined, { query: { from: 'connect' } });
   const pick = (c: ConnectionRow) =>

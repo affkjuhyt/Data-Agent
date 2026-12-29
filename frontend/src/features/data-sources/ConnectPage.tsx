@@ -42,7 +42,6 @@ import { CheckList } from './CheckList';
 import { ConnectionStep } from './ConnectionStep';
 import { SchemaChoice, schemasToRead } from './SchemaChoice';
 import { StepBar } from './StepBar';
-import { doorOf } from './sourceDoors';
 import {
   DEFAULT_SCHEDULE,
   clearDraft,
@@ -69,15 +68,16 @@ type Step = DraftStep;
 
 export default function ConnectPage() {
   const { routeId } = useAppState();
-  // An older address named the kind (/data/connect/mysql): it opens the list of connections.
-  const connectionId = routeId && !doorOf(routeId) ? routeId : null;
+  // An older address named the kind (/data/connect/mysql, a snake_case code with no "-" in it):
+  // it opens the list of connections of that kind.
+  const connectionId = routeId?.includes('-') ? routeId : null;
   const connection = useV1(
     ['getConnection', connectionId],
     connectionId ? () => getConnection(connectionId) : null,
     { cache: false },
   );
   const connectors = useV1(['listConnectors'], connectionId ? listConnectors : null);
-  if (!connectionId) return <AddSourceStart />;
+  if (!connectionId) return <AddSourceStart kind={routeId} />;
   return (
     <AsyncRegion state={connection} what="kết nối">
       {(read) => (

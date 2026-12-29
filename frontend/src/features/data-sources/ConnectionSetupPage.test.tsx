@@ -59,12 +59,18 @@ it('from Thêm nguồn: makes the kind chosen on the left, tests it and goes bac
   type('Tên kết nối', 'ERP');
   type('Máy chủ', 'erp-db.noibo');
   type('Tài khoản', 'agent_ro');
+  // What the database team prepares is folded, and speaks of the address typed.
+  fireEvent.click(screen.getByRole('button', { name: 'Cần chuẩn bị gì từ đội quản trị CSDL?' }));
+  expect(
+    screen.getByText('· Mở cổng từ máy chủ Data Agent tới erp-db.noibo:1433'),
+  ).toBeInTheDocument();
   save();
   await waitFor(() =>
     expect(app.navigate).toHaveBeenCalledWith(
       'data',
       'CONNECT',
       expect.stringMatching(/^conn-new/),
+      { query: { from: '' } },
     ),
   );
   expect(sent).toMatchObject({ kind: 'sqlserver', sslmode: 'disable' });
@@ -106,13 +112,50 @@ it('stays on a failed test, and the next try edits the same connection', async (
   type('Tài khoản', 'agent_ro');
   type('Mật khẩu', 'mk');
   save();
-  await waitFor(() => expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECTIONS', id), {
-    timeout: 4000,
-  });
+  await waitFor(
+    () =>
+      expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECTIONS', id, {
+        query: { from: '' },
+      }),
+    { timeout: 4000 },
+  );
   expect(made).toHaveLength(1);
   expect(patched).toEqual([
     { host: 'dung.noibo', credentials: { username: 'agent_ro', password: 'mk' } },
   ]);
+});
+
+it('keeps the connection it made when its test does not answer, and tests it again as it is', async () => {
+  let tests = 0;
+  server.use(
+    http.post('*/v1/connections/:action', () => {
+      tests += 1;
+      return tests === 1 ? HttpResponse.error() : undefined;
+    }),
+  );
+  open();
+  await screen.findByLabelText('Tên kết nối');
+  type('Tên kết nối', 'Kho mới');
+  type('Máy chủ', 'moi.noibo');
+  type('Tài khoản', 'agent_ro');
+  save();
+  await waitFor(() => expect(app.navigate).toHaveBeenCalled());
+  const [, page, id, options] = app.navigate.mock.calls[0];
+  expect([page, options]).toEqual(['CONNECTION_SETUP', { replace: true }]);
+
+  cleanup();
+  app.navigate.mockReset();
+  app.routeId = id;
+  open();
+  // Nothing changed, nothing to save: the button tests the connection again.
+  await screen.findByRole('heading', { name: 'Sửa Kho mới' });
+  save();
+  await waitFor(() =>
+    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECTIONS', id, {
+      query: { from: '' },
+    }),
+  );
+  expect(tests).toBe(2);
 });
 
 it('asks for the account again when the host changes, and sends only what changed', async () => {

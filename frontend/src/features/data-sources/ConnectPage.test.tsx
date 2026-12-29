@@ -70,7 +70,7 @@ const answer = (id: string, over: Record<string, unknown>) => ({
 
 describe('ConnectPage', () => {
   it('lists the connections to read through, and opens step 2 on the one clicked', async () => {
-    // An older address named the kind: it opens the list.
+    // An older address named the kind: it opens the list, filtered to that kind.
     app.routeId = 'mysql';
     app.dataSpace = { id: 'ds-rui-ro-tin-dung' };
     server.use(
@@ -91,6 +91,9 @@ describe('ConnectPage', () => {
     );
     open();
     expect(await screen.findByRole('heading', { name: 'Dữ liệu nằm ở đâu?' })).toBeInTheDocument();
+    await screen.findByRole('row', { name: 'Mở Kho thẻ' });
+    expect(screen.queryByRole('row', { name: 'Mở Kho tập đoàn' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
     // Another Data Space's connection that has not passed is shown, not taken.
     fireEvent.click(await screen.findByRole('row', { name: 'Mở Kho tập đoàn' }));
     expect(await screen.findByText(/Data Space sở hữu chưa kiểm tra đạt/)).toBeInTheDocument();

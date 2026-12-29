@@ -18,7 +18,7 @@ export function ResumeConnectButton({ source }: { source: SourceRow }) {
         navigate('data', 'CONNECT', connectionId);
       }}
     >
-      Tiếp tục kết nối
+      Tiếp tục thêm nguồn
     </Button>
   );
 }

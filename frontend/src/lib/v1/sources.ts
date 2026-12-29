@@ -485,7 +485,7 @@ export const reprofileTable = async (profile: Pick<TableProfile, 'source' | 'tab
     }),
   );
 
-/* ─── Kết nối nguồn: connectors and the five-step flow ────────────────── */
+/* ─── Thêm nguồn: connectors and the five-step flow ───────────────────── */
 
 export type ConnectorCategory = 'database' | 'warehouse' | 'app' | 'file' | 'document';
 
