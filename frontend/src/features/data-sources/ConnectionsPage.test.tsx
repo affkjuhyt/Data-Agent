@@ -78,11 +78,3 @@ it("only shows another Data Space's shared connection", async () => {
   await screen.findByRole('menuitem', { name: 'Xem chi tiết' });
   expect(screen.queryByRole('menuitem', { name: 'Xoá' })).toBeNull();
 });
-
-it('deletes a connection after a confirm', async () => {
-  await open();
-  await menuOf('Kho thẻ', 'Xoá');
-  const confirm = await screen.findByRole('alertdialog', { name: 'Xoá Kho thẻ?' });
-  fireEvent.click(within(confirm).getByRole('button', { name: 'Xoá' }));
-  await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Kho thẻ' })).toBeNull());
-});

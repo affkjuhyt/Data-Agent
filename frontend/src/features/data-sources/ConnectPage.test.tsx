@@ -223,6 +223,31 @@ describe('ConnectPage', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
+  it('lets the flow on past a TLS check that does not block', async () => {
+    server.use(
+      http.get('*/v1/connections/:id', ({ params }) =>
+        HttpResponse.json(
+          answer(String(params.id), {
+            last_test: {
+              checks: [
+                { key: 'login', title: 'Đăng nhập', ok: true, detail: '12 ms' },
+                { key: 'tls', title: 'Mã hoá TLS', ok: false, detail: 'tắt', blocking: false },
+              ],
+              fix: null,
+              latency_ms: 5,
+            },
+          }),
+        ),
+      ),
+    );
+    open();
+    await screen.findByLabelText('Tên nguồn');
+    type('Tên nguồn', 'ERP');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    expect(await screen.findByLabelText('Cần chú ý')).toBeInTheDocument();
+    await enabled('Chọn dữ liệu');
+  });
+
   it("stops at another Data Space's connection that has not passed its test", async () => {
     app.routeId = 'conn-shared';
     app.dataSpace = { id: 'ds-rui-ro-tin-dung' };

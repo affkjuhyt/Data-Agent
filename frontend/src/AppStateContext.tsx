@@ -149,7 +149,10 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       search.delete('request');
       search.delete('inbox');
       search.delete('loai');
-      for (const [key, value] of Object.entries(options.query ?? {})) search.set(key, value);
+      // An empty value takes the key out of the address.
+      for (const [key, value] of Object.entries(options.query ?? {}))
+        if (value) search.set(key, value);
+        else search.delete(key);
       const query = search.toString();
       void routerNavigate({
         href: `${routePath(moduleId, subId, page)}${query ? `?${query}` : ''}`,

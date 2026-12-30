@@ -44,7 +44,7 @@ const KIND_COLUMN = {
 
 const REFRESHED = [['listConnections'], ['getConnection'], ['listSourceRows'], ['getSource']];
 
-/** Dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
+/** Nguồn dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
 export default function ConnectionsPage() {
   const { dataSpace, routeId, navigate } = useAppState();
   const toast = useToast();

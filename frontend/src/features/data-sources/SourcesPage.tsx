@@ -71,17 +71,13 @@ export default function SourcesPage() {
     () => new Map((connections.data?.items ?? []).map((c) => [c.id, c.name])),
     [connections.data],
   );
-  const way = wayOf(searchStr);
-  const setWay = (next: Way) =>
-    navigate('data', 'SOURCES', undefined, {
-      query: { loai: next === 'all' ? '' : next },
-      replace: true,
-    });
-  const inWay = useCallback((s: SourceRow) => readsBy(s, way), [way]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   // The archive is its own list: an archived source reads nothing and is only restored.
   const [archiveShown, setArchiveShown] = useState(false);
+  // The archive has no tabs, so it lists every way of reading.
+  const way = archiveShown ? 'all' : wayOf(searchStr);
+  const inWay = useCallback((s: SourceRow) => readsBy(s, way), [way]);
 
   const all = sources.data?.items ?? [];
   const archivedCount = all.filter((s) => s.status === 'archived').length;
@@ -105,8 +101,18 @@ export default function SourcesPage() {
     ],
     url: true,
   });
+  const setWay = (next: Way) => {
+    // The Kết nối facet exists on the database tab only: elsewhere it would filter unseen.
+    for (const name of view.facet.connection ?? []) view.toggleFacet('connection', name);
+    navigate('data', 'SOURCES', undefined, {
+      query: { loai: next === 'all' ? '' : next },
+      replace: true,
+    });
+  };
   const waysCount = (value: Way) => items.filter((s) => readsBy(s, value)).length;
-  const broken = archiveShown ? 0 : items.filter((s) => sourceTone(s) === 'error').length;
+  const broken = archiveShown
+    ? 0
+    : items.filter((s) => inWay(s) && sourceTone(s) === 'error').length;
   const brokenShown = view.facet.status?.has(NEEDS_FIX) ?? false;
 
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
