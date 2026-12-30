@@ -163,7 +163,12 @@ function SetupForm({
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
-        breadcrumb={['Dữ liệu', 'Kết nối', connection ? 'Sửa kết nối' : 'Tạo kết nối']}
+        breadcrumb={[
+          'Dữ liệu',
+          'Nguồn dữ liệu',
+          'Kết nối',
+          connection ? 'Sửa kết nối' : 'Tạo kết nối',
+        ]}
         title={connection ? `Sửa ${connection.name}` : 'Tạo kết nối'}
         actions={
           <>
