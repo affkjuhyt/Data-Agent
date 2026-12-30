@@ -1,17 +1,11 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
-import { Checkbox } from '../../design-system/Checkbox';
-import { Field } from '../../design-system/Field';
 import { Notice } from '../../design-system/Notice';
-import { MultiSelect, Select } from '../../design-system/Select';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { formatNumber, formatTime } from '../../lib/formatVN';
-import { cn } from '../../lib/utils';
-import { listDataSpaces, listUsers } from '../../lib/v1/api';
+import { formatTime } from '../../lib/formatVN';
 import { getConnection, testConnection, type ConnectionDetail } from '../../lib/v1/connections';
 import {
   DEFAULT_LOAD_PLAN,
@@ -19,6 +13,7 @@ import {
   checkFailed,
   confirmMasking,
   createSource,
+  cursorFor,
   listConnectors,
   listCursorColumns,
   listScannedTables,
@@ -30,16 +25,18 @@ import {
   testFromConnection,
   testFromSource,
   testSource,
-  type ActivateSource,
   type ConnectionTest,
   type Connector,
   type LoadPlan,
-  type NewSource,
+  type ScanSchedule,
 } from '../../lib/v1/sources';
 import { invalidateV1, useV1 } from '../../lib/v1/useV1';
 import { AddSourceStart } from './AddSourceStart';
+import { AssignTables } from './AssignTables';
 import { CheckList } from './CheckList';
+import { ChooseTables, schemaOf } from './ChooseTables';
 import { ConnectionStep } from './ConnectionStep';
+import { ReconfigureSource } from './ReconfigureSource';
 import { SchemaChoice, schemasToRead } from './SchemaChoice';
 import { StepBar } from './StepBar';
 import {
@@ -51,7 +48,6 @@ import {
   type SourceChoice,
   type TableAssignment,
 } from './connectDraft';
-import { Table } from '../../design-system/Table';
 
 /*
  * "Thêm nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connections to read
@@ -63,21 +59,24 @@ import { Table } from '../../design-system/Table';
  *   4 "Chọn dữ liệu" — a checklist of the tables the test found;
  *   5 "Gán Data Space" — each table's Data Space and owner, scan and profiling schedules, and
  *     what happens after saving.
+ * ?nguon=<source id> opens steps 4–5 on a source already in use (ReconfigureSource).
  */
 type Step = DraftStep;
 
 export default function ConnectPage() {
-  const { routeId } = useAppState();
+  const { routeId, searchStr } = useAppState();
+  const sourceId = new URLSearchParams(searchStr).get('nguon');
   // An older address named the kind (/data/connect/mysql, a snake_case code with no "-" in it):
   // it opens the list of connections of that kind.
   const connectionId = routeId?.includes('-') ? routeId : null;
   const connection = useV1(
     ['getConnection', connectionId],
-    connectionId ? () => getConnection(connectionId) : null,
+    connectionId && !sourceId ? () => getConnection(connectionId) : null,
     { cache: false },
   );
-  const connectors = useV1(['listConnectors'], connectionId ? listConnectors : null);
+  const connectors = useV1(['listConnectors'], connectionId && !sourceId ? listConnectors : null);
   if (!connectionId) return <AddSourceStart kind={routeId} />;
+  if (sourceId) return <ReconfigureSource key={sourceId} sourceId={sourceId} />;
   return (
     <AsyncRegion state={connection} what="kết nối">
       {(read) => (
@@ -140,7 +139,7 @@ function ConnectFlow({
   const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
   const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
   const [assign, setAssign] = useState<Record<string, TableAssignment>>(resumed?.assign ?? {});
-  const [schedule, setSchedule] = useState<Schedule>({
+  const [schedule, setSchedule] = useState<ScanSchedule>({
     schema_scan: resumed?.schedule.schema_scan ?? DEFAULT_SCHEDULE.schema_scan,
     profiling: resumed?.schedule.profiling ?? DEFAULT_SCHEDULE.profiling,
   });
@@ -155,12 +154,6 @@ function ConnectFlow({
       ? () => listCursorColumns(datasetIds)
       : null,
   );
-  const cursorOf = (t: { name: string; dataset_id?: string }) =>
-    t.name in load.cursors
-      ? load.cursors[t.name]
-      : load.method === 'incremental'
-        ? (cursorColumns.data?.[t.dataset_id ?? '']?.[0] ?? null)
-        : null;
 
   useEffect(() => {
     // Nothing made yet on step 2: a reload starts at step 2 again, not at an older step.
@@ -291,7 +284,7 @@ function ConnectFlow({
                   table: t.name,
                   dataset_id: t.dataset_id ?? '',
                   data_space_id,
-                  cursor_column: cursorOf(t),
+                  cursor_column: cursorFor(load, t, cursorColumns.data ?? {}),
                 })),
               ),
               load,
@@ -473,7 +466,7 @@ function ConnectFlow({
       )}
       {step === 4 && test && (
         <ChooseTables
-          test={test}
+          tables={test.tables}
           skipped={skipped}
           chosen={chosen}
           onToggle={(name, on) =>
@@ -487,10 +480,9 @@ function ConnectFlow({
         />
       )}
       {step === 5 && test && (
-        <Assign
-          test={test}
+        <AssignTables
+          tables={chosenTables}
           mode={choice.mode}
-          chosen={chosen}
           assign={assign}
           setAssign={setAssign}
           schedule={schedule}
@@ -498,7 +490,6 @@ function ConnectFlow({
           load={load}
           setLoad={setLoad}
           cursorColumns={cursorColumns.data ?? {}}
-          cursorOf={cursorOf}
           needsMask={needsMask}
           maskConfirmed={maskConfirmed}
           setMaskConfirmed={setMaskConfirmed}
@@ -550,434 +541,6 @@ function TestResult({ test }: { test: ConnectionTest }) {
           </div>
         </section>
       )}
-    </div>
-  );
-}
-
-const schemaOf = (table: string) => table.split('.')[0];
-
-function ChooseTables({
-  test,
-  skipped,
-  chosen,
-  onToggle,
-}: {
-  test: ConnectionTest;
-  /** The tables the scan could not read. */
-  skipped: string[];
-  chosen: Set<string>;
-  onToggle: (name: string, on: boolean) => void;
-}) {
-  const read = [...new Set(test.tables.map((t) => schemaOf(t.name)))];
-  const view = useTableView(test.tables, {
-    search: (table) => `${table.name} ${table.description ?? ''}`,
-    filters: [
-      ...(read.length > 1
-        ? [
-            {
-              id: 'schema',
-              label: 'Schema',
-              value: (t: ConnectionTest['tables'][number]) => schemaOf(t.name),
-            },
-          ]
-        : []),
-      {
-        id: 'personal',
-        label: 'Dữ liệu cá nhân',
-        value: (table) => (table.personal_data ? 'Có' : 'Không'),
-      },
-    ],
-    sorts: [
-      { id: 'name', value: (table) => table.name },
-      { id: 'rows', value: (table) => table.estimated_rows },
-    ],
-  });
-  return (
-    <div className="flex flex-col gap-da-lg px-da-3xl pt-[20px]">
-      <div className="flex items-center gap-[10px]">
-        <h2 className="text-foreground da-heading-3">Chọn bảng sẽ dùng</h2>
-        <span className="text-muted-foreground da-caption">
-          {test.tables.length} bảng trong {read.join(', ')} · đã chọn {chosen.size}
-        </span>
-      </div>
-      {skipped.length > 0 && (
-        <Notice>
-          Chưa đọc được {skipped.length} bảng: {skipped.slice(0, 5).join(', ')}
-          {skipped.length > 5 && '…'}. Các bảng này không chọn được.
-        </Notice>
-      )}
-      {test.tables.length === 0 && (
-        <p className="text-muted-foreground da-body-small">
-          Lượt quét không thấy bảng nào trong schema đã chọn.
-        </p>
-      )}
-      {test.tables.length > 0 && (
-        <>
-          <TableToolbar view={view} placeholder="Tìm bảng…" searchLabel="Tìm bảng" />
-          <Table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-                  Bảng
-                </SortableTh>
-                <SortableTh
-                  view={view}
-                  column="rows"
-                  className="w-[160px] px-da-md py-da-md font-normal"
-                >
-                  Dòng
-                </SortableTh>
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((table) => (
-                <tr key={table.name} className="border-b border-border">
-                  <td className="px-da-lg py-[9px]">
-                    <Checkbox
-                      checked={chosen.has(table.name)}
-                      onChange={(on) => onToggle(table.name, on)}
-                    >
-                      <span className="flex flex-col gap-[2px]">
-                        <span className="text-foreground da-mono">{table.name}</span>
-                        {table.description && (
-                          <span className="text-muted-foreground da-caption">
-                            {table.description}
-                          </span>
-                        )}
-                      </span>
-                    </Checkbox>
-                  </td>
-                  <td className="px-da-md py-[9px] text-muted-foreground da-mono">
-                    ~{formatNumber(table.estimated_rows)} dòng
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          <TablePager view={view} />
-        </>
-      )}
-    </div>
-  );
-}
-
-const SCAN_OPTIONS = [
-  { value: 'daily_0200', label: 'Mỗi ngày 02:00' },
-  { value: 'hourly', label: 'Mỗi giờ' },
-  { value: 'weekly_sun_0200', label: 'Mỗi tuần, Chủ nhật 02:00' },
-];
-const PROFILE_OPTIONS = [
-  { value: 'weekly_sun_0300', label: 'Mỗi tuần, Chủ nhật 03:00' },
-  { value: 'daily_0300', label: 'Mỗi ngày 03:00' },
-  { value: 'monthly_1_0300', label: 'Mỗi tháng, ngày 1 03:00' },
-];
-type Schedule = Omit<ActivateSource, 'tables'>;
-
-const CHANGE_OPTIONS: { value: LoadPlan['on_schema_change']; label: string }[] = [
-  { value: 'pause_and_ask', label: 'Tạm dừng job nạp và hỏi người phụ trách' },
-  { value: 'continue_and_notify', label: 'Nạp tiếp và báo người phụ trách' },
-];
-const METHOD_OPTIONS: { value: LoadPlan['method']; label: string }[] = [
-  { value: 'incremental', label: 'Tăng dần theo cột gợi ý' },
-  { value: 'full', label: 'Toàn bảng mỗi lần' },
-];
-const LOAD_SCHEDULE_OPTIONS: { value: LoadPlan['schedule']; label: string }[] = [
-  { value: 'hourly', label: 'Mỗi giờ' },
-  { value: 'every_2h_daytime', label: 'Mỗi 2 giờ, 8:00–18:00' },
-  { value: 'daily_night', label: 'Mỗi ngày 01:00' },
-];
-const SLA_OPTIONS = [2, 4, 8, 24].map((h) => ({ value: String(h), label: `Trễ quá ${h} giờ` }));
-// A Select value for "no cursor": the whole table is read on every run.
-const WHOLE_TABLE = '__whole__';
-
-function Assign({
-  test,
-  mode,
-  chosen,
-  assign,
-  setAssign,
-  schedule,
-  setSchedule,
-  load,
-  setLoad,
-  cursorColumns,
-  cursorOf,
-  needsMask,
-  maskConfirmed,
-  setMaskConfirmed,
-}: {
-  test: ConnectionTest;
-  mode: NewSource['mode'];
-  chosen: Set<string>;
-  assign: Record<string, TableAssignment>;
-  setAssign: (fn: (a: Record<string, TableAssignment>) => Record<string, TableAssignment>) => void;
-  schedule: Schedule;
-  setSchedule: (fn: (s: Schedule) => Schedule) => void;
-  load: LoadPlan;
-  setLoad: (fn: (l: LoadPlan) => LoadPlan) => void;
-  cursorColumns: Record<string, string[]>;
-  cursorOf: (t: { name: string; dataset_id?: string }) => string | null;
-  needsMask: boolean;
-  maskConfirmed: boolean;
-  setMaskConfirmed: (on: boolean) => void;
-}) {
-  const spaces = useV1(['listDataSpaces'], listDataSpaces);
-  const users = useV1(['listUsers'], listUsers);
-  const people = useMemo(
-    () =>
-      (users.data?.items ?? [])
-        .filter((u) => u.kind === 'person')
-        .map((u) => ({ value: u.id, label: u.display_name })),
-    [users.data],
-  );
-  const tables = test.tables.filter((t) => chosen.has(t.name));
-  const ingest = mode === 'ingest';
-  const spaceName = (id: string) => spaces.data?.items.find((d) => d.id === id)?.name ?? id;
-  const jobsPerSpace = Object.entries(
-    tables
-      .flatMap((t) => assign[t.name]?.data_space_ids ?? [])
-      .reduce<Record<string, number>>((n, id) => ({ ...n, [id]: (n[id] ?? 0) + 1 }), {}),
-  );
-  const jobCount = jobsPerSpace.reduce((sum, [, n]) => sum + n, 0);
-  const view = useTableView(tables, {
-    search: (t) => `${t.name} ${t.description ?? ''} ${t.personal_data ?? ''}`,
-    filters: [
-      {
-        id: 'personal',
-        label: 'Dữ liệu cá nhân',
-        value: (t) => (t.personal_data ? 'Có' : 'Không'),
-      },
-    ],
-    sorts: [
-      { id: 'name', value: (t) => t.name },
-      { id: 'personal', value: (t) => t.personal_data ?? '' },
-    ],
-  });
-  const pick =
-    <K extends keyof TableAssignment>(table: string, key: K) =>
-    (value: TableAssignment[K]) =>
-      setAssign((a) => ({
-        ...a,
-        [table]: { ...(a[table] ?? { data_space_ids: [], owner_id: '' }), [key]: value },
-      }));
-
-  return (
-    <div className="flex flex-1 max-[1023px]:flex-col">
-      <div className="flex min-w-0 flex-1 flex-col pl-da-3xl pr-da-2xl">
-        <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
-          <div className="flex items-center gap-da-md">
-            <h2 className="flex-1 text-foreground da-heading-3">Gán bảng vào Data Space</h2>
-            <span className="text-muted-foreground da-caption">
-              {tables.length} bảng đã chọn ở bước 4
-            </span>
-          </div>
-          <TableToolbar
-            view={view}
-            placeholder="Tìm bảng đã chọn…"
-            searchLabel="Tìm bảng đã chọn"
-          />
-          <Table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-                  Bảng
-                </SortableTh>
-                <th className="w-[200px] px-da-md py-da-md font-normal">Data Space</th>
-                <th className="w-[200px] px-da-md py-da-md font-normal">Người phụ trách</th>
-                {ingest && (
-                  <th className="w-[180px] px-da-md py-da-md font-normal">Nạp tăng dần theo</th>
-                )}
-                <SortableTh
-                  view={view}
-                  column="personal"
-                  className="w-[150px] px-da-md py-da-md font-normal max-[1279px]:hidden"
-                >
-                  Dữ liệu cá nhân
-                </SortableTh>
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((t) => (
-                <tr key={t.name} className="border-b border-border">
-                  <td className="px-da-lg py-[9px]">
-                    <div className="flex flex-col gap-[2px]">
-                      <span className="text-foreground da-mono">{t.name}</span>
-                      {t.description && (
-                        <span className="text-muted-foreground da-caption">{t.description}</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-da-md py-[9px]">
-                    <MultiSelect
-                      label={`Data Space của ${t.name}`}
-                      placeholder="Chọn Data Space"
-                      values={assign[t.name]?.data_space_ids ?? []}
-                      onChange={pick(t.name, 'data_space_ids')}
-                      options={(spaces.data?.items ?? []).map((d) => ({
-                        value: d.id,
-                        label: d.name,
-                      }))}
-                    />
-                  </td>
-                  <td className="px-da-md py-[9px]">
-                    <Select
-                      label={`Người phụ trách ${t.name}`}
-                      placeholder="Chọn người"
-                      value={assign[t.name]?.owner_id || null}
-                      onChange={pick(t.name, 'owner_id')}
-                      options={people}
-                    />
-                  </td>
-                  {ingest && (
-                    <td className="px-da-md py-[9px]">
-                      <Select
-                        label={`Nạp tăng dần theo của ${t.name}`}
-                        value={cursorOf(t) ?? WHOLE_TABLE}
-                        onChange={(v) =>
-                          setLoad((l) => ({
-                            ...l,
-                            cursors: { ...l.cursors, [t.name]: v === WHOLE_TABLE ? null : v },
-                          }))
-                        }
-                        options={[
-                          { value: WHOLE_TABLE, label: 'Toàn bảng' },
-                          ...(cursorColumns[t.dataset_id ?? ''] ?? []).map((c) => ({
-                            value: c,
-                            label: c,
-                          })),
-                        ]}
-                      />
-                    </td>
-                  )}
-                  <td
-                    className={cn(
-                      'px-da-md py-[9px] da-body-small max-[1279px]:hidden',
-                      t.personal_data ? 'text-foreground' : 'text-muted-foreground',
-                    )}
-                  >
-                    {t.personal_data ?? 'Không'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          <TablePager view={view} />
-          {needsMask && (
-            <Checkbox checked={maskConfirmed} onChange={setMaskConfirmed}>
-              Tôi xác nhận các cột dữ liệu cá nhân đánh dấu ở trên được che; bảng chỉ vào lớp ngữ
-              cảnh sau khi xác nhận.
-            </Checkbox>
-          )}
-          <p className="text-muted-foreground da-caption">
-            Người phụ trách duyệt mọi thay đổi cấu trúc và yêu cầu quyền trên bảng của mình. Một
-            bảng có thể dùng ở nhiều Data Space; quyền theo dòng, cột đặt ở Quản trị · Chính sách.
-          </p>
-        </section>
-        <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
-          <h2 className="text-foreground da-heading-3">Quét cấu trúc và hồ sơ dữ liệu</h2>
-          <div className="flex gap-da-lg max-[767px]:flex-col">
-            <div className="min-w-0 flex-1">
-              <Field
-                labelTone="muted"
-                label="Quét cấu trúc"
-                hint="Phát hiện cột thêm, đổi kiểu, bị xoá"
-              >
-                <Select
-                  label="Quét cấu trúc"
-                  value={schedule.schema_scan}
-                  onChange={(v) => setSchedule((s) => ({ ...s, schema_scan: v }))}
-                  options={SCAN_OPTIONS}
-                />
-              </Field>
-            </div>
-            <div className="min-w-0 flex-1">
-              <Field
-                labelTone="muted"
-                label="Lập hồ sơ dữ liệu"
-                hint="Thống kê giá trị trên mẫu 1%, đã che dữ liệu cá nhân"
-              >
-                <Select
-                  label="Lập hồ sơ dữ liệu"
-                  value={schedule.profiling}
-                  onChange={(v) => setSchedule((s) => ({ ...s, profiling: v }))}
-                  options={PROFILE_OPTIONS}
-                />
-              </Field>
-            </div>
-          </div>
-        </section>
-        {ingest && (
-          <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
-            <h2 className="text-foreground da-heading-3">Nạp dữ liệu</h2>
-            <div className="grid grid-cols-2 gap-da-lg max-[767px]:grid-cols-1">
-              <Field labelTone="muted" label="Cách nạp" hint="Cột của từng bảng chọn ở bảng trên">
-                <Select
-                  label="Cách nạp"
-                  value={load.method}
-                  // A new method drops the per-table picks: each table takes the method's default.
-                  onChange={(method) => setLoad((l) => ({ ...l, method, cursors: {} }))}
-                  options={METHOD_OPTIONS}
-                />
-              </Field>
-              <Field labelTone="muted" label="Lịch nạp">
-                <Select
-                  label="Lịch nạp"
-                  value={load.schedule}
-                  onChange={(v) => setLoad((l) => ({ ...l, schedule: v }))}
-                  options={LOAD_SCHEDULE_OPTIONS}
-                />
-              </Field>
-              <Field labelTone="muted" label="Cảnh báo trễ" hint="Báo người phụ trách">
-                <Select
-                  label="Cảnh báo trễ"
-                  value={String(load.freshness_sla_hours)}
-                  onChange={(v) => setLoad((l) => ({ ...l, freshness_sla_hours: Number(v) }))}
-                  options={SLA_OPTIONS}
-                />
-              </Field>
-              <Field labelTone="muted" label="Khi cấu trúc thay đổi">
-                <Select
-                  label="Khi cấu trúc thay đổi"
-                  value={load.on_schema_change}
-                  onChange={(v) => setLoad((l) => ({ ...l, on_schema_change: v }))}
-                  options={CHANGE_OPTIONS}
-                />
-              </Field>
-            </div>
-            <p className="text-muted-foreground da-caption">
-              Thử lại khi lỗi, giữ bản ghi lỗi 30 ngày. Sửa từng job sau ở Dữ liệu · Lượt nạp.
-            </p>
-          </section>
-        )}
-      </div>
-      <aside className="flex w-[400px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1023px]:w-full max-[1023px]:border-l-0 max-[1023px]:border-t max-[1023px]:pb-da-xl">
-        <h2 className="text-foreground da-heading-3">Sau khi lưu</h2>
-        <After label="Cấu trúc">
-          Đã quét {tables.length} bảng đã chọn; quét lại{' '}
-          {SCAN_OPTIONS.find((o) => o.value === schedule.schema_scan)?.label.toLowerCase()}
-        </After>
-        {ingest ? (
-          <After label="Nạp dữ liệu">
-            Tạo {jobCount} job nạp
-            {jobsPerSpace.length > 1 &&
-              ` (${jobsPerSpace.map(([id, n]) => `${n} ở ${spaceName(id)}`).join(', ')})`}{' '}
-            · nạp lần đầu ngay · sau đó{' '}
-            {LOAD_SCHEDULE_OPTIONS.find((o) => o.value === load.schedule)?.label.toLowerCase()}
-          </After>
-        ) : (
-          <After label="Truy vấn">Agent hỏi thẳng nguồn, không chép dữ liệu về</After>
-        )}
-        <After label="Thông báo">Người phụ trách nhận tin khi nạp xong hoặc lỗi</After>
-      </aside>
-    </div>
-  );
-}
-
-function After({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-[2px] pb-da-md">
-      <span className="text-muted-foreground da-caption">{label}</span>
-      <span className="text-foreground da-body-small">{children}</span>
     </div>
   );
 }

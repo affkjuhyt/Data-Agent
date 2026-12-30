@@ -100798,6 +100798,18 @@
       }
      },
      {
+      "description": "The deleted jobs instead: the tables they loaded are still there",
+      "in": "query",
+      "name": "deleted",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "The deleted jobs instead: the tables they loaded are still there",
+       "title": "Deleted",
+       "type": "boolean"
+      }
+     },
+     {
       "in": "query",
       "name": "page_size",
       "required": false,

@@ -58853,6 +58853,8 @@ export interface operations {
             query?: {
                 status?: ("draft" | "active" | "paused" | "failing" | "schema_drift") | null;
                 source_id?: string | null;
+                /** @description The deleted jobs instead: the tables they loaded are still there */
+                deleted?: boolean;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */

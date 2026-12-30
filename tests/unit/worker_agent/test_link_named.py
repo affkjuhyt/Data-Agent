@@ -4,10 +4,11 @@ whole (DS-TLC 02/12/2026: "Trung vị quãng đường…" linked no table and t
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 import pytest
 
-from services.worker_agent.sqlgen.schema import Col, Fk, Schema, Tbl, link_named
+from services.worker_agent.sqlgen.schema import Col, Fk, Schema, Tbl, absent_tables, link_named
 
 pytestmark = [pytest.mark.unit]
 
@@ -41,3 +42,33 @@ def test_a_small_space_is_shown_whole_when_no_word_links_a_table() -> None:
 def test_a_large_space_is_not_shown_whole() -> None:
     big = Schema([_tbl(f"t{i}", f"bảng {i}", "a") for i in range(9)])
     assert link_named("Trung vị quãng đường", big, []).tables == []
+
+
+def test_a_loaded_copy_is_named_as_its_source_table() -> None:
+    copy = replace(_tbl("ingest_t_01a2", "Đơn hàng", "x"), loaded_from="shop.t")
+    schema = Schema([_tbl("ingest_customers_01a2", "customers", "id"), copy])
+    assert link_named("Đếm số dòng", schema, ["shop.t"]).tables == [copy]
+    assert absent_tables("Bảng shop.t có bao nhiêu dòng?", "", ["shop.t"], schema) == []
+
+
+@pytest.mark.parametrize(
+    ("asked", "step", "names", "absent"),
+    [
+        # The planner names it, or only repeats the asker's words.
+        ("Bảng shop.t có bao nhiêu dòng?", "Đếm số dòng", ["shop.t"], ["shop.t"]),
+        ("Bảng Shop.T có bao nhiêu dòng?", "Đếm số dòng bảng Shop.T", [], ["shop.t"]),
+        # A name only the planner came up with, and a step on another table than the absent one.
+        ("Trung vị quãng đường", "Trung vị", ["public.uber"], []),
+        ("So bảng shop.t với public.taxi_zone", "Đếm khu vực", ["public.taxi_zone"], []),
+        ("Bảng myshop.t2 có gì?", "Đọc", ["shop.t"], ["myshop.t2"]),
+        # The planner may not put another table in its place, nor the same name of another schema.
+        ("Bảng shop.t có bao nhiêu dòng?", "Đếm", ["public.taxi_zone"], ["shop.t"]),
+        ("Bảng hr.taxi_zone có gì?", "Đọc", ["hr.taxi_zone"], ["hr.taxi_zone"]),
+        # A document's table and a file are not tables of a source.
+        ("Theo bảng 2.1 và bảng gia.xlsx", "Đọc bảng 2.1", [], []),
+    ],
+)
+def test_a_table_the_asker_named_that_is_not_here_is_absent(
+    asked: str, step: str, names: list[str], absent: list[str]
+) -> None:
+    assert absent_tables(asked, step, names, SCHEMA) == absent

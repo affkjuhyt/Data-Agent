@@ -14,6 +14,7 @@ off a reseller's declared annual revenue, because those were the words the lexic
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 
@@ -44,6 +45,8 @@ class Tbl:
     label: str
     columns: tuple[Col, ...]
     description: str | None = None
+    # The source's table (schema.table) a loaded copy was loaded from: the name people know.
+    loaded_from: str | None = None
 
     @property
     def qualified(self) -> str:
@@ -230,15 +233,41 @@ def link(
 WHOLE_SCHEMA_TABLES = 8
 
 
+def _is_named(table: Tbl, name: str) -> bool:
+    names = (table.qualified, table.name, table.label, table.loaded_from or "")
+    return name.strip().lower() in {n.lower() for n in names if n}
+
+
+# Not "bảng 2.1" of a document, nor a file.
+_TABLE_SAID = re.compile(
+    r"(?:bảng|table)\s+[\"'`]?([^\W\d]\w*\.(?!(?:xlsx?|csv|pdf|docx?|json|parquet)\b)[^\W\d]\w*)",
+    re.IGNORECASE,
+)
+
+
+def absent_tables(asked: str, step: str, names: list[str], schema: Schema) -> list[str]:
+    """The tables (schema.table) the asker named that the schema does not hold: all of them when
+    it holds none, else those this step is to read. A name only the planner came up with is not
+    one: the question's words decide then."""
+    asked, step = asked.lower(), step.lower()
+
+    def says(text: str, name: str) -> bool:
+        return bool(re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", text))
+
+    planned = {n.strip().lower() for n in names if "." in n}
+    said = {n for n in planned if says(asked, n)} | set(_TABLE_SAID.findall(asked))
+    missing = {n for n in said if not any(_is_named(t, n) for t in schema.tables)}
+    if missing != said:
+        missing = {n for n in missing if n in planned or says(step, n)}
+    return sorted(missing)
+
+
 def link_named(question: str, schema: Schema, names: list[str]) -> Linked:
     """The tables the planner named (schema.table, table or label, any case), linked as `link`
     links a question's own: their joins among them and the values the question names. With none
     named or none found, the question's words decide (`link`); when those link nothing either and
     the space is small, every table is a candidate."""
-    wanted = {n.strip().lower() for n in names if n.strip()}
-    chosen = [
-        t for t in schema.tables if wanted & {t.qualified.lower(), t.name.lower(), t.label.lower()}
-    ]
+    chosen = [t for t in schema.tables if any(_is_named(t, n) for n in names)]
     if not chosen:
         linked = link(question, schema)
         if linked.tables or len(schema.tables) > WHOLE_SCHEMA_TABLES:

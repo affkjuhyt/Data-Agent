@@ -429,6 +429,11 @@ const PII_LABELS: Record<string, string> = {
   other: 'Dữ liệu cá nhân',
 };
 
+/** A job's loaded copy, in its Data Space's own schema (space_schema.platform_dataset): it names
+ *  its source too, but is no table of the source. */
+export const isLoadedCopy = (d: Pick<DatasetWire, 'schema_name' | 'data_space_id'>) =>
+  d.schema_name === `ws_${(d.data_space_id ?? '').replaceAll('-', '')}`;
+
 /**
  * The tables the structure scan found, for "Chọn dữ liệu": A2's datasets of the source, each read
  * once for its personal-data columns (the list carries none), which must be confirmed as masked
@@ -439,36 +444,39 @@ export const listScannedTables = async (sourceId: string): Promise<ConnectionTes
     api.GET('/v1/datasets', { params: { query: { ...ALL, source_id: pathId(sourceId) } } }),
   );
   return Promise.all(
-    page.items.map(async (dataset) => {
-      const detail = await ok<DatasetDetailWire>(
-        api.GET('/v1/datasets/{id}', { params: { path: { id: dataset.id } } }),
-      );
-      const personal = (detail.columns ?? [])
-        .filter((column) => column.pii_label)
-        .map((column) => ({
-          id: column.id,
-          name: column.name,
-          label: PII_LABELS[column.pii_label ?? ''] ?? PII_LABELS.other,
-          confirmed: column.pii_confirmed,
-        }));
-      return {
-        name: `${dataset.schema_name}.${dataset.table_name}`,
-        description: dataset.description,
-        personal_data: personal.length
-          ? `${[...new Set(personal.map((c) => c.label))].join(', ')} · che`
-          : null,
-        estimated_rows: dataset.row_estimate ?? 0,
-        dataset_id: dataset.id,
-        personal_columns: personal,
-      };
-    }),
+    page.items
+      .filter((dataset) => !isLoadedCopy(dataset))
+      .map(async (dataset) => {
+        const detail = await ok<DatasetDetailWire>(
+          api.GET('/v1/datasets/{id}', { params: { path: { id: dataset.id } } }),
+        );
+        const personal = (detail.columns ?? [])
+          .filter((column) => column.pii_label)
+          .map((column) => ({
+            id: column.id,
+            name: column.name,
+            label: PII_LABELS[column.pii_label ?? ''] ?? PII_LABELS.other,
+            confirmed: column.pii_confirmed,
+          }));
+        return {
+          name: `${dataset.schema_name}.${dataset.table_name}`,
+          description: dataset.description,
+          personal_data: personal.length
+            ? `${[...new Set(personal.map((c) => c.label))].join(', ')} · che`
+            : null,
+          estimated_rows: dataset.row_estimate ?? 0,
+          dataset_id: dataset.id,
+          personal_columns: personal,
+        };
+      }),
   );
 };
 
 /** PATCH /v1/datasets/{id}: the admin confirms these personal-data columns are masked. */
-export const confirmMasking = (datasetId: string, columnIds: string[]) =>
+export const confirmMasking = (datasetId: string, columnIds: string[], dataSpaceId?: string) =>
   ok(
     api.PATCH('/v1/datasets/{id}', {
+      ...(dataSpaceId ? { headers: { 'X-Data-Space': dataSpaceId } } : {}),
       params: { path: { id: datasetId } },
       body: {
         columns: columnIds.map((id) => ({ id, pii_confirmed: true })),
@@ -766,6 +774,8 @@ export interface ActivateSource {
   schema_scan: string;
   profiling: string;
 }
+
+export type ScanSchedule = Omit<ActivateSource, 'tables'>;
 
 /** POST /v1/sources/{id}:activate — rejected (409) while the read-only check fails. */
 export const activateSource = async (id: string, body: ActivateSource) =>
@@ -1847,11 +1857,14 @@ async function servedJobCandidates(): Promise<Page<JobCandidate>> {
  */
 export const listJobCandidates = (): Promise<Page<JobCandidate>> => servedJobCandidates();
 
+type LoadPreset = 'every_2h_daytime' | 'hourly' | 'daily_night';
+
 export interface NewJob {
   dataset_id: Uuid;
   method: JobMethod;
   cursor_column: string | null;
-  schedule: 'every_2h_daytime' | 'hourly' | 'daily_night';
+  /** A preset, or a cron of its own. */
+  schedule: LoadPreset | (string & {});
   /** Lag beyond which the owner is warned. */
   freshness_sla_hours: number;
   retry: 'backoff_3' | 'once' | 'none';
@@ -1882,7 +1895,7 @@ export const dryRunJob = async (body: NewJob, candidate: JobCandidate): Promise<
         target_dataset_id: body.dataset_id,
         cursor_column:
           body.method === 'incremental' || body.method === 'cdc' ? body.cursor_column : null,
-        schedule_cron: body.method === 'cdc' ? '*/1 * * * *' : SCHEDULE_CRON[body.schedule],
+        schedule_cron: body.method === 'cdc' ? '*/1 * * * *' : cronOf(body.schedule),
         freshness_sla: `PT${body.freshness_sla_hours}H`,
         retry_policy: body.retry,
         on_schema_change: body.on_schema_change,
@@ -1930,11 +1943,16 @@ export const dryRunJob = async (body: NewJob, candidate: JobCandidate): Promise<
   };
 };
 
-const SCHEDULE_CRON: Record<NewJob['schedule'], string> = {
+const SCHEDULE_CRON: Record<LoadPreset, string> = {
   every_2h_daytime: '0 8-18/2 * * *',
   hourly: '0 * * * *',
   daily_night: '0 1 * * *',
 };
+export const cronOf = (schedule: NewJob['schedule']): string =>
+  SCHEDULE_CRON[schedule as LoadPreset] ?? schedule;
+/** The preset a stored cron came from, else the cron itself. */
+export const loadPresetOf = (cron: string | null) =>
+  Object.entries(SCHEDULE_CRON).find(([, stored]) => stored === cron)?.[0] ?? cron;
 /** Poll-CDC: dense Temporal tick (UTC), same cursor window as incremental — not log CDC. */
 const CDC_SCHEDULE_CRON = '*/1 * * * *';
 const JOB_MODE: Partial<Record<JobMethod, 'full' | 'incremental' | 'cdc'>> = {
@@ -1966,7 +1984,7 @@ export const createJob = (
         mode,
         source_object: candidate.source_object,
         cursor_column: cursorModes(body.method) ? body.cursor_column : null,
-        schedule_cron: mode === 'cdc' ? CDC_SCHEDULE_CRON : SCHEDULE_CRON[body.schedule],
+        schedule_cron: mode === 'cdc' ? CDC_SCHEDULE_CRON : cronOf(body.schedule),
         freshness_sla: `PT${body.freshness_sla_hours}H`,
         retry_policy: body.retry,
         on_schema_change: body.on_schema_change,
@@ -1977,23 +1995,36 @@ export const createJob = (
   );
 };
 
-/** "Nạp dữ liệu" at connect step 5: how every chosen table of an ingest source is loaded. */
+/** "Nạp dữ liệu" at connect step 5: how every chosen table of an ingest source is loaded. Null
+ *  leaves each job there is with its own setting; a new one takes the default. */
 export interface LoadPlan {
   method: 'incremental' | 'full';
-  schedule: NewJob['schedule'];
-  freshness_sla_hours: number;
-  on_schema_change: 'pause_and_ask' | 'continue_and_notify';
+  schedule: NewJob['schedule'] | null;
+  freshness_sla_hours: number | null;
+  on_schema_change: NewJob['on_schema_change'] | null;
   /** A table's own choice: a cursor column, or null for the whole table; absent → `method`'s. */
   cursors: Record<string, string | null>;
 }
 
-export const DEFAULT_LOAD_PLAN: LoadPlan = {
+export const DEFAULT_LOAD_PLAN = {
   method: 'incremental',
   schedule: 'every_2h_daytime',
   freshness_sla_hours: 4,
   on_schema_change: 'pause_and_ask',
   cursors: {},
-};
+} satisfies LoadPlan;
+
+/** The column a table is loaded by under the plan, null for the whole table. */
+export const cursorFor = (
+  plan: LoadPlan,
+  table: { name: string; dataset_id?: string },
+  columns: Record<string, string[]>,
+) =>
+  table.name in plan.cursors
+    ? plan.cursors[table.name]
+    : plan.method === 'incremental'
+      ? (columns[table.dataset_id ?? '']?.[0] ?? null)
+      : null;
 
 /** The columns each scanned table offers as its incremental cursor, best first (DF-13). */
 export const listCursorColumns = async (datasetIds: string[]) =>
@@ -2015,6 +2046,27 @@ interface LoadTarget {
   data_space_id: string;
   cursor_column: string | null;
 }
+
+export const createLoadJob = (sourceId: string, target: LoadTarget, plan: LoadPlan) =>
+  createJob(
+    {
+      dataset_id: target.dataset_id,
+      method: target.cursor_column ? 'incremental' : 'schedule',
+      cursor_column: target.cursor_column,
+      schedule: plan.schedule ?? DEFAULT_LOAD_PLAN.schedule,
+      freshness_sla_hours: plan.freshness_sla_hours ?? DEFAULT_LOAD_PLAN.freshness_sla_hours,
+      retry: 'backoff_3',
+      no_overlap: true,
+      on_schema_change: plan.on_schema_change ?? DEFAULT_LOAD_PLAN.on_schema_change,
+      on_invalid_record: 'quarantine_30d',
+    },
+    {
+      source_id: sourceId,
+      source_object: target.table,
+      table_name: target.table.split('.').pop() ?? target.table,
+    },
+    target.data_space_id,
+  );
 
 /**
  * One load job per (table, Data Space); worker-ingest runs a job's first load when it is made.
@@ -2043,25 +2095,7 @@ export async function startLoadJobs(sourceId: string, targets: LoadTarget[], pla
   for (const t of targets) {
     if (existing.has(`${t.data_space_id}|${t.table}`)) continue;
     try {
-      await createJob(
-        {
-          dataset_id: t.dataset_id,
-          method: t.cursor_column ? 'incremental' : 'schedule',
-          cursor_column: t.cursor_column,
-          schedule: plan.schedule,
-          freshness_sla_hours: plan.freshness_sla_hours,
-          retry: 'backoff_3',
-          no_overlap: true,
-          on_schema_change: plan.on_schema_change,
-          on_invalid_record: 'quarantine_30d',
-        },
-        {
-          source_id: sourceId,
-          source_object: t.table,
-          table_name: t.table.split('.').pop() ?? t.table,
-        },
-        t.data_space_id,
-      );
+      await createLoadJob(sourceId, t, plan);
       created += 1;
     } catch (e) {
       failed.push({ ...t, message: e instanceof Error ? e.message : String(e) });
