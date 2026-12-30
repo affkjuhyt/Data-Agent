@@ -27,7 +27,7 @@ from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import pipeline as pl
-from libs.dataagent_db.policies import Policy, PolicyInForce, policies_in_force
+from libs.dataagent_db.policies import Policy, PolicyInForce, mask_of, policies_in_force
 from libs.sql_guard import SqlRejected
 
 
@@ -410,10 +410,9 @@ def rewrite_column_policies(
                     masked_at_home.add((policy.dataset_id, name))
                 elif (policy.dataset_id, name) in masked_at_home:
                     continue
-                previous = masks.setdefault(policy.dataset_id, {}).get(name)
-                if previous is not None and previous != policy.mask_method:
+                method = mask_of(policy, name)
+                if masks.setdefault(policy.dataset_id, {}).setdefault(name, method) != method:
                     raise OutOfScope(f"conflicting masks for column {name}")
-                masks[policy.dataset_id][name] = str(policy.mask_method)
     covered = [d for d in datasets if d.id in hidden or d.id in masks]
     if not covered:
         return sql
@@ -589,15 +588,14 @@ def apply_output_policies(
         if policy.kind == "column":
             hidden.update(str(column).lower() for column in policy.columns or [])
         elif policy.kind == "mask":
-            method = policy.mask_method
-            if method not in {"hash", "partial", "last4", "null"}:
+            if policy.mask_method not in {"hash", "partial", "last4", "null"}:
                 raise OutOfScope(f"unsupported mask method for access policy {policy.name}")
             for column in policy.columns or []:
-                key = str(column).lower()
+                key, wanted = str(column).lower(), mask_of(policy, column)
                 previous = masks.get(key)
-                if previous is not None and previous != method:
+                if previous is not None and previous != wanted:
                     raise OutOfScope(f"conflicting masks for result column {column}")
-                masks[key] = method
+                masks[key] = wanted
     keep = [
         index
         for index, column in enumerate(columns)

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, governance, org
-from libs.dataagent_db.policies import PolicyInForce, policies_in_force
+from libs.dataagent_db.policies import PolicyInForce, mask_of, policies_in_force
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentPrincipal, Principal
@@ -981,7 +981,7 @@ async def simulate_permissions(
                     hidden.update(p.columns or [])
                 elif p.kind == "mask" and p.mask_method:
                     for c in p.columns or []:
-                        masked.setdefault(c, p.mask_method)
+                        masked.setdefault(c, mask_of(p, c))
                 elif p.kind == "row" and p.condition_expr:
                     conditions.append(
                         _bind_user(p.condition_expr, user) if user else p.condition_expr

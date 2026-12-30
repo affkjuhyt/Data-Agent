@@ -29,6 +29,7 @@ from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
 from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.dataagent_db.owners import source_owner
+from libs.dataagent_db.policies import AWAITING_SCAN
 from libs.source_drivers import registry
 from services.worker_ingest.secrets import Credentials, Reader, SecretUnavailable
 
@@ -625,10 +626,6 @@ def _table_name(job: ingest.IngestionJob) -> str:
     return f"ingest_{stem}_{job.id.hex[:8]}"
 
 
-# A copy's column no scan has seen yet: masked until one labels it (fail closed).
-_AWAITING_SCAN = {"awaiting_scan": True}
-
-
 def _copied(row: Any, *fields: str) -> dict[str, Any]:
     """The fields of a scanned row that are set, for its loaded copy to start from."""
     if row is None:
@@ -639,7 +636,7 @@ def _copied(row: Any, *fields: str) -> dict[str, Any]:
 def _take_labels(copy: catalog.ColumnMeta, scanned: catalog.ColumnMeta) -> None:
     """Adds to the copy's column the labels its scanned column has and it lacks, removing none:
     a column masked on the table is masked on its copy, however late it was labelled."""
-    if copy.pii_evidence == _AWAITING_SCAN or (
+    if copy.pii_evidence == AWAITING_SCAN or (
         scanned.pii_label is not None and not copy.pii_confirmed
     ):
         copy.pii_label = scanned.pii_label
@@ -1342,7 +1339,7 @@ async def handle(event: Event) -> None:
                     if column["label"] in scanned_columns:
                         _take_labels(meta, scanned_columns[column["label"]])
                     elif scanned is not None:
-                        meta.pii_label, meta.pii_evidence = "other", _AWAITING_SCAN
+                        meta.pii_label, meta.pii_evidence = "other", AWAITING_SCAN
                     if meta.display_name is None and column["label"] != column["name"]:
                         meta.display_name = column["label"]
                     session.add(meta)

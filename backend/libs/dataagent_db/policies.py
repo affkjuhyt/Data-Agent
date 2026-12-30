@@ -24,6 +24,10 @@ from sqlalchemy.sql import ColumnElement
 from libs.dataagent_db.models import catalog, governance
 from libs.tabular import physical_name
 
+# column_meta.pii_evidence of a loaded copy's column no scan has seen yet: withheld until one
+# labels it (fail closed). worker-ingest writes it, and the first load after the scan clears it.
+AWAITING_SCAN = {"awaiting_scan": True}
+
 
 class _Views(DeclarativeBase):
     """Apart from Base, whose tables are the generated ones."""
@@ -51,6 +55,8 @@ class PolicyInForce(_Views):
     from_dataset_id: Mapped[uuid.UUID]
     # Set in the Data Space of the table's source: its mask wins over one set elsewhere.
     from_home: Mapped[bool]
+    # Among `columns`, lower case: those no scan has seen yet (_columns_of).
+    unscanned = frozenset[str]()
 
 
 Policy = governance.AccessPolicy | PolicyInForce
@@ -59,40 +65,71 @@ Policy = governance.AccessPolicy | PolicyInForce
 async def policies_in_force(
     session: AsyncSession, *where: ColumnElement[bool]
 ) -> list[PolicyInForce]:
-    """The active policies `where` picks, the source Data Space's first, their columns named as the
-    dataset read names them. `session`'s role reads governance and catalog."""
+    """The active policies among policies_held."""
+    return await policies_held(session, PolicyInForce.status == "active", *where)
+
+
+async def policies_held(session: AsyncSession, *where: ColumnElement[bool]) -> list[PolicyInForce]:
+    """The draft and active policies `where` picks, the source Data Space's first, their columns
+    named as the dataset read names them. `session`'s role reads governance and catalog.
+
+    A column a load brought before any scan saw it may be a covered one under a new name, so every
+    column and mask policy of the table covers it too, unless one names it."""
     found = list(
         (
             await session.scalars(
                 select(PolicyInForce)
-                .where(PolicyInForce.status == "active", *where)
+                .where(*where)
                 .order_by(PolicyInForce.from_home.desc(), PolicyInForce.id)
+                # Read twice in a session, the columns added below would pass for the policy's own.
+                .execution_options(populate_existing=True)
             )
         ).all()
     )
-    elsewhere = [p for p in found if p.columns and p.from_dataset_id != p.dataset_id]
-    if elsewhere:
-        names = await _column_names(
-            session, {i for p in elsewhere for i in (p.dataset_id, p.from_dataset_id)}
-        )
-        for p in elsewhere:
-            named = _as_named(p.columns or [], names[p.from_dataset_id], names[p.dataset_id])
-            set_committed_value(p, "columns", named)
+    covering = [p for p in found if p.columns]
+    if not covering:
+        return found
+    names, unscanned = await _columns_of(
+        session, {i for p in covering for i in (p.dataset_id, p.from_dataset_id)}
+    )
+    named: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for p in covering:
+        columns = list(p.columns or [])
+        if p.from_dataset_id != p.dataset_id:
+            columns = _as_named(columns, names[p.from_dataset_id], names[p.dataset_id])
+            set_committed_value(p, "columns", columns)
+        named[p.dataset_id].update(c.lower() for c in columns)
+    for p in covering:
+        added = [c for c in unscanned[p.dataset_id] if c.lower() not in named[p.dataset_id]]
+        p.unscanned = frozenset(c.lower() for c in added)
+        set_committed_value(p, "columns", [*(p.columns or []), *added])
     return found
 
 
-async def _column_names(
+def mask_of(policy: Policy, column: str) -> str:
+    """How a mask policy masks one of its columns. An unscanned one is blanked: the policy's method
+    was chosen for another column, and two policies on the table would not agree on one."""
+    if isinstance(policy, PolicyInForce) and column.lower() in policy.unscanned:
+        return "null"
+    return str(policy.mask_method)
+
+
+async def _columns_of(
     session: AsyncSession, dataset_ids: set[uuid.UUID]
-) -> dict[uuid.UUID, list[str]]:
+) -> tuple[dict[uuid.UUID, list[str]], dict[uuid.UUID, list[str]]]:
+    """The columns of each dataset, and those of them no scan has seen yet."""
     meta = catalog.ColumnMeta
     names: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for dataset_id, name in await session.execute(
-        select(meta.dataset_id, meta.name)
+    unscanned: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for dataset_id, name, evidence in await session.execute(
+        select(meta.dataset_id, meta.name, meta.pii_evidence)
         .where(meta.dataset_id.in_(dataset_ids), meta.removed_in_version.is_(None))
         .order_by(meta.dataset_id, meta.ordinal)
     ):
         names[dataset_id].append(name)
-    return names
+        if evidence == AWAITING_SCAN:
+            unscanned[dataset_id].append(name)
+    return names, unscanned
 
 
 def _numbered(source: str, loaded: str) -> bool:

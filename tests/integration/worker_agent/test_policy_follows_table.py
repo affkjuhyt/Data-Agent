@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
-from libs.dataagent_db.policies import PolicyInForce
+from libs.dataagent_db.policies import PolicyInForce, mask_of, policies_in_force
 from services.worker_agent import schema_changes
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.secrets import StaticReader
@@ -60,6 +60,12 @@ class Shared:
     datasets: dict[str, uuid.UUID]
 
     def policy(self, where: str, kind: str, **values: Any) -> uuid.UUID:
+        active = {
+            "status": "active",
+            "simulated_at": "2026-12-30T08:00:00Z",
+            "activated_at": "2026-12-30T09:00:00Z",
+            "activated_by": self.user,
+        }
         return self.seed.row(
             "governance.access_policy",
             org_id=self.org,
@@ -68,16 +74,12 @@ class Shared:
             name=f"{kind} {where}",
             kind=kind,
             applies_to=json.dumps({}),
-            status="active",
-            simulated_at="2026-12-30T08:00:00Z",
-            activated_at="2026-12-30T09:00:00Z",
-            activated_by=self.user,
-            **values,
+            **(active | values if values.get("status") != "draft" else values),
         )
 
-    async def sql(self, space: str, sql: str) -> Any:
+    async def sql(self, space: str, sql: str, source: catalog.Source | None = None) -> Any:
         async with scoped_session("svc_query", self.org, self.user) as session:
-            source = await session.scalar(
+            source = source or await session.scalar(
                 select(catalog.Source).where(catalog.Source.id == self.source)
             )
         assert source is not None
@@ -199,6 +201,34 @@ async def test_a_renamed_column_is_covered_by_the_policies_of_every_data_space(
         local: ["so_dt", "Điện thoại"],
         unrelated: ["luong"],
     }
+
+
+async def test_a_column_no_scan_has_seen_is_withheld_while_its_table_has_a_policy(
+    shared: Shared,
+) -> None:
+    copy = shared.datasets["here copy"]
+
+    def seen_by_a_scan(seen: bool) -> None:
+        with shared.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.column_meta SET pii_evidence = %s WHERE dataset_id = %s"
+                " AND name = 'luong'",
+                (None if seen else json.dumps({"awaiting_scan": True}), str(copy)),
+            )
+
+    seen_by_a_scan(False)
+    assert [r[3] for r in (await shared.read("here copy"))[1]] == [10, 20]
+    # Two methods on the table: the unscanned column takes neither, so they do not conflict on it.
+    shared.policy("home scan", "mask", columns=["Số ĐT"], mask_method="last4")
+    shared.policy("home scan", "mask", columns=["ten"], mask_method="partial")
+    assert (await shared.read("here copy"))[1][0] == ["****4567", "An***", "Bắc", None]
+    assert (await shared.read("here scan"))[1][0][3] == 10
+    async with scoped_session("svc_query", shared.org, shared.user) as session:
+        for _ in range(2):  # an agent and its owner are read in one session
+            held = await policies_in_force(session, PolicyInForce.dataset_id == copy)
+            assert {mask_of(p, "luong") for p in held} == {"null"}
+    seen_by_a_scan(True)
+    assert (await shared.read("here copy"))[1][0][3] == 10
 
 
 async def test_a_condition_the_copys_dialect_cannot_read_refuses_the_query(shared: Shared) -> None:
