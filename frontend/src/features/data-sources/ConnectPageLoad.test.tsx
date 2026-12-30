@@ -1,5 +1,5 @@
 /**
- * Connect step 5 in ingest mode: "Lưu và bắt đầu" makes one load job per chosen table in the Data
+ * Thêm nguồn, step 5 in ingest mode: "Lưu và bắt đầu" makes one load job per chosen table in the Data
  * Space it is assigned to, with the cursor, schedule, lag and schema-change choice of the step,
  * and skips a table that already has its job there (a flow resumed after a reload mid-save).
  */
@@ -11,7 +11,7 @@ import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import ConnectPage from './ConnectPage';
 
-const app = vi.hoisted(() => ({ navigate: vi.fn(), routeId: 'oracle' as string | undefined }));
+const app = vi.hoisted(() => ({ navigate: vi.fn(), routeId: 'conn-card' as string | undefined }));
 vi.mock('../../AppStateContext', () => ({ useAppState: () => app }));
 
 const SPACE = 'ds-rui-ro-tin-dung';
@@ -69,10 +69,8 @@ it('saves an ingest source with one load job per table, skipping one already mad
       <ConnectPage />
     </ToastProvider>,
   );
-  await screen.findByRole('heading', { name: 'Kết nối Oracle' });
-  fireEvent.change(screen.getByLabelText('Tên hiển thị'), { target: { value: 'Thẻ' } });
-  fireEvent.change(screen.getByLabelText('Máy chủ'), { target: { value: 'card-db.noibo' } });
-  fireEvent.change(screen.getByLabelText('Tài khoản'), { target: { value: 'agent_ro' } });
+  await screen.findByRole('heading', { name: 'Thêm nguồn' });
+  fireEvent.change(screen.getByLabelText('Tên nguồn'), { target: { value: 'Thẻ' } });
   const check = screen.getByRole('button', { name: 'Kiểm tra' });
   await waitFor(() => expect(check).not.toHaveAttribute('aria-disabled', 'true'));
   fireEvent.click(check);

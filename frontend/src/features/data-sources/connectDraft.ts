@@ -1,11 +1,13 @@
-import { DEFAULT_LOAD_PLAN, type LoadPlan, type SourceRow } from '../../lib/v1/sources';
-import type { TypedConnection } from './ConnectionFields';
-import type { SourceChoice } from './ConnectionStep';
+import {
+  DEFAULT_LOAD_PLAN,
+  type LoadPlan,
+  type NewSource,
+  type SourceRow,
+} from '../../lib/v1/sources';
 
 /*
- * The connect flow kept across a reload or a detour, in this tab only (sessionStorage): the step,
- * the connection and source it made and the choices so far. Never the password: after a reload it is
- * typed again or, for a connection already made, left as stored.
+ * "Thêm nguồn" kept across a reload or a detour, in this tab only (sessionStorage), per connection:
+ * the step, the source it made and the choices so far.
  */
 export type DraftStep = 2 | 3 | 4 | 5;
 
@@ -13,12 +15,12 @@ export type DraftStep = 2 | 3 | 4 | 5;
  *  settings (the api's tables[] repeats the name once per space), and the person in charge. */
 export type TableAssignment = { data_space_ids: string[]; owner_id: string };
 
+/** Step 2: the source's name and how it reads. */
+export type SourceChoice = { name: string; mode: NewSource['mode'] };
+
 type ConnectDraft = {
   step: DraftStep;
   choice: SourceChoice;
-  /** The connection this flow made, and before that what was typed for it. */
-  madeId: string | null;
-  typed?: TypedConnection;
   sourceId: string | null;
   /** Null: the engine's default schema. */
   schemas: string[] | null;
@@ -34,42 +36,35 @@ export const DEFAULT_SCHEDULE = {
   profiling: 'weekly_sun_0300',
 };
 
-const key = (connector: string) => `connect-draft:${connector}`;
+const key = (connectionId: string) => `connect-draft:${connectionId}`;
 
-export function readDraft(connector: string): ConnectDraft | null {
+export function readDraft(connectionId: string): ConnectDraft | null {
   try {
-    const saved = window.sessionStorage.getItem(key(connector));
+    const saved = window.sessionStorage.getItem(key(connectionId));
     const draft = saved ? (JSON.parse(saved) as Partial<ConnectDraft>) : null;
-    // One kept by an earlier version of the flow has no choice of connection: start over.
-    return draft?.choice ? (draft as ConnectDraft) : null;
+    return draft?.choice && draft.step ? (draft as ConnectDraft) : null;
   } catch {
     return null;
   }
 }
 
-export function writeDraft(connector: string, draft: ConnectDraft) {
+export function writeDraft(connectionId: string, draft: ConnectDraft) {
   try {
-    window.sessionStorage.setItem(key(connector), JSON.stringify(draft));
+    window.sessionStorage.setItem(key(connectionId), JSON.stringify(draft));
   } catch {
     // A full or refused storage only loses the resume, never the flow itself.
   }
 }
 
-export function clearDraft(connector: string) {
-  window.sessionStorage.removeItem(key(connector));
+export function clearDraft(connectionId: string) {
+  window.sessionStorage.removeItem(key(connectionId));
 }
 
 /** Opens the flow again on a source made earlier, at its test: the step after which it stopped. */
-export function resumeDraft(source: SourceRow) {
-  writeDraft(source.connector, {
+export function resumeDraft(connectionId: string, source: SourceRow) {
+  writeDraft(connectionId, {
     step: 3,
-    choice: {
-      name: source.name,
-      mode: source.mode,
-      way: 'existing',
-      existingId: source.connection_id,
-    },
-    madeId: null,
+    choice: { name: source.name, mode: source.mode },
     sourceId: source.id,
     schemas: source.scan_schemas.length > 0 ? source.scan_schemas : null,
     chosen: [],

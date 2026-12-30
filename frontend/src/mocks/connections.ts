@@ -105,7 +105,7 @@ export function createConnectionsHandlers() {
   // database's account may write until it is tested a second time.
   const writers = new Set<string>();
   const settle = (c: Wire) => {
-    const refused = c.id.startsWith('conn-new') && c.host === 'card-db.noibo' && !writers.has(c.id);
+    const refused = c.host === 'card-db.noibo' && !writers.has(c.id);
     if (refused) writers.add(c.id);
     Object.assign(c, {
       status: refused ? 'failed' : 'ok',

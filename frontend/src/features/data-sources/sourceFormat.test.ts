@@ -37,7 +37,7 @@ describe('sourceFormat', () => {
   });
 
   it('summarises sources and jobs', () => {
-    expect(sourcesSummary(sourceRowsFixture())).toBe('12 nguồn, 11 đúng lịch, 1 cần sửa');
+    expect(sourcesSummary(sourceRowsFixture())).toBe('12 nguồn, 10 đang hoạt động, 1 cần sửa');
     const job = (status: IngestionJob['status'], late = false) =>
       ({ status, late }) as IngestionJob;
     expect(

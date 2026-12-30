@@ -50,6 +50,7 @@ const ALIAS: Record<string, { area: AreaId; page?: string }> = {
   'Thông báo': { area: 'account', page: 'NOTIFICATIONS' },
   'Phím tắt': { area: 'account', page: 'SHORTCUTS' },
   'So sánh': { area: 'data', page: 'COMPARE' },
+  'Kết nối': { area: 'data', page: 'CONNECTIONS' },
 };
 for (const [label, target] of Object.entries(ALIAS)) TARGET.set(label, target);
 

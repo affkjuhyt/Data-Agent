@@ -1,38 +1,39 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
-import { LinkButton } from '../../components/shell/AppLink';
+import { AppLink } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
-import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ManagePage } from '../../design-system/ManagePage';
 import type { MenuEntry } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
+import { Tabs } from '../../design-system/Tabs';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { useBulkAction } from '../../design-system/useBulkAction';
 import {
   checkFailed,
   deleteSource,
-  listConnectors,
   listSourceRows,
   patchSource,
   testSource,
   type SourceRow,
 } from '../../lib/v1/sources';
+import { listConnections } from '../../lib/v1/connections';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { ConnectorIcon } from './ConnectorPicker';
-import { DataDoors } from './DataDoors';
+import { ConnectorIcon } from './ConnectorIcon';
 import { SourceEditDialog } from './SourceEditDialog';
 import { SourceInspector } from './SourceInspector';
-import { offerable } from './sourceDoors';
+import { doorOf } from './sourceDoors';
 import {
   dataSpacesText,
   freshnessText,
+  modeLabel,
   readMode,
   sourceTone,
   sourcesSummary,
+  splitStatus,
 } from './sourceFormat';
 
 const STATE_OF_TONE: Record<ReturnType<typeof sourceTone>, string> = {
@@ -43,20 +44,40 @@ const STATE_OF_TONE: Record<ReturnType<typeof sourceTone>, string> = {
   idle: 'Tạm dừng hoặc nháp',
 };
 
-/** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
+const NEEDS_FIX = STATE_OF_TONE.error;
+
+/** How a source is read: through a connection, a file or a REST API; the tabs over the table. */
+const WAYS = [
+  { value: 'all', label: 'Tất cả' },
+  { value: 'warehouse', label: 'Cơ sở dữ liệu' },
+  { value: 'file', label: 'Tệp' },
+  { value: 'api', label: 'REST API' },
+] as const;
+type Way = (typeof WAYS)[number]['value'];
+const wayOf = (search: string): Way =>
+  WAYS.find((way) => way.value === new URLSearchParams(search).get('loai'))?.value ?? 'all';
+const readsBy = (source: SourceRow, way: Way) => way === 'all' || doorOf(source.connector) === way;
+
 const KEPT =
   'Agent không dùng bảng của nguồn này để trả lời nữa. Dữ liệu đã nạp, câu trả lời cũ và lịch sử giữ nguyên.';
 
+/** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
 export default function SourcesPage() {
-  const { navigate } = useAppState();
+  const { navigate, searchStr } = useAppState();
   const toast = useToast();
   const sources = useV1(['listSourceRows'], listSourceRows);
-  const connectors = useV1(['listConnectors'], listConnectors);
+  const connections = useV1(['listConnections'], listConnections);
+  const connectionName = useMemo(
+    () => new Map((connections.data?.items ?? []).map((c) => [c.id, c.name])),
+    [connections.data],
+  );
   const [openId, setOpenId] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   // The archive is its own list: an archived source reads nothing and is only restored.
   const [archiveShown, setArchiveShown] = useState(false);
+  // The archive has no tabs, so it lists every way of reading.
+  const way = archiveShown ? 'all' : wayOf(searchStr);
+  const inWay = useCallback((s: SourceRow) => readsBy(s, way), [way]);
 
   const all = sources.data?.items ?? [];
   const archivedCount = all.filter((s) => s.status === 'archived').length;
@@ -64,25 +85,35 @@ export default function SourcesPage() {
     () => (sources.data?.items ?? []).filter((s) => (s.status === 'archived') === archiveShown),
     [sources.data, archiveShown],
   );
-  const doors = (connectors.data?.items ?? []).filter(offerable);
-  const openDoor = (target: { page: string; id?: string }) => {
-    setAddOpen(false);
-    navigate('data', target.page, target.id);
-  };
+  const add = () => navigate('data', 'CONNECT');
+  const via = (s: SourceRow) => (s.connection_id && connectionName.get(s.connection_id)) || '';
   const view = useTableView(items, {
-    search: (s) => `${s.name} ${s.endpoint} ${s.connector_label} ${s.connector}`,
+    search: (s) => `${s.name} ${s.endpoint} ${s.connector_label} ${s.connector} ${via(s)}`,
+    predicate: inWay,
     filters: [
-      { id: 'connector', label: 'Loại kết nối', value: (s) => s.connector_label },
+      ...(way === 'warehouse' ? [{ id: 'connection', label: 'Kết nối', value: via }] : []),
       { id: 'mode', label: 'Cách đọc', value: readMode },
       { id: 'status', label: 'Trạng thái', value: (s) => STATE_OF_TONE[sourceTone(s)] },
     ],
     sorts: [
       { id: 'name', value: (s) => s.name },
-      { id: 'connector', value: (s) => s.connector_label },
       { id: 'status', value: (s) => s.status_label },
     ],
     url: true,
   });
+  const setWay = (next: Way) => {
+    // The Kết nối facet exists on the database tab only: elsewhere it would filter unseen.
+    for (const name of view.facet.connection ?? []) view.toggleFacet('connection', name);
+    navigate('data', 'SOURCES', undefined, {
+      query: { loai: next === 'all' ? '' : next, 'f.connection': '' },
+      replace: true,
+    });
+  };
+  const waysCount = (value: Way) => items.filter((s) => readsBy(s, value)).length;
+  const broken = archiveShown
+    ? 0
+    : items.filter((s) => inWay(s) && sourceTone(s) === 'error').length;
+  const brokenShown = view.facet.status?.has(NEEDS_FIX) ?? false;
 
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
     invalidates: [['listSourceRows'], ['getSource']],
@@ -183,7 +214,7 @@ export default function SourcesPage() {
       <PageHeader
         bordered
         kind="source"
-        breadcrumb={['Dữ liệu', 'Nguồn']}
+        breadcrumb={['Dữ liệu', 'Nguồn dữ liệu']}
         title="Nguồn dữ liệu"
         description={
           !sources.data
@@ -195,22 +226,55 @@ export default function SourcesPage() {
               : `${sourcesSummary(items)}, tài khoản chỉ đọc.`
         }
         actions={
-          <>
-            {(archiveShown || archivedCount > 0) && (
-              <Button kind="ghost" onClick={() => setArchiveShown((shown) => !shown)}>
-                {archiveShown ? 'Nguồn đang dùng' : `Đã lưu trữ (${archivedCount})`}
-              </Button>
-            )}
-            <LinkButton area="data" page="UPLOAD" kind="ghost">
-              Tải tệp
-            </LinkButton>
-          </>
+          (archiveShown || archivedCount > 0) && (
+            <Button kind="ghost" onClick={() => setArchiveShown((shown) => !shown)}>
+              {archiveShown ? 'Nguồn đang dùng' : `Đã lưu trữ (${archivedCount})`}
+            </Button>
+          )
         }
       />
+      {broken > 0 && (
+        <div className="px-da-3xl pt-da-lg">
+          <Notice
+            tone="error"
+            action={
+              <Button
+                kind="secondary"
+                size="sm"
+                onClick={() => view.toggleFacet('status', NEEDS_FIX)}
+              >
+                {brokenShown ? 'Xem mọi nguồn' : 'Chỉ xem nguồn cần sửa'}
+              </Button>
+            }
+          >
+            {broken} nguồn cần sửa: câu trả lời dùng bảng của các nguồn này có thể dùng dữ liệu cũ.
+          </Notice>
+        </div>
+      )}
+      {!archiveShown && (
+        <Tabs
+          label="Xem nguồn theo cách đọc"
+          className="px-da-3xl"
+          value={way}
+          onChange={setWay}
+          items={WAYS.map((w) => ({ ...w, count: waysCount(w.value) }))}
+        />
+      )}
       <ManagePage
         view={view}
         noun="nguồn"
-        searchPlaceholder="Tìm tên nguồn, máy chủ hoặc loại kết nối"
+        searchPlaceholder="Tìm nguồn, kết nối, máy chủ"
+        toolbar={
+          way === 'warehouse' && (
+            <AppLink
+              area="data"
+              page="CONNECTIONS"
+              className="text-[13px] underline underline-offset-2"
+            >
+              Quản lý {connectionName.size} kết nối
+            </AppLink>
+          )
+        }
         rowKey={(s) => s.id}
         rowLabel={(s) => s.name}
         loading={sources.loading && !sources.data}
@@ -243,18 +307,22 @@ export default function SourcesPage() {
               />
             </div>
           ) : (
-            <div className="flex flex-col gap-4 px-6 py-6">
+            <div className="px-6 py-6">
               <EmptyState
                 icon="database"
                 title="Chưa có dữ liệu để hỏi"
-                description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
+                description="Thêm một nguồn: cơ sở dữ liệu qua kết nối, tệp CSV/Excel hoặc REST API."
+                action={
+                  <Button kind="primary" onClick={add}>
+                    Thêm nguồn
+                  </Button>
+                }
               />
-              <DataDoors connectors={doors} onOpen={openDoor} />
             </div>
           )
         }
-        onCreate={() => setAddOpen(true)}
-        createLabel="Kết nối nguồn"
+        onCreate={add}
+        createLabel="Thêm nguồn"
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
         rowActions={archiveShown ? archivedActions : rowActions}
@@ -292,22 +360,25 @@ export default function SourcesPage() {
             header: 'Nguồn',
             className: 'max-w-[360px]',
             cell: (s) => (
-              <div className="flex min-w-0 flex-col" title={s.endpoint}>
+              <div className="flex min-w-0 flex-col gap-1" title={s.endpoint}>
                 <span className="font-medium">{s.name}</span>
-                <span className="truncate font-mono text-[12px] text-muted-foreground">
-                  {s.endpoint}
+                <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <ConnectorIcon code={s.connector} size={24} />
+                  <span className="whitespace-nowrap">{s.connector_label} ·</span>
+                  {via(s) ? (
+                    <AppLink
+                      area="data"
+                      page="CONNECTIONS"
+                      id={s.connection_id!}
+                      className="truncate underline-offset-2 hover:underline"
+                    >
+                      qua kết nối {via(s)}
+                    </AppLink>
+                  ) : (
+                    <span className="truncate font-mono">{s.endpoint}</span>
+                  )}
                 </span>
               </div>
-            ),
-          },
-          {
-            id: 'connector',
-            header: 'Loại kết nối',
-            cell: (s) => (
-              <span className="inline-flex items-center gap-2">
-                <ConnectorIcon code={s.connector} size={24} />
-                {s.connector_label}
-              </span>
             ),
           },
           {
@@ -315,10 +386,7 @@ export default function SourcesPage() {
             className: 'whitespace-nowrap',
             cell: (s) => (
               <div className="flex flex-col">
-                <span>
-                  {readMode(s)}
-                  {s.mode !== 'federated' && s.refresh_text ? `, ${s.refresh_text}` : ''}
-                </span>
+                <span>{modeLabel(s)}</span>
                 <span className="text-[12px] text-muted-foreground">{freshnessText(s)}</span>
               </div>
             ),
@@ -327,7 +395,18 @@ export default function SourcesPage() {
           {
             id: 'status',
             header: 'Trạng thái',
-            cell: (s) => <StatusChip tone={sourceTone(s)}>{s.status_label}</StatusChip>,
+            className: 'max-w-[280px]',
+            cell: (s) => {
+              const { state, reason } = splitStatus(s.status_label);
+              return (
+                <div className="flex min-w-0 flex-col items-start gap-1" title={reason}>
+                  <StatusChip tone={sourceTone(s)}>{state}</StatusChip>
+                  {reason && (
+                    <span className="line-clamp-2 text-[12px] text-muted-foreground">{reason}</span>
+                  )}
+                </div>
+              );
+            },
           },
         ]}
         detail={
@@ -341,15 +420,6 @@ export default function SourcesPage() {
           )
         }
       />
-      <Dialog
-        open={addOpen}
-        title="Kết nối nguồn"
-        description="Chọn cách đọc. Chỉ những cách sản phẩm đọc được."
-        size="md"
-        onClose={() => setAddOpen(false)}
-      >
-        <DataDoors connectors={doors} onOpen={openDoor} />
-      </Dialog>
       {editing && <SourceEditDialog source={editing} onClose={() => setEditing(null)} />}
       {archive.dialog}
       {remove.dialog}

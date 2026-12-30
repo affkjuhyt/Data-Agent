@@ -27,7 +27,7 @@ type Schemas = components['schemas'];
  * The four steps on top; the body of "Agent đầu tiên" as drawn: the built-in templates, the
  * first one selected, and "Chạy thử <agent>" which creates it and starts a test run.
  * The other steps have no frame: their body points to the screen that already does the work
- * (Kết nối nguồn, Người dùng & vai trò). "Bỏ qua, làm sau" records the skip on the server.
+ * (Thêm nguồn, Người dùng & vai trò). "Bỏ qua, làm sau" records the skip on the server.
  */
 interface OnboardingExit {
   area: AreaId;
@@ -44,9 +44,9 @@ const ELSEWHERE: Partial<
     cta: 'Mở Data Space',
   },
   sources: {
-    text: 'Nguồn dữ liệu kết nối ở màn Kết nối nguồn; hệ thống kiểm tra và chỉ đọc.',
+    text: 'Nguồn dữ liệu thêm ở màn Thêm nguồn; hệ thống kiểm tra và chỉ đọc.',
     exit: { area: 'data', page: 'CONNECT' },
-    cta: 'Mở Kết nối nguồn',
+    cta: 'Mở Thêm nguồn',
   },
   invite: {
     text: 'Mời đồng nghiệp và gán vai trò ở màn Người dùng & vai trò.',

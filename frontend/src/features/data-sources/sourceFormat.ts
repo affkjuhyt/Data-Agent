@@ -64,13 +64,21 @@ export function dataSpacesText(source: SourceRow): string {
   return spaces.length === 1 ? spaces[0].name : `${spaces[0].name} +${spaces.length - 1}`;
 }
 
-/** "12 nguồn, 11 đúng lịch, 1 cần sửa". Drafts are not counted: they are not connected yet. */
+/** Every listed source, then how many run and how many need a fix: the numbers the table shows. */
 export function sourcesSummary(sources: SourceRow[]): string {
-  const live = sources.filter((s) => s.status !== 'draft' && s.status !== 'archived');
-  const broken = live.filter((s) => s.status === 'needs_fix').length;
-  const parts = [`${live.length} nguồn`, `${live.length - broken} đúng lịch`];
+  const running = sources.filter((s) => s.status === 'active').length;
+  const broken = sources.filter((s) => s.status === 'needs_fix').length;
+  const parts = [`${sources.length} nguồn`, `${running} đang hoạt động`];
   if (broken) parts.push(`${broken} cần sửa`);
   return parts.join(', ');
+}
+
+/** "Cần sửa, Quá hạn độ mới: …" as the chip's word and the reason drawn under it. */
+export function splitStatus(label: string): { state: string; reason: string } {
+  const cut = /, | · /.exec(label);
+  return cut
+    ? { state: label.slice(0, cut.index), reason: label.slice(cut.index + cut[0].length) }
+    : { state: label, reason: '' };
 }
 
 const METHOD: Record<IngestionJob['method'], string> = {

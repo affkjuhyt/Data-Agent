@@ -145,10 +145,14 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
       const search = new URLSearchParams(window.location.search);
-      // The request drawer and the bell belong to the page they were opened on.
+      // The request drawer, the bell and the source list's tab belong to the page they were opened on.
       search.delete('request');
       search.delete('inbox');
-      for (const [key, value] of Object.entries(options.query ?? {})) search.set(key, value);
+      search.delete('loai');
+      // An empty value takes the key out of the address.
+      for (const [key, value] of Object.entries(options.query ?? {}))
+        if (value) search.set(key, value);
+        else search.delete(key);
       const query = search.toString();
       void routerNavigate({
         href: `${routePath(moduleId, subId, page)}${query ? `?${query}` : ''}`,

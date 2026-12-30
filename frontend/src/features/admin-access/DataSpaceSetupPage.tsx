@@ -17,7 +17,7 @@ import { useV1 } from '../../lib/v1/useV1';
  */
 const STEPS: Record<SetupStepKey, { title: string; cta: string; page: string }> = {
   questions: { title: 'Câu hỏi của khách', cta: 'Thêm câu hỏi', page: 'CONTEXT_EVAL' },
-  sources: { title: 'Nguồn dữ liệu', cta: 'Kết nối nguồn', page: 'SOURCES' },
+  sources: { title: 'Nguồn dữ liệu', cta: 'Thêm nguồn', page: 'SOURCES' },
   metrics: { title: 'Chỉ số', cta: 'Duyệt chỉ số', page: 'METRIC_CATALOG' },
   eval: { title: 'Bộ đánh giá', cta: 'Chạy bộ đánh giá', page: 'CONTEXT_EVAL' },
 };

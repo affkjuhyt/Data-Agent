@@ -37,6 +37,7 @@ const SessionsPage = React.lazy(() => import('./features/sessions/SessionsPage')
 const ReportReviewPage = React.lazy(() => import('./features/sessions/ReportReviewPage'));
 const SourcesPage = React.lazy(() => import('./features/data-sources/SourcesPage'));
 const ConnectionsPage = React.lazy(() => import('./features/data-sources/ConnectionsPage'));
+const ConnectionSetupPage = React.lazy(() => import('./features/data-sources/ConnectionSetupPage'));
 const SourceDetailPage = React.lazy(() => import('./features/data-sources/SourceDetailPage'));
 const TableProfilePage = React.lazy(() => import('./features/data-sources/TableProfilePage'));
 const CatalogPage = React.lazy(() => import('./features/data/CatalogPage'));
@@ -208,6 +209,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     SOURCE: { render: () => <SourceDetailPage /> },
     // /data/connections/<id> opens one beside the list.
     CONNECTIONS: { render: () => <ConnectionsPage /> },
+    // /data/connection_setup makes a connection, /data/connection_setup/<id> edits it.
+    CONNECTION_SETUP: { render: () => <ConnectionSetupPage /> },
     TABLE: { render: () => <TableProfilePage /> },
     CATALOG: { render: () => <CatalogPage /> },
     CONNECT: { render: () => <ConnectPage /> },

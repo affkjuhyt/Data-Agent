@@ -16,7 +16,6 @@ import { useToast } from '../../design-system/Toast';
 import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDateTime, formatNumber } from '../../lib/formatVN';
 import {
-  connectionTested,
   deleteConnection,
   getConnection,
   listConnections,
@@ -24,12 +23,9 @@ import {
   type ConnectionDetail,
   type ConnectionRow,
 } from '../../lib/v1/connections';
-import { listConnectors } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CheckList } from './CheckList';
-import { ConnectionEditForm, ConnectionForm } from './ConnectionForm';
-import { ConnectorIcon } from './ConnectorPicker';
-import { doorOf } from './sourceDoors';
+import { ConnectorIcon } from './ConnectorIcon';
 import { connectionStatus } from './sourceFormat';
 
 const checkedText = (c: ConnectionRow) =>
@@ -48,18 +44,15 @@ const KIND_COLUMN = {
 
 const REFRESHED = [['listConnections'], ['getConnection'], ['listSourceRows'], ['getSource']];
 
-/** Dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
+/** Nguồn dữ liệu › Kết nối, pattern A: the addresses and accounts the database sources read through. */
 export default function ConnectionsPage() {
-  const { dataSpace, routeId } = useAppState();
+  const { dataSpace, routeId, navigate } = useAppState();
   const toast = useToast();
   const connections = useV1(['listConnections'], listConnections, {
     refetchInterval: (page) => (page?.items.some((c) => c.status === 'testing') ? 3000 : false),
   });
-  const connectors = useV1(['listConnectors'], listConnectors);
-  const kinds = (connectors.data?.items ?? []).filter((c) => c.form && doorOf(c.code));
   const [openId, setOpenId] = useState<string | null>(routeId ?? null);
   useEffect(() => setOpenId(routeId ?? null), [routeId]);
-  const [editing, setEditing] = useState<ConnectionRow | 'new' | null>(null);
 
   const items = connections.data?.items ?? [];
   // Another Data Space's shared connection is used here, and changed only there.
@@ -95,15 +88,9 @@ export default function ConnectionsPage() {
     onError: (e, c) =>
       toast({ tone: 'error', message: `Không kiểm tra được ${c.name}. ${e.message}` }),
   });
-  // The api already asked for the test of a changed address; only its result is awaited.
-  const awaitTest = useV1Mutation((c: { id: string; name: string }) => connectionTested(c.id), {
-    invalidates: REFRESHED,
-    onSuccess: tested,
-    onError: (e, c) => toast({ tone: 'error', message: `${c.name}: ${e.message}` }),
-  });
   const remove = useBulkAction({
     act: (c: ConnectionRow) => deleteConnection(c.id),
-    invalidates: [['listConnections'], ['railCounts']],
+    invalidates: [['listConnections']],
     verb: 'xoá',
     noun: 'kết nối',
     name: (c) => c.name,
@@ -113,37 +100,31 @@ export default function ConnectionsPage() {
       if (done.some((c) => c.id === openId)) setOpenId(null);
     },
   });
-  const onSaved = (saved: { id: string; name: string; status: string }) => {
-    const created = editing === 'new';
-    setEditing(null);
-    setOpenId(saved.id);
-    if (saved.status === 'testing') awaitTest.run(saved);
-    else if (created) check.run(saved);
-    else toast({ tone: 'success', message: `Đã lưu ${saved.name}.` });
-  };
-
+  const setup = (id?: string) =>
+    navigate('data', 'CONNECTION_SETUP', id, { query: { from: 'connections' } });
+  const addSource = (c: ConnectionRow): MenuEntry[] =>
+    isOwn(c) || c.status === 'ok'
+      ? [{ label: 'Thêm nguồn từ kết nối này', onSelect: () => navigate('data', 'CONNECT', c.id) }]
+      : [];
   const rowActions = (c: ConnectionRow): MenuEntry[] =>
     isOwn(c)
       ? [
-          { label: 'Sửa', onSelect: () => setEditing(c) },
+          ...addSource(c),
           { label: 'Kiểm tra', icon: 'refresh', onSelect: () => check.run(c) },
+          { label: 'Sửa', onSelect: () => setup(c.id) },
           { kind: 'separator' },
           { label: 'Xoá', danger: true, onSelect: () => remove.run([c]) },
         ]
-      : [{ label: 'Xem chi tiết', onSelect: () => setOpenId(c.id) }];
+      : [...addSource(c), { label: 'Xem chi tiết', onSelect: () => setOpenId(c.id) }];
   const open = items.find((c) => c.id === openId) ?? null;
-  const create = () => {
-    if (kinds.length > 0) return setEditing('new');
-    connectors.reload();
-    toast({ tone: 'error', message: 'Chưa đọc được các loại kết nối. Hãy thử lại sau giây lát.' });
-  };
+  const create = () => setup();
 
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
         kind="source"
-        breadcrumb={['Dữ liệu', 'Kết nối']}
+        breadcrumb={['Dữ liệu', 'Nguồn dữ liệu', 'Kết nối']}
         title="Kết nối"
         description="Địa chỉ và tài khoản chỉ đọc mà các nguồn dùng để đọc cơ sở dữ liệu."
       />
@@ -224,7 +205,7 @@ export default function ConnectionsPage() {
                   {c.name}
                   {c.shared && <Badge>Dùng chung</Badge>}
                 </span>
-                <span className="truncate font-mono text-[12px] text-muted-foreground">
+                <span className="break-all font-mono text-[12px] text-muted-foreground">
                   {c.endpoint}
                 </span>
               </div>
@@ -266,29 +247,12 @@ export default function ConnectionsPage() {
                 open.status === 'testing' || (check.pending && check.variables?.id === open.id)
               }
               onCheck={() => check.run(open)}
-              onEdit={() => setEditing(open)}
+              onEdit={() => setup(open.id)}
               onClose={() => setOpenId(null)}
             />
           )
         }
       />
-      {editing === 'new' ? (
-        <ConnectionForm
-          connection={null}
-          connectors={kinds}
-          onSaved={onSaved}
-          onClose={() => setEditing(null)}
-        />
-      ) : (
-        editing && (
-          <ConnectionEditForm
-            row={editing}
-            connectors={kinds}
-            onSaved={onSaved}
-            onClose={() => setEditing(null)}
-          />
-        )
-      )}
       {remove.dialog}
     </div>
   );

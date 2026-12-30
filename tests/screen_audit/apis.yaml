@@ -125,6 +125,8 @@ screens:
     primary_gets: ["/v1/sources/{id}"]
   data/CONNECTIONS:
     primary_gets: ["/v1/connections"]
+  data/CONNECTION_SETUP:
+    primary_gets: ["/v1/connectors"]
   data/TABLE:
     needs_id: true
     id_from: "/v1/datasets"
@@ -132,7 +134,7 @@ screens:
   data/CATALOG:
     primary_gets: ["/v1/datasets"]
   data/CONNECT:
-    primary_gets: ["/v1/sources"]
+    primary_gets: ["/v1/connections"]
   data/JOBS:
     primary_gets: ["/v1/jobs"]
   data/UPLOAD:

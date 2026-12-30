@@ -69,7 +69,7 @@ async function written<T>(send: () => Promise<T>): Promise<T> {
     if (!(error instanceof V1Error)) throw error;
     const message =
       error.status === 412
-        ? 'Người khác vừa sửa kết nối này. Đóng form và mở lại để xem bản mới.'
+        ? 'Người khác vừa sửa kết nối này. Huỷ rồi mở lại để xem bản mới.'
         : error.code === 'conflict'
           ? 'Đã có kết nối cùng tên trong Data Space này. Hãy đặt tên khác.'
           : (REFUSED[`${error.status} ${error.field}`] ?? error.message);
