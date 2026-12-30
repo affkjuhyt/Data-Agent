@@ -164,6 +164,9 @@ class JobCreate(BaseModel):
 
 class JobPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
+    # Another mode or cursor column loads the whole table again.
+    mode: Literal["full", "incremental"] | None = None
+    cursor_column: str | None = Field(default=None, max_length=200)
     schedule_cron: str | None = Field(default=None, max_length=100)
     freshness_sla: datetime.timedelta | None = None
     dlq_retention_days: int | None = Field(default=None, ge=1, le=365)

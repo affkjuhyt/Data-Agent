@@ -536,6 +536,50 @@ async def test_engineer_edits_a_job(ds: Space) -> None:
         assert refused.status_code == 403
 
 
+async def test_another_load_method_clears_the_cursor_and_loads_the_table_again(ds: Space) -> None:
+    job = ds.job(cursor_value="2026-10-10")
+    paused = ds.job(
+        mode="incremental",
+        cursor_column="ngay",
+        cursor_value="2026-10-10",
+        status="paused",
+        paused_reason="x",
+    )
+    headers = ds.headers("engineer")
+
+    def cursor(of: uuid.UUID) -> Any:
+        return ds.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", of)
+
+    def runs(of: uuid.UUID) -> Any:
+        return ds.one("SELECT count(*) FROM ingest.job_run WHERE job_id = %s", of)
+
+    async with client(ds) as api:
+        url = f"/v1/jobs/{job}"
+        for body in ({"mode": "incremental"}, {"mode": None}):
+            refused = await api.patch(url, json=body, headers=headers)
+            assert (refused.status_code, refused.json()["code"]) == (422, "validation_failed")
+        same = await api.patch(url, json={"mode": "full"}, headers=headers)
+        assert same.status_code == 200, same.text
+        assert (cursor(job), runs(job)) == ("2026-10-10", 0)
+
+        to_ngay = {"mode": "incremental", "cursor_column": "ngay"}
+        changed = await api.patch(url, json=to_ngay, headers=headers)
+        assert changed.status_code == 200, changed.text
+        assert (changed.json()["mode"], changed.json()["cursor_column"]) == ("incremental", "ngay")
+        assert (cursor(job), runs(job)) == (None, 1)
+        run = ds.one("SELECT id FROM ingest.job_run WHERE job_id = %s", job)
+        assert [kind for kind, _ in ds.events(run)] == ["job_run.backfill_requested"]
+
+        # That run is under way: it would write its own column's cursor.
+        busy = await api.patch(url, json={"cursor_column": "id"}, headers=headers)
+        assert (busy.status_code, busy.json()["code"]) == (409, "invalid_state")
+
+        # A paused job loads again once resumed, not before.
+        later = await api.patch(f"/v1/jobs/{paused}", json={"cursor_column": "id"}, headers=headers)
+        assert later.status_code == 200, later.text
+        assert (cursor(paused), runs(paused)) == (None, 0)
+
+
 # AC-04-09-04
 async def test_pause_needs_a_reason_and_resume_carries_on(ds: Space) -> None:
     job = ds.job(cursor_value="2026-10-10")

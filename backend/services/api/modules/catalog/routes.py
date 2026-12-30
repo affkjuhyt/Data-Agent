@@ -935,39 +935,25 @@ async def activate_source(
             if owners - active:
                 raise Problem(422, "validation_failed", "tables[].owner_id is not an active user.")
         names = {item.name for item in body.tables}
-        datasets = (
-            await session.scalars(
-                select(catalog.Dataset)
-                .where(
-                    catalog.Dataset.org_id == principal.org_id,
-                    catalog.Dataset.source_id == source.id,
-                    catalog.Dataset.data_space_id == space,
-                    catalog.Dataset.deleted_at.is_(None),
-                )
-                .with_for_update()
+        found = await session.scalars(
+            select(catalog.Dataset)
+            .where(
+                catalog.Dataset.org_id == principal.org_id,
+                catalog.Dataset.source_id == source.id,
+                catalog.Dataset.data_space_id == space,
+                catalog.Dataset.deleted_at.is_(None),
             )
-        ).all()
+            .with_for_update()
+        )
+        # A loaded copy carries its source's id too, but is no table of the source to choose.
+        datasets = [d for d in found if not space_schema.platform_dataset(d)]
         # UC-04-04 step 3, as PATCH /v1/datasets/{id} holds it: a table enters the context only
         # once its personal-data columns' masking is confirmed.
         unconfirmed = []
         for dataset in datasets:
             if f"{dataset.schema_name}.{dataset.table_name}" in names and not dataset.enabled:
-                pending = [
-                    c.name
-                    for c in await _columns(session, dataset.id)
-                    if c.pii_label and not c.pii_confirmed
-                ]
-                if pending:
-                    unconfirmed.append(
-                        f"{dataset.schema_name}.{dataset.table_name} ({', '.join(sorted(pending))})"
-                    )
-        if unconfirmed:
-            raise Problem(
-                422,
-                "business_rule_violated",
-                "Confirm the masking of the personal-data columns before enabling: "
-                + "; ".join(sorted(unconfirmed)),
-            )
+                unconfirmed += await _unconfirmed(session, dataset)
+        _refuse_unconfirmed(unconfirmed)
         for dataset in datasets:
             name = f"{dataset.schema_name}.{dataset.table_name}"
             # A table may be assigned to several Data Spaces at once: tables[] names it once each.
@@ -1000,6 +986,25 @@ async def activate_source(
         await session.flush()
         await session.refresh(source)
         return SourceView.of(source)
+
+
+async def _unconfirmed(session: AsyncSession, dataset: catalog.Dataset) -> list[str]:
+    """The table with its personal-data columns no one confirmed as masked; empty without any."""
+    pending = [
+        c.name for c in await _columns(session, dataset.id) if c.pii_label and not c.pii_confirmed
+    ]
+    name = f"{dataset.schema_name}.{dataset.table_name}"
+    return [f"{name} ({', '.join(sorted(pending))})"] if pending else []
+
+
+def _refuse_unconfirmed(tables: list[str]) -> None:
+    if tables:
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "Confirm the masking of the personal-data columns before enabling: "
+            + "; ".join(sorted(tables)),
+        )
 
 
 async def _share_table(
@@ -1037,6 +1042,7 @@ async def _share_table(
             history_kind=dataset.history_kind,
             knowledge_time_col=dataset.knowledge_time_col,
             current_version=dataset.current_version,
+            enabled=False,
             created_by=principal.user_id,
         )
         session.add(mine)
@@ -1064,6 +1070,9 @@ async def _share_table(
                     created_by=principal.user_id,
                 )
             )
+        await session.flush()
+    if not mine.enabled:
+        _refuse_unconfirmed(await _unconfirmed(session, mine))
     mine.deleted_at = None
     mine.enabled = True
     mine.steward_id = assignment.owner_id

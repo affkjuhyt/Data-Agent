@@ -111,6 +111,8 @@ và tệp thì không có.
 - **Màn Kết nối** (`ConnectionsPage`, `/data/connections[/<id>]`) không có mục riêng ở menu: mở từ danh sách nguồn, nằm dưới
   Nguồn dữ liệu trong breadcrumb. Trang này dùng để tìm, lọc, kiểm tra, xoá; tạo và sửa mở trang Tạo kết nối; menu ⋯ có "Thêm
   nguồn từ kết nối này" (vào thẳng bước 2). Kết nối dùng chung của Data Space khác chỉ xem, và thêm nguồn được khi đã đạt.
+- **`:activate` gọi lại được:** nó bật, tắt các bảng quét của nguồn, không đụng bản sao đã nạp (`space_schema.platform_dataset`).
+  Bảng còn cột cá nhân chưa xác nhận che thì không bật được (422), ở Data Space của nguồn cũng như ở Data Space khác.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 
 ## 3. Nạp dữ liệu (worker-ingest)
@@ -133,8 +135,12 @@ ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì 
 
 ### 3.2 Chế độ và cửa sổ
 
-- `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: lượt full trên job incremental, kể
+- `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: dựng lại bảng của job incremental, kể
   cả job `paused`.
+- Job `incremental`, `cdc` chưa có `cursor_value`, hoặc chạy `rebuild_full`: đọc tới max của cột cursor, **thay** bảng bằng phiên
+  bản mới rồi ghi mốc; nối thêm thì trùng các dòng bảng đang có.
+- `PATCH /v1/jobs/{id}` đổi `mode` (`full`, `incremental`) hay `cursor_column` thì xoá `cursor_value` và xếp ngay một lượt
+  nạp lại; job tạm dừng hay có nguồn đang ngừng thì nạp lại ở lượt đầu sau khi chạy tiếp. Lượt gần nhất còn `running` thì 409.
 - `incremental`, `cdc` (poll, Temporal bắn dày): cửa sổ `(cursor_value, upto]`, `upto` là max của cột cursor lúc bắt
   đầu lượt; `cursor_value` cập nhật trong giao dịch ghi dòng; `skip_today` không đọc ngày UTC hiện tại. Có
   `merge_key_columns` thì upsert (`public.da_materialize_upsert`), không thì append.

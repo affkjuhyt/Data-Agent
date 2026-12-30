@@ -948,9 +948,20 @@ async def handle(event: Event) -> None:
                 raise ValueError("ingestion job is paused")
             if job.mode not in ("full", "incremental", "cdc"):
                 raise ValueError(f"ingestion mode {job.mode} is not wired")
+            # A full job replaces its table: loading only the asked days would drop every other row.
+            dated = (
+                is_backfill
+                and run_row is not None
+                and bool(run_row.cursor_from or run_row.cursor_to)
+                and job.mode != "full"
+            )
             # Poll-CDC (mode=cdc) shares the incremental cursor window; Temporal fires it densely.
-            cursor_mode = job.mode in ("incremental", "cdc") and not rebuild_full
-            mode_full = job.mode == "full" or rebuild_full
+            has_cursor = job.mode in ("incremental", "cdc")
+            # No cursor yet, or a rebuild: the table is replaced, for an append would repeat the
+            # rows it already holds.
+            from_start = has_cursor and not dated and (rebuild_full or job.cursor_value is None)
+            cursor_mode = has_cursor and not from_start
+            mode_full = job.mode == "full" or from_start
             if not is_backfill:
                 run_mode = str(job.mode)
             dataset_id = job.target_dataset_id or uuid.uuid4()
@@ -960,9 +971,7 @@ async def handle(event: Event) -> None:
             window: Window | None = None
             cursor_type = "text"
             advance_cursor = False
-            # A full job replaces its table: loading only the asked days would drop every other row.
-            dated = run_row is not None and bool(run_row.cursor_from or run_row.cursor_to)
-            if is_backfill and run_row and dated and job.mode != "full":
+            if dated and run_row:
                 if not job.cursor_column:
                     raise ValueError("a dated backfill needs cursor_column on the job")
                 _, cursor_type = await _max_cursor(
@@ -976,7 +985,7 @@ async def handle(event: Event) -> None:
                 )
                 if not window.upto:
                     raise ValueError("backfill needs cursor_to")
-            elif cursor_mode:
+            elif has_cursor:
                 if not job.cursor_column:
                     raise ValueError(f"a {job.mode} job needs cursor_column")
                 upto, cursor_type = await _max_cursor(
@@ -984,14 +993,15 @@ async def handle(event: Event) -> None:
                 )
                 if upto is not None:
                     upto = _cap_skip_today(upto, bool(getattr(job, "skip_today", False)))
-                if upto is not None and upto != job.cursor_value:
-                    window = Window(job.cursor_column, job.cursor_value, upto)
+                reached = None if from_start else job.cursor_value
+                if upto is not None and upto != reached:
+                    window = Window(job.cursor_column, reached, upto)
                     advance_cursor = True
             # Full: the first batch replaces the table, the others append to it. Incremental/CDC:
             # every batch appends (or upserts when merge_key_columns is set).
             columns: Columns = []
             read = 0
-            nothing_new = cursor_mode and window is None and not mode_full
+            nothing_new = has_cursor and window is None and not rebuild_full
             batches = (
                 _source_batches(source, job.source_object, event.org_id, window, cursor_type)
                 if not nothing_new

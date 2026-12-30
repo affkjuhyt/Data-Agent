@@ -76,7 +76,7 @@ def _job(seed: Seed, dsn: str, monkeypatch: pytest.MonkeyPatch, mode: str = "ful
     return Job(org, user, job, source_table)
 
 
-async def _run(job: Job) -> None:
+async def _run(job: Job, **payload: Any) -> None:
     await worker.handle(
         Event(
             uuid.uuid4(),
@@ -84,7 +84,7 @@ async def _run(job: Job) -> None:
             "ingestion_job.created",
             "ingestion_job",
             job.id,
-            {"job_id": str(job.id), "principal_id": str(job.user)},
+            {"job_id": str(job.id), "principal_id": str(job.user), **payload},
         )
     )
 
@@ -221,6 +221,46 @@ async def test_an_incremental_run_appends_to_the_current_version_and_shows_new_c
     versions = _versions(seed, job)
     assert versions[-1][:3] == (2, "additive", v1)
     assert _dataset(seed, job) == (name, 2)
+
+
+async def test_a_job_without_a_cursor_or_rebuilt_replaces_its_table_and_reads_on_from_there(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch)
+    await _run(job)  # full: version 1
+    name, _ = _dataset(seed, job)
+
+    def add(n: int) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(f"INSERT INTO public.\"{job.source_table}\" VALUES ('DN', %s)", (n,))
+
+    def loaded() -> tuple[Any, Any]:
+        return (
+            seed.one(f"SELECT string_agg(n::text, ',' ORDER BY n) FROM {located(seed, name)}"),
+            seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job.id),
+        )
+
+    # As PATCH /v1/jobs/{id} leaves a job whose load method changed.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET mode = 'incremental', cursor_column = 'n'"
+            " WHERE id = %s",
+            (str(job.id),),
+        )
+    add(3)
+    await _run(job)
+    assert loaded() == ("1,2,3", "3")
+    assert _versions(seed, job)[-1][:2] == (2, "reload")
+    add(4)
+    await _run(job)
+    assert loaded() == ("1,2,3,4", "4")
+    assert _dataset(seed, job) == (name, 2)
+
+    add(5)
+    await _run(job, rebuild_full=True)
+    assert loaded() == ("1,2,3,4,5", "5")
+    await _run(job)
+    assert loaded() == ("1,2,3,4,5", "5")
 
 
 def test_a_version_name_fits_postgres() -> None:

@@ -16823,12 +16823,16 @@ export interface components {
         };
         /** JobPatch */
         JobPatch: {
+            /** Cursor Column */
+            cursor_column?: string | null;
             /** Dlq Retention Days */
             dlq_retention_days?: number | null;
             /** Freshness Sla */
             freshness_sla?: string | null;
             /** Merge Key Columns */
             merge_key_columns?: string[] | null;
+            /** Mode */
+            mode?: ("full" | "incremental") | null;
             /** Name */
             name?: string | null;
             /** On Invalid Record */
