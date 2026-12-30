@@ -689,6 +689,22 @@ async def test_only_a_job_that_no_longer_runs_is_deleted_and_its_history_stays(d
     assert [kind for kind, _ in ds.events(job)] == ["ingestion_job.paused", "ingestion_job.deleted"]
 
 
+async def test_deleted_jobs_are_listed_only_when_asked_for(ds: Space) -> None:
+    live, gone = str(ds.job()), str(ds.job(status="paused", paused_reason="thôi dùng"))
+    async with client(ds) as api:
+        headers = ds.headers("engineer")
+        assert (await api.delete(f"/v1/jobs/{gone}", headers=headers)).status_code == 204
+
+        async def listed(query: str, space: Any = None) -> list[str]:
+            who = ds.headers("engineer", space) if space else headers
+            answer = await api.get(f"/v1/jobs{query}", headers=who)
+            return [j["id"] for j in answer.json()["items"]]
+
+        assert await listed("") == [live]
+        assert await listed("?deleted=true") == [gone]
+        assert await listed("?deleted=true", ds.other) == []
+
+
 async def test_a_drifted_job_resumes_only_once_the_drift_is_resolved(ds: Space) -> None:
     drifted = ds.job(status="schema_drift")
     draft = ds.job(status="draft")

@@ -138,7 +138,8 @@ từ chối lượt đã xếp hàng. `GET /v1/jobs` trả `source_name` và `so
 ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì job chạy lại.
 
 **Xoá job** (`DELETE /v1/jobs/{id}`): xoá mềm, sự kiện `ingestion_job.deleted`; chỉ job nháp, đã tạm dừng, hoặc có nguồn
-đang ngừng. Bảng đã nạp và `job_run` giữ nguyên.
+đang ngừng. Bảng đã nạp và `job_run` giữ nguyên. `GET /v1/jobs?deleted=true` liệt kê job đã xoá: "Chọn lại bảng và Data
+Space" dùng nó để tắt bản sao còn lại khi bỏ bảng; thêm lại bảng thì tạo job và bản sao mới.
 
 ### 3.2 Chế độ và cửa sổ
 

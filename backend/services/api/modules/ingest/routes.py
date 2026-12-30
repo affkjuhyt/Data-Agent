@@ -504,10 +504,15 @@ async def list_jobs(
     ],
     status: JobStatus | None = None,
     source_id: uuid.UUID | None = None,
+    deleted: Annotated[
+        bool, Query(description="The deleted jobs instead: the tables they loaded are still there")
+    ] = False,
 ) -> Page[IngestionJobSummary]:
     job = ingest.IngestionJob
     query = select(job).where(
-        job.org_id == principal.org_id, job.data_space_id == data_space, job.deleted_at.is_(None)
+        job.org_id == principal.org_id,
+        job.data_space_id == data_space,
+        job.deleted_at.is_not(None) if deleted else job.deleted_at.is_(None),
     )
     if status:
         query = query.where(job.status == status)

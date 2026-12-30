@@ -36,8 +36,8 @@ interface PairState extends Pair {
   /** The table as the scan listed it there; null where it was never assigned. */
   scanned: Listed | null;
   jobs: Job[];
-  /** What its jobs loaded, the tables an agent reads. */
-  copies: Listed[];
+  /** What its jobs loaded, the tables an agent reads; `leftover` when that job was deleted since. */
+  copies: (Listed & { leftover?: boolean })[];
 }
 
 export interface SourceSetup {
@@ -101,7 +101,16 @@ export async function readSourceSetup(sourceId: string): Promise<SourceSetup> {
   const query = { source_id: sourceId };
   const perSpace = await Promise.all(
     spaces.map(async ({ id: space }) => {
-      const [datasets, jobs] = await Promise.all([
+      const jobsOf = (deleted: boolean) =>
+        allPages((page) =>
+          ok<Page<Job>>(
+            api.GET('/v1/jobs', {
+              ...inSpace(space),
+              params: { query: { ...page, ...query, deleted } },
+            }),
+          ),
+        );
+      const [datasets, jobs, deletedJobs] = await Promise.all([
         allPages((page) =>
           ok<Page<Dataset>>(
             api.GET('/v1/datasets', {
@@ -110,11 +119,8 @@ export async function readSourceSetup(sourceId: string): Promise<SourceSetup> {
             }),
           ),
         ),
-        allPages((page) =>
-          ok<Page<Job>>(
-            api.GET('/v1/jobs', { ...inSpace(space), params: { query: { ...page, ...query } } }),
-          ),
-        ),
+        jobsOf(false),
+        jobsOf(true),
       ]);
       // A Data Space also sees what others share with it: only its own rows are its setup.
       const own = datasets.items
@@ -123,12 +129,16 @@ export async function readSourceSetup(sourceId: string): Promise<SourceSetup> {
         .map((d) => ({ ...d, steward_id: left.has(d.steward_id ?? '') ? null : d.steward_id }));
       return scanned.map(({ name }): PairState => {
         const reading = jobs.items.filter((j) => j.source_object === name);
+        const loadedBy = (loads: Job[], d: Dataset) =>
+          loads.some((j) => j.source_object === name && j.target_dataset_id === d.id);
         return {
           table: name,
           space,
           scanned: own.find((d) => !isLoadedCopy(d) && nameOf(d) === name) ?? null,
           jobs: reading,
-          copies: own.filter((d) => reading.some((j) => j.target_dataset_id === d.id)),
+          copies: own
+            .filter((d) => loadedBy(reading, d) || loadedBy(deletedJobs.items, d))
+            .map((d) => ({ ...d, leftover: !loadedBy(reading, d) })),
         };
       });
     }),
@@ -307,7 +317,8 @@ export function sourceChanges(
     if (!ingest) continue;
     const owner = owners.get(p)!;
     for (const c of p.copies) {
-      const enable = isNew && !c.enabled;
+      // A table back in use without its job is loaded again, into a copy of its own.
+      const enable = isNew && !c.enabled && !c.leftover;
       const handOver = owner.repicked && owner.id !== c.steward_id;
       if (enable) confirm(p, p.space, c.id);
       if (enable || handOver)

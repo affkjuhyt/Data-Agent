@@ -238,6 +238,22 @@ describe('sourceChanges', () => {
     ).toEqual([]);
   });
 
+  it('switches off the copy of a job deleted since, and loads a returning table afresh', () => {
+    const orphaned = setup();
+    orphaned.pairs[0].jobs = [];
+    orphaned.pairs[0].copies[0].leftover = true;
+    expect(changes(orphaned, drop).steps).toContainEqual(
+      expect.objectContaining({ dataset: 'copy-j1', body: { enabled: false } }),
+    );
+    const dropped = structuredClone(orphaned);
+    dropped.pairs[0].scanned!.enabled = false;
+    dropped.pairs[0].copies[0].enabled = false;
+    const back = changes(dropped, (c) => {
+      c.tables['shop.orders'] = { data_space_ids: [HOME], owner_id: 'an' };
+    }).steps;
+    expect(back.map((s) => s.do)).toEqual(['activate', 'create']);
+  });
+
   it('sends a job only the settings that changed', () => {
     expect(
       changes(setup(), (c) => {
