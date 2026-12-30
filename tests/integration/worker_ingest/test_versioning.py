@@ -244,11 +244,24 @@ async def test_a_full_run_catalogues_the_columns_its_table_has(
     job = _job(seed, ddl_server["dataagent"], monkeypatch)
     await _run(job)
     first = _columns(seed, job)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.column_meta SET pii_label = 'phone' WHERE name = 'n' AND dataset_id ="
+            " (SELECT target_dataset_id FROM ingest.ingestion_job WHERE id = %s)",
+            (str(job.id),),
+        )
     for old, new in (("n", "so"), ("so", "n")):  # a dropped column, then the same one back
         with seed.conn.cursor() as cur:
             cur.execute(f'ALTER TABLE public."{job.source_table}" RENAME COLUMN {old} TO {new}')
         await _run(job)
         assert _columns(seed, job) == first - {"n"} | {new}
+    labelled = seed.all(
+        "SELECT c.pii_label FROM catalog.column_meta c JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = c.dataset_id"
+        " WHERE j.id = %s AND c.name = 'n' AND c.removed_in_version IS NULL",
+        job.id,
+    )
+    assert labelled == [("phone",)]
 
 
 async def test_a_job_without_a_cursor_or_rebuilt_replaces_its_table_and_reads_on_from_there(

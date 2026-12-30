@@ -626,8 +626,19 @@ def _table_name(job: ingest.IngestionJob) -> str:
     return f"ingest_{stem}_{job.id.hex[:8]}"
 
 
+_SAID_OF_A_COLUMN = (
+    "display_name",
+    "description",
+    "description_status",
+    "unit",
+    "pii_label",
+    "pii_confirmed",
+    "pii_evidence",
+)
+
+
 def _copied(row: Any, *fields: str) -> dict[str, Any]:
-    """The fields of a scanned row that are set, for its loaded copy to start from."""
+    """The fields of a catalog row that are set, for another row to start from."""
     if row is None:
         return {}
     return {f: getattr(row, f) for f in fields if getattr(row, f) is not None}
@@ -1329,6 +1340,7 @@ async def handle(event: Event) -> None:
                     if dataset is not None:
                         dataset.current_version = version_no
                 await session.flush()
+                last_known = {c.name: c for c in sorted(present, key=lambda c: c.dataset_version)}
                 for ordinal, column in enumerate(added):
                     meta = catalog.ColumnMeta(
                         id=uuid.uuid4(),
@@ -1341,11 +1353,14 @@ async def handle(event: Event) -> None:
                         normalized_type=_NORMALIZED[column["type"]],
                         created_by=principal_id,
                         updated_by=principal_id,
+                        # A column the source dropped and sends again keeps what was said of it.
+                        **_copied(last_known.get(column["name"]), *_SAID_OF_A_COLUMN),
                     )
                     if column["label"] in scanned_columns:
                         _take_labels(meta, scanned_columns[column["label"]])
                     elif scanned is not None:
-                        meta.pii_label, meta.pii_evidence = "other", AWAITING_SCAN
+                        meta.pii_label = meta.pii_label or "other"
+                        meta.pii_evidence = AWAITING_SCAN
                     if meta.display_name is None and column["label"] != column["name"]:
                         meta.display_name = column["label"]
                     session.add(meta)
