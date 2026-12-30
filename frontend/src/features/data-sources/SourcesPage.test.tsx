@@ -79,7 +79,7 @@ describe('SourcesPage', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: /REST API/ }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'SOURCES', undefined, {
-      query: { loai: 'api' },
+      query: { loai: 'api', 'f.connection': '' },
       replace: true,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Chỉ xem nguồn cần sửa' }));

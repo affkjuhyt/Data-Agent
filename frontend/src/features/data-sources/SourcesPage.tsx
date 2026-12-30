@@ -105,7 +105,7 @@ export default function SourcesPage() {
     // The Kết nối facet exists on the database tab only: elsewhere it would filter unseen.
     for (const name of view.facet.connection ?? []) view.toggleFacet('connection', name);
     navigate('data', 'SOURCES', undefined, {
-      query: { loai: next === 'all' ? '' : next },
+      query: { loai: next === 'all' ? '' : next, 'f.connection': '' },
       replace: true,
     });
   };
