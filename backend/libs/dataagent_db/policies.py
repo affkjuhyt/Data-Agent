@@ -74,7 +74,7 @@ async def policies_held(session: AsyncSession, *where: ColumnElement[bool]) -> l
     named as the dataset read names them. `session`'s role reads governance and catalog.
 
     A column a load brought before any scan saw it may be a covered one under a new name, so every
-    column and mask policy of the table covers it too, unless one names it."""
+    column and mask policy of the table covers it too (blanks)."""
     found = list(
         (
             await session.scalars(
@@ -92,26 +92,22 @@ async def policies_held(session: AsyncSession, *where: ColumnElement[bool]) -> l
     names, unscanned = await _columns_of(
         session, {i for p in covering for i in (p.dataset_id, p.from_dataset_id)}
     )
-    named: dict[uuid.UUID, set[str]] = defaultdict(set)
     for p in covering:
         columns = list(p.columns or [])
         if p.from_dataset_id != p.dataset_id:
             columns = _as_named(columns, names[p.from_dataset_id], names[p.dataset_id])
-            set_committed_value(p, "columns", columns)
-        named[p.dataset_id].update(c.lower() for c in columns)
-    for p in covering:
-        added = [c for c in unscanned[p.dataset_id] if c.lower() not in named[p.dataset_id]]
+        named = {c.lower() for c in columns}
+        added = [c for c in unscanned[p.dataset_id] if c.lower() not in named]
         p.unscanned = frozenset(c.lower() for c in added)
-        set_committed_value(p, "columns", [*(p.columns or []), *added])
+        set_committed_value(p, "columns", [*columns, *added])
     return found
 
 
-def mask_of(policy: Policy, column: str) -> str:
-    """How a mask policy masks one of its columns. An unscanned one is blanked: the policy's method
-    was chosen for another column, and two policies on the table would not agree on one."""
-    if isinstance(policy, PolicyInForce) and column.lower() in policy.unscanned:
-        return "null"
-    return str(policy.mask_method)
+def blanks(policy: Policy, column: str) -> bool:
+    """Whether a mask policy covers `column` only because no scan has seen it: it is then blanked,
+    since the policy's method was chosen for another column, unless a policy that applies to the
+    same reader names it."""
+    return isinstance(policy, PolicyInForce) and column.lower() in policy.unscanned
 
 
 async def _columns_of(

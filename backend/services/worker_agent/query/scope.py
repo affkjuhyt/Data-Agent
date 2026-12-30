@@ -27,7 +27,7 @@ from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import pipeline as pl
-from libs.dataagent_db.policies import Policy, PolicyInForce, mask_of, policies_in_force
+from libs.dataagent_db.policies import Policy, PolicyInForce, blanks, policies_in_force
 from libs.sql_guard import SqlRejected
 
 
@@ -400,19 +400,26 @@ def rewrite_column_policies(
     masks: dict[uuid.UUID, dict[str, str]] = {}
     # A mask set in the source's Data Space wins over another Data Space's on the same column.
     masked_at_home: set[tuple[uuid.UUID, str]] = set()
+    blanked: set[tuple[uuid.UUID, str]] = set()
     for policy in sorted(policies, key=_set_at_home, reverse=True):
         names = {str(c).lower() for c in policy.columns or []}
         if policy.kind == "column":
             hidden.setdefault(policy.dataset_id, set()).update(names)
         elif policy.kind == "mask":
             for name in names:
+                if blanks(policy, name):
+                    blanked.add((policy.dataset_id, name))
+                    continue
                 if _set_at_home(policy):
                     masked_at_home.add((policy.dataset_id, name))
                 elif (policy.dataset_id, name) in masked_at_home:
                     continue
-                method = mask_of(policy, name)
-                if masks.setdefault(policy.dataset_id, {}).setdefault(name, method) != method:
+                previous = masks.setdefault(policy.dataset_id, {}).get(name)
+                if previous is not None and previous != policy.mask_method:
                     raise OutOfScope(f"conflicting masks for column {name}")
+                masks[policy.dataset_id][name] = str(policy.mask_method)
+    for dataset_id, name in blanked:
+        masks.setdefault(dataset_id, {}).setdefault(name, "null")
     covered = [d for d in datasets if d.id in hidden or d.id in masks]
     if not covered:
         return sql
@@ -588,10 +595,12 @@ def apply_output_policies(
         if policy.kind == "column":
             hidden.update(str(column).lower() for column in policy.columns or [])
         elif policy.kind == "mask":
-            if policy.mask_method not in {"hash", "partial", "last4", "null"}:
+            method = policy.mask_method
+            if method not in {"hash", "partial", "last4", "null"}:
                 raise OutOfScope(f"unsupported mask method for access policy {policy.name}")
             for column in policy.columns or []:
-                key, wanted = str(column).lower(), mask_of(policy, column)
+                key = str(column).lower()
+                wanted = "null" if blanks(policy, key) else method
                 previous = masks.get(key)
                 if previous is not None and previous != wanted:
                     raise OutOfScope(f"conflicting masks for result column {column}")

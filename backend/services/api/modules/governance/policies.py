@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, governance, org
-from libs.dataagent_db.policies import PolicyInForce, mask_of, policies_in_force
+from libs.dataagent_db.policies import PolicyInForce, blanks, policies_in_force
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentPrincipal, Principal
@@ -970,6 +970,7 @@ async def simulate_permissions(
                 user, roles, groups = None, {str(subject_id)}, set()
             hidden: set[str] = set()
             masked: dict[str, str] = {}
+            blanked: dict[str, str] = {}
             conditions: list[str] = []
             used: list[uuid.UUID] = []
             for p in policies:
@@ -981,7 +982,10 @@ async def simulate_permissions(
                     hidden.update(p.columns or [])
                 elif p.kind == "mask" and p.mask_method:
                     for c in p.columns or []:
-                        masked.setdefault(c, mask_of(p, c))
+                        if blanks(p, c):
+                            blanked[c] = "null"
+                        else:
+                            masked.setdefault(c, p.mask_method)
                 elif p.kind == "row" and p.condition_expr:
                     conditions.append(
                         _bind_user(p.condition_expr, user) if user else p.condition_expr
@@ -992,7 +996,7 @@ async def simulate_permissions(
                     subject_id=subject_id,
                     visible_columns=[c for c in columns if c not in hidden],
                     hidden_columns=sorted(hidden),
-                    masked_columns={c: m for c, m in masked.items() if c not in hidden},
+                    masked_columns={c: m for c, m in (blanked | masked).items() if c not in hidden},
                     row_conditions=conditions,
                     policy_ids=used,
                 )

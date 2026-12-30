@@ -157,7 +157,8 @@ async def _candidate_hash(
     columns, rows = apply_output_policies(
         columns, rows, [policy for _, policy in reads if policy.kind in {"column", "mask"}]
     )
-    return _hash(columns, rows)
+    # A run cut at its row cap was hashed without the one row read past it.
+    return _hash(columns, rows[: run.row_count])
 
 
 async def _backtest(event: Event) -> None:
@@ -232,38 +233,39 @@ async def _backtest(event: Event) -> None:
             ).all()
         }
         groups = {asker: await _principal_groups(session, asker) for asker in askers}
-        matched = changed = blocked = 0
-        affected: set[uuid.UUID] = set()
-        for run, reads in replays:
-            if not _applies(policy, run.principal_id, *groups[run.principal_id]):
-                continue
-            matched += 1
-            if run.caller_kind == "agent_run":
-                affected.add(run.caller_id)
-            user = users.get(run.principal_id)
-            if user is None:
-                blocked += 1
-                continue
-            try:
-                source = reads[0][0]
-                candidate = await _candidate_hash(run, source, [r[1:] for r in reads], user)
-                if candidate != run.result_hash:
-                    changed += 1
-            except Exception:
-                logger.exception("policy backtest replay failed for query run %s", run.id)
-                blocked += 1
-        async with scoped_session("svc_governance", event.org_id, requester_id) as write_session:
-            await write_session.execute(
-                update(governance.PolicyBacktest)
-                .where(governance.PolicyBacktest.id == backtest.id)
-                .values(
-                    matched_count=matched,
-                    auto_handled_count=matched - blocked,
-                    blocked_count=blocked,
-                    changed_result_count=changed,
-                    affected_agent_ids=list(affected),
-                )
+    # The session is closed by now: replaying takes longer than a transaction may stay open.
+    matched = changed = blocked = 0
+    affected: set[uuid.UUID] = set()
+    for run, reads in replays:
+        if not _applies(policy, run.principal_id, *groups[run.principal_id]):
+            continue
+        matched += 1
+        if run.caller_kind == "agent_run":
+            affected.add(run.caller_id)
+        user = users.get(run.principal_id)
+        if user is None:
+            blocked += 1
+            continue
+        try:
+            source = reads[0][0]
+            candidate = await _candidate_hash(run, source, [r[1:] for r in reads], user)
+            if candidate != run.result_hash:
+                changed += 1
+        except Exception:
+            logger.exception("policy backtest replay failed for query run %s", run.id)
+            blocked += 1
+    async with scoped_session("svc_governance", event.org_id, requester_id) as write_session:
+        await write_session.execute(
+            update(governance.PolicyBacktest)
+            .where(governance.PolicyBacktest.id == backtest.id)
+            .values(
+                matched_count=matched,
+                auto_handled_count=matched - blocked,
+                blocked_count=blocked,
+                changed_result_count=changed,
+                affected_agent_ids=list(affected),
             )
+        )
 
 
 async def _impact_warning(event: Event) -> None:

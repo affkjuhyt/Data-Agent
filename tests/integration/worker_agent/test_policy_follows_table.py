@@ -15,7 +15,7 @@ from sqlalchemy import select
 from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.outbox_relay import OutboxTableSource
-from libs.dataagent_db.policies import PolicyInForce, mask_of, policies_in_force
+from libs.dataagent_db.policies import PolicyInForce, blanks, policies_in_force
 from services.worker_agent import policy_backtests, questions, schema_changes
 from services.worker_agent.main import run_once
 from services.worker_agent.query.executor import run_query
@@ -75,11 +75,16 @@ class Shared:
             dataset_id=self.datasets[where],
             name=f"{kind} {where}",
             kind=kind,
-            applies_to=json.dumps({}),
-            **(active | values if values.get("status") != "draft" else values),
+            **(
+                {"applies_to": json.dumps({})}
+                | ({} if values.get("status") == "draft" else active)
+                | values
+            ),
         )
 
-    async def sql(self, space: str, sql: str, source: catalog.Source | None = None) -> Any:
+    async def sql(
+        self, space: str, sql: str, source: catalog.Source | None = None, limit: int = 100
+    ) -> Any:
         async with scoped_session("svc_query", self.org, self.user) as session:
             source = source or await session.scalar(
                 select(catalog.Source).where(catalog.Source.id == self.source)
@@ -95,6 +100,7 @@ class Shared:
                 {source.secret_ref: {"user": "loans_reader", "password": PASSWORD}}
             ),
             caller_kind="ad_hoc",
+            limit=limit,
             caller_id=uuid.uuid4(),
         )
 
@@ -228,9 +234,17 @@ async def test_a_column_no_scan_has_seen_is_withheld_while_its_table_has_a_polic
     async with scoped_session("svc_query", shared.org, shared.user) as session:
         for _ in range(2):  # an agent and its owner are read in one session
             held = await policies_in_force(session, PolicyInForce.dataset_id == copy)
-            assert {mask_of(p, "luong") for p in held} == {"null"}
+            assert len(held) == 2 and all(blanks(p, "luong") for p in held)
+    # Naming the column for someone else leaves it blank for this reader; for them, it decides.
+    someone = {"user_ids": [str(uuid.uuid4())]}
+    shared.policy("here copy", "column", columns=["luong"], applies_to=json.dumps(someone))
+    assert (await shared.read("here copy"))[1][0][3] is None
+    shared.policy("here copy", "mask", columns=["luong"], mask_method="last4")
+    assert (await shared.read("here copy"))[1][0][3] == "****10"
+    shared.policy("home scan", "column", columns=["vung"])
+    assert "luong" not in (await shared.read("here copy"))[0]
     seen_by_a_scan(True)
-    assert (await shared.read("here copy"))[1][0][3] == 10
+    assert "luong" in (await shared.read("here copy"))[0]
 
 
 async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
@@ -254,7 +268,8 @@ async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
         ("here", f"SELECT so_dt FROM {schema}.khach_copy", workspace),
         ("here", f"SELECT ten, luong FROM {schema}.khach_copy", workspace),
     ):
-        out = await shared.sql(space, sql, source)
+        # Cut at one row of two: the replay reads one more, as the run did.
+        out = await shared.sql(space, sql, source, limit=1)
         assert out.ok, out.error
 
     async def backtest(policy: uuid.UUID) -> Any:
@@ -289,7 +304,7 @@ async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
     assert await backtest(shared.policy("home scan", "mask", **mask)) == [4, 3, 0]
     # Set in the receiving Data Space, it is not the source Data Space's.
     assert await backtest(shared.policy("here scan", "mask", **mask)) == [3, 2, 0]
-    rows = {"condition_expr": "vung = 'Bắc'", "status": "draft"}
+    rows = {"condition_expr": "vung = 'Nam'", "status": "draft"}
     assert await backtest(shared.policy("home scan", "row", **rows)) == [4, 4, 0]
 
 
