@@ -129,10 +129,7 @@ async def test_frontier_used_is_whether_any_call_went_outside() -> None:
         receipt = receipts.Receipt(
             org_id=uuid.uuid4(),
             answer_id=uuid.uuid4(),
-            question_id=uuid.uuid4(),
             plan_id=uuid.uuid4(),
-            engine="agentic",
-            trust_code="T1",
             compiler_version="c",
             runtime_version="r",
             models=calls,
