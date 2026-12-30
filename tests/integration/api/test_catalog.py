@@ -1658,6 +1658,36 @@ async def test_activation_assigns_tables_only_where_the_caller_administers_data(
         assert denied.status_code == 403
 
 
+async def test_activating_again_keeps_the_loaded_copy_and_the_masking_rule_elsewhere(
+    o: Org,
+) -> None:
+    source = _source_row(o, mode="ingest")
+    _dataset(o, source, table_name="du_no")
+    copy = _dataset(
+        o, source, schema_name=f"ws_{o.space.hex}", table_name="ingest_du_no", enabled=True
+    )
+    theirs = _dataset(o, source, o.other, table_name="du_no")
+    _column(o, theirs, "so_cccd", 1, pii_label="national_id")
+    here, there = (
+        {
+            "name": "credit.du_no",
+            "data_space_id": str(space),
+            "owner_id": str(o.users["steward"]),
+        }
+        for space in (o.space, o.other)
+    )
+    url = f"/v1/sources/{source}:activate"
+    async with client(o) as api:
+        h = o.headers("admin")
+        done = await api.post(url, json={"tables": [here]}, headers=h)
+        assert done.status_code == 200, done.text
+        assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", copy) is True
+        unmasked = await api.post(url, json={"tables": [here, there]}, headers=h)
+        assert unmasked.status_code == 422, unmasked.text
+        assert "so_cccd" in unmasked.json()["detail"]
+    assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", theirs) is False
+
+
 async def test_activation_stores_the_screens_schedules_as_crons(o: Org) -> None:
     """The scheduler reads only a cron: a schedule kept by its screen name never ran."""
     source = _source_row(o)

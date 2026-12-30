@@ -683,6 +683,46 @@ async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_a
     assert ask["assignee_id"] == str(rates.owner if registered else rates.steward)
 
 
+async def test_an_accepted_mapping_gives_no_cursor_to_a_job_that_must_load_from_the_start(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    from services.worker_ingest import dlq
+
+    rates = _Rates(seed, monkeypatch, ddl_server, policy=None)
+    await rates.run()
+    with seed.conn.cursor() as cur:
+        cur.execute(f'ALTER TABLE public."{rates.source_table}" RENAME COLUMN rate TO lai_suat')
+        cur.execute(f'INSERT INTO public."{rates.source_table}" VALUES (3, 5.6)')
+    await rates.run()
+
+    async def _loaded(_ref: str) -> tuple[list[dict[str, str]], list[object]]:
+        [row] = rates.held
+        return [{"name": name, "type": "text"} for name in row], list(row.values())
+
+    monkeypatch.setattr(dlq, "load_payload", _loaded)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET cursor_value = NULL WHERE id = %s", (str(rates.job),)
+        )
+    await worker.handle_mapping(
+        Event(
+            uuid.uuid4(),
+            rates.org,
+            worker.MAPPING_ACCEPTED,
+            "ingestion_job",
+            rates.job,
+            {
+                "job_id": str(rates.job),
+                "mapping": {"rate": "lai_suat"},
+                "principal_id": str(rates.owner),
+            },
+        )
+    )
+    assert seed.one(f"SELECT count(*) FROM {rates.table()}") == 3
+    cursor = "SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s"
+    assert seed.one(cursor, rates.job) is None
+
+
 @pytest.mark.parametrize(
     ("policy", "told"), [("continue_and_notify", True), ("accept_new_columns", False)]
 )

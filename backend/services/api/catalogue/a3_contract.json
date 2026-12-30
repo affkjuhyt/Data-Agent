@@ -2114,6 +2114,8 @@
    ],
    "body": {
     "name": false,
+    "mode": false,
+    "cursor_column": false,
     "schedule_cron": false,
     "freshness_sla": false,
     "dlq_retention_days": false,
@@ -2124,9 +2126,18 @@
     "merge_key_columns": false
    },
    "query": [],
-   "returns": "IngestionJob",
-   "errors": [],
-   "request_text": "name, schedule_cron, freshness_sla, dlq_retention_days, retry_policy, on_schema_change, on_invalid_record, skip_today, merge_key_columns"
+   "returns": "IngestionJob. Đổi mode hay cursor_column thì nạp lại cả bảng một lần, thay bảng cũ (30/12/2026)",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "name, mode, cursor_column, schedule_cron, freshness_sla, dlq_retention_days, retry_policy, on_schema_change, on_invalid_record, skip_today, merge_key_columns"
   },
   "DELETE /v1/jobs/{id}": {
    "group": "Nạp dữ liệu",

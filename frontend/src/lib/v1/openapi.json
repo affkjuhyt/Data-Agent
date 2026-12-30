@@ -27612,6 +27612,18 @@
    },
    "JobPatch": {
     "properties": {
+     "cursor_column": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cursor Column"
+     },
      "dlq_retention_days": {
       "anyOf": [
        {
@@ -27650,6 +27662,21 @@
        }
       ],
       "title": "Merge Key Columns"
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "full",
+         "incremental"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mode"
      },
      "name": {
       "anyOf": [

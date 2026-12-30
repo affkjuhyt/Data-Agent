@@ -111,6 +111,8 @@ và tệp thì không có.
 - **Màn Kết nối** (`ConnectionsPage`, `/data/connections[/<id>]`) không có mục riêng ở menu: mở từ danh sách nguồn, nằm dưới
   Nguồn dữ liệu trong breadcrumb. Trang này dùng để tìm, lọc, kiểm tra, xoá; tạo và sửa mở trang Tạo kết nối; menu ⋯ có "Thêm
   nguồn từ kết nối này" (vào thẳng bước 2). Kết nối dùng chung của Data Space khác chỉ xem, và thêm nguồn được khi đã đạt.
+- **`:activate` gọi lại được:** nó bật, tắt các bảng quét của nguồn, không đụng bản sao đã nạp (`space_schema.platform_dataset`).
+  Bảng còn cột cá nhân chưa xác nhận che thì không bật được (422), ở Data Space của nguồn cũng như ở Data Space khác.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 
 ## 3. Nạp dữ liệu (worker-ingest)
@@ -133,8 +135,14 @@ ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì 
 
 ### 3.2 Chế độ và cửa sổ
 
-- `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: lượt full trên job incremental, kể
+- `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: dựng lại bảng của job incremental, kể
   cả job `paused`.
+- Job `incremental`, `cdc` chưa có `cursor_value`, hoặc chạy `rebuild_full`: đọc tới max của cột cursor và cả dòng
+  để trống cột đó, **thay** bảng bằng phiên bản mới (có `merge_key_columns` thì upsert vào nó). Mốc ghi sau cùng, khi catalog
+  đã ghi xong: worker chết giữa chừng thì lượt sau nạp lại từ đầu, không nối trùng.
+- `PATCH /v1/jobs/{id}` đổi `mode` (`full`, `incremental`) hay `cursor_column` thì xoá `cursor_value` và xếp ngay một lượt
+  nạp lại; job tạm dừng hay có nguồn đang ngừng thì nạp lại ở lượt đầu sau khi chạy tiếp. Lượt gần nhất còn `running` thì 409.
+  `cdc` sang `incremental` cùng cột thì giữ mốc, không nạp lại.
 - `incremental`, `cdc` (poll, Temporal bắn dày): cửa sổ `(cursor_value, upto]`, `upto` là max của cột cursor lúc bắt
   đầu lượt; `cursor_value` cập nhật trong giao dịch ghi dòng; `skip_today` không đọc ngày UTC hiện tại. Có
   `merge_key_columns` thì upsert (`public.da_materialize_upsert`), không thì append.
@@ -165,8 +173,10 @@ job.
 
 `_filter_batch` kiểm từng giá trị theo kiểu cột, theo `on_invalid_record`: `quarantine_30d` (mặc định) ghi dòng vào
 `da-ingest` (`dlq/<org>/<job>/<uuid>.json`) và `ingest.dlq_record`; `skip_and_log` bỏ; `stop` dừng lượt.
-`job_run.rows_written` = đọc − DLQ. `failure_kind`: `config` (người phải sửa) hoặc `transient` (timeout, mất kết nối,
-nguồn bận); sai tên bảng, đăng nhập hay quyền là `config` ở mọi driver, không thử lại. `retry_policy=backoff_3` thử lại lỗi transient sau 5, 15, 60 phút qua `next_attempt_at` của outbox; trong lúc chờ,
+Lượt nạp lại cả bảng đọc lại mọi dòng, nên bản ghi DLQ của các lượt trước (`pending`, `locked`) chuyển `discarded` trong
+cùng giao dịch: nạp lại chúng nữa thì trùng dòng.
+`job_run.rows_written` = đọc − DLQ. Lỗi nào cũng kết thúc lượt là `failed`. `failure_kind`: `config` (người phải sửa),
+`transient` (timeout, mất kết nối, nguồn bận, database của nền tảng ngắt hay khoá chéo) hoặc `system` (lỗi của nền tảng); sai tên bảng, đăng nhập hay quyền là `config` ở mọi driver, không thử lại. `retry_policy=backoff_3` thử lại lỗi transient sau 5, 15, 60 phút qua `next_attempt_at` của outbox; trong lúc chờ,
 `GET /v1/jobs` trả lượt đã lỗi và `retry_at`. Lỗi
 thứ ba liên tiếp phát `job.failed` một lần; `worker_agent/ingest_notices.py` cảnh báo chủ nguồn (thứ tự ở §3.3), ưu tiên cao, và chuyển nguồn
 sang `needs_fix`.
@@ -195,7 +205,7 @@ dịch. `INGEST_VERSIONED=0` giữ đường ghi thay tại chỗ cũ.
 
 | Writer | Ghi trọn (phiên bản mới) | Ghi thêm (bảng hiện hành) |
 | --- | --- | --- |
-| `worker_ingest/worker.py` | `full`, `rebuild_full`, `handle_mapping` | `incremental`, `cdc`, backfill |
+| `worker_ingest/worker.py` | `full`, `rebuild_full`, `handle_mapping`; `incremental`, `cdc` chưa có mốc | `incremental`, `cdc`, backfill |
 | `worker_agent/uploads.py` | `replace_mode=replace` (mặc định) | `keep` |
 | `worker_agent/pipelines.py` | lưu kết quả pipeline (≤ 200 000 dòng) | |
 | `worker_agent/derived.py` | `POST /v1/datasets/{id}:derive`, lưu kết quả truy vấn | |

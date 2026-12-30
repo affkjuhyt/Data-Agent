@@ -598,6 +598,68 @@ async def list_jobs(
     return Page(items=items, next_page_token=token)
 
 
+NOT_CLEARED = ("name", "mode", "dlq_retention_days")
+
+
+def _cursor_of(job: ingest.IngestionJob) -> str | None:
+    """The column the job's runs move along; None for a job that reads the whole table."""
+    return None if job.mode == "full" else job.cursor_column or ""
+
+
+async def _load_again(
+    session: AsyncSession, principal: Principal, job: ingest.IngestionJob
+) -> None:
+    """The cursor reached says nothing on another column: without one, worker-ingest replaces the
+    table, now if the job runs, else on its first run after."""
+    if _cursor_of(job) == "":
+        raise Problem(
+            422,
+            "validation_failed",
+            f"a {job.mode} job needs cursor_column",
+            errors=[FieldError(field="cursor_column", code="missing", message="Required.")],
+        )
+    source = await session.get(catalog.Source, job.source_id)
+    if source is not None and source.kind == "rest_api":
+        _check_rest_job(source, job.mode)
+    waiting = await _retries_waiting(session, [job.id])
+    # The latest only: a run a dead worker left "running" has a later one behind it.
+    latest = await session.scalar(
+        select(ingest.JobRun.status)
+        .where(
+            ingest.JobRun.job_id == job.id,
+            ingest.JobRun.id.not_in([run_id for run_id, _ in waiting.values()]),
+        )
+        .order_by(ingest.JobRun.started_at.desc())
+        .limit(1)
+    )
+    if latest == "running":
+        # It would write the old column's cursor over the cleared one.
+        raise Problem(409, "invalid_state", "A run of the job is under way; change it once done.")
+    job.cursor_value = None
+    if job.status in ("active", "failing") and await _job_source_state(session, job) == "in_use":
+        await _queue_run(session, principal, job)
+
+
+async def _queue_run(
+    session: AsyncSession, principal: Principal, job: ingest.IngestionJob, **payload: Any
+) -> None:
+    run = ingest.JobRun(id=uuid7(), org_id=principal.org_id, job_id=job.id)
+    session.add(run)
+    await session.flush()
+    session.add(
+        _event(
+            principal,
+            "job_run",
+            run.id,
+            "job_run.backfill_requested",
+            job_id=job.id,
+            job_run_id=run.id,
+            principal_id=principal.user_id,
+            **payload,
+        )
+    )
+
+
 @router.patch(
     "/v1/jobs/{id}",
     response_model=IngestionJobView,
@@ -610,12 +672,15 @@ async def update_job(
     data_space: CurrentDataSpace,
 ) -> IngestionJobView:
     changes = body.model_dump(exclude_unset=True)
-    if changes.get("name", "") is None or changes.get("dlq_retention_days", 0) is None:
-        raise Problem(422, "validation_failed", "name and dlq_retention_days cannot be cleared.")
+    if any(changes.get(field, "") is None for field in NOT_CLEARED):
+        raise Problem(422, "validation_failed", f"{', '.join(NOT_CLEARED)} cannot be cleared.")
     async with transaction(ROLE, principal) as session:
         row = await _job(session, job_id, principal, data_space, lock=True)
+        loaded_by = _cursor_of(row)
         for field, value in changes.items():
             setattr(row, field, value)
+        if _cursor_of(row) != loaded_by:
+            await _load_again(session, principal, row)
         row.updated_by, row.updated_at = principal.user_id, _now()
         # The scheduler re-reads the schedule and deadline from this event.
         session.add(
@@ -823,21 +888,9 @@ async def resolve_job_drift(
             )
         )
         if body.action == "rebuild_full":
-            run = ingest.JobRun(id=uuid7(), org_id=principal.org_id, job_id=row.id)
-            session.add(run)
-            await session.flush()
-            session.add(
-                _event(
-                    principal,
-                    "job_run",
-                    run.id,
-                    "job_run.backfill_requested",
-                    job_id=row.id,
-                    job_run_id=run.id,
-                    principal_id=principal.user_id,
-                    rebuild_full=True,
-                )
-            )
+            # Should the rebuild fail, its retry starts over too, not from the old cursor.
+            row.cursor_value = None
+            await _queue_run(session, principal, row, rebuild_full=True)
         await session.flush()
         await session.refresh(row)
         return _job_view(row)

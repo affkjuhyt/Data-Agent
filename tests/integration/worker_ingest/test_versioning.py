@@ -4,13 +4,16 @@ sees, and a table written before versioning becomes the version it held instead 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+import asyncpg
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from libs.dataagent_db import versioning
 from libs.dataagent_db.outbox_relay import Event
@@ -76,7 +79,7 @@ def _job(seed: Seed, dsn: str, monkeypatch: pytest.MonkeyPatch, mode: str = "ful
     return Job(org, user, job, source_table)
 
 
-async def _run(job: Job) -> None:
+async def _run(job: Job, **payload: Any) -> None:
     await worker.handle(
         Event(
             uuid.uuid4(),
@@ -84,7 +87,7 @@ async def _run(job: Job) -> None:
             "ingestion_job.created",
             "ingestion_job",
             job.id,
-            {"job_id": str(job.id), "principal_id": str(job.user)},
+            {"job_id": str(job.id), "principal_id": str(job.user), **payload},
         )
     )
 
@@ -221,6 +224,166 @@ async def test_an_incremental_run_appends_to_the_current_version_and_shows_new_c
     versions = _versions(seed, job)
     assert versions[-1][:3] == (2, "additive", v1)
     assert _dataset(seed, job) == (name, 2)
+
+
+async def test_a_job_without_a_cursor_or_rebuilt_replaces_its_table_and_reads_on_from_there(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch)
+    await _run(job)  # full: version 1
+    name, _ = _dataset(seed, job)
+
+    def add(n: int) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(f"INSERT INTO public.\"{job.source_table}\" VALUES ('DN', %s)", (n,))
+
+    def loaded() -> tuple[Any, Any]:
+        return (
+            seed.one(f"SELECT string_agg(n::text, ',' ORDER BY n) FROM {located(seed, name)}"),
+            seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job.id),
+        )
+
+    # As PATCH /v1/jobs/{id} leaves a job whose load method changed.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET mode = 'incremental', cursor_column = 'n'"
+            " WHERE id = %s",
+            (str(job.id),),
+        )
+    add(3)
+    await _run(job)
+    assert loaded() == ("1,2,3", "3")
+    assert _versions(seed, job)[-1][:2] == (2, "reload")
+    add(4)
+    await _run(job)
+    assert loaded() == ("1,2,3,4", "4")
+    assert _dataset(seed, job) == (name, 2)
+
+    add(5)
+    await _run(job, rebuild_full=True)
+    assert loaded() == ("1,2,3,4,5", "5")
+    await _run(job)
+    assert loaded() == ("1,2,3,4,5", "5")
+
+
+async def test_a_load_from_the_start_merges_on_its_keys_and_keeps_rows_without_a_cursor_value(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+
+    def source(sql: str) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(sql.format(f'public."{job.source_table}"'))
+
+    source("UPDATE ingest.ingestion_job SET merge_key_columns = '{{branch}}'")
+    source("INSERT INTO {} VALUES ('HN', 1), ('DN', NULL)")
+    await _run(job)
+    name, _ = _dataset(seed, job)
+    rows = f"SELECT branch, n FROM {located(seed, name)} ORDER BY branch"
+    assert seed.all(rows) == [("DN", None), ("HN", 1), ("SG", 2)]
+    source("INSERT INTO {} VALUES ('HN', 3)")
+    await _run(job)
+    assert seed.all(rows) == [("DN", None), ("HN", 3), ("SG", 2)]
+
+    # No cursor value left at the source: the table made before is still replaced.
+    source("UPDATE {} SET n = NULL")
+    source(f"UPDATE ingest.ingestion_job SET cursor_value = NULL WHERE id = '{job.id}'")
+    await _run(job)
+    assert seed.all(rows) == [("DN", None), ("HN", None), ("SG", None)]
+
+
+async def test_a_worker_that_dies_before_cataloguing_a_reload_starts_it_over(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+    await _run(job)
+    name, _ = _dataset(seed, job)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET cursor_value = NULL WHERE id = %s", (str(job.id),)
+        )
+    run = seed.row("ingest.job_run", org_id=job.org, job_id=job.id)
+    asked = Event(
+        uuid.uuid4(),
+        job.org,
+        worker.BACKFILL,
+        "job_run",
+        run,
+        {"job_id": str(job.id), "job_run_id": str(run), "principal_id": str(job.user)},
+    )
+
+    async def dies(*_args: Any) -> None:
+        raise asyncio.CancelledError
+
+    with monkeypatch.context() as patched, pytest.raises(asyncio.CancelledError):
+        patched.setattr(worker, "_scanned_table", dies)
+        await worker.handle(asked)
+    cursor = "SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s"
+    assert seed.one(cursor, job.id) is None
+
+    await worker.handle(asked)
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
+    assert seed.one(cursor, job.id) == "2"
+
+
+@pytest.mark.parametrize(
+    ("cause", "kind", "retries"),
+    [(asyncpg.DeadlockDetectedError, "transient", 1), (asyncpg.DataError, "system", 0)],
+)
+async def test_an_error_of_the_platforms_database_ends_the_run_without_the_rows_in_its_message(
+    seed: Seed,
+    monkeypatch: pytest.MonkeyPatch,
+    ddl_server: dict[str, str],
+    cause: type[Exception],
+    kind: str,
+    retries: int,
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch)
+
+    async def refuses(*_args: Any, **_kwargs: Any) -> None:
+        orig = Exception("the database refused\nDETAIL: secret row")
+        orig.__cause__ = cause()
+        raise DBAPIError("INSERT ...", {"rows": "secret row"}, orig)
+
+    monkeypatch.setattr(worker, "_materialize", refuses)
+    await _run(job)
+    ended = "SELECT status, failure_kind, error FROM ingest.job_run WHERE finished_at IS NOT NULL"
+    assert seed.all(f"{ended} AND job_id = %s", job.id) == [
+        ("failed", kind, "the database refused")
+    ]
+    assert seed.one("SELECT count(*) - 1 FROM ingest.job_run WHERE job_id = %s", job.id) == retries
+
+
+async def test_a_reload_lets_go_of_the_rows_held_before_it(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    from services.worker_ingest import dlq
+
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+
+    def source(sql: str) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(sql.format(f'public."{job.source_table}"'))
+
+    def held() -> list[tuple[Any, ...]]:
+        return seed.all(
+            "SELECT status, discard_reason IS NOT NULL FROM ingest.dlq_record WHERE job_id = %s"
+            " ORDER BY created_at",
+            job.id,
+        )
+
+    async def _stored(*_args: Any) -> str:
+        return "dlq/fake"
+
+    monkeypatch.setattr(dlq, "store_payload", _stored)
+    source("ALTER TABLE {} ADD COLUMN amount numeric")
+    source("INSERT INTO {} VALUES ('DN', 3, 'NaN')")
+    await _run(job)
+    source("INSERT INTO {} VALUES ('HP', 4, 1)")
+    await _run(job)  # goes on from the cursor: the held row is still only in the DLQ
+    assert held() == [("pending", False)]
+    await _run(job, rebuild_full=True)
+    assert held() == [("discarded", True), ("pending", False)]
 
 
 def test_a_version_name_fits_postgres() -> None:

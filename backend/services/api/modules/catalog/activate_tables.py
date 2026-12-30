@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import org as org_models
 from services.api.catalogue import allowed
@@ -79,7 +79,9 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 )
             )
         ).all()
-    scanned = sorted(f"{s}.{t}" for s, t in found)
+    # Not its loaded copies, which the route leaves alone.
+    copies = space_schema.schema_for(space.id)
+    scanned = sorted(f"{s}.{t}" for s, t in found if s != copies)
     names = args.tables or scanned
     unknown = sorted(set(names) - set(scanned))
     if unknown:
