@@ -270,7 +270,12 @@ async def sql_source(session: Any, data_space_id: uuid.UUID, sql: str) -> catalo
         if not tables:
             raise Unbuildable("Câu SQL không đọc bảng nào của Data Space.")
         schema = default_schema(source)
-        held = {(d.schema_name, d.table_name) for d in datasets if d.source_id == source.id}
+        # A loaded copy keeps its source's id but is read on the platform.
+        held = {
+            (d.schema_name, d.table_name)
+            for d in datasets
+            if d.source_id == source.id and d not in local_datasets
+        }
         if all((t_schema or schema, name) in held for t_schema, name in tables):
             fits.append(source)
     if not fits:

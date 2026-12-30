@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, governance, org
+from libs.dataagent_db.policies import PolicyInForce, blanks, policies_in_force
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentPrincipal, Principal
@@ -127,6 +128,10 @@ class AccessPolicyView(_View):
     created_by: uuid.UUID | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    # Set in another Data Space, the table's own, and followed here: read-only.
+    inherited: bool = False
+    # The datasets it holds for in the caller's Data Space: a table's scan and its loaded copies.
+    dataset_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
 class BehaviorPolicyView(_View):
@@ -286,8 +291,38 @@ async def _policy(
         found = await session.scalar(behavior.with_for_update() if lock else behavior)
     if found is None:
         raise Problem(404, "not_found", "Policy not found.")
-    _in_scope(found, principal, write=write)
+    if write or not await _held_here(session, principal, policy_id):
+        _in_scope(found, principal, write=write)
     return found
+
+
+async def _held_here(
+    session: AsyncSession, principal: Principal, policy_id: uuid.UUID | None = None
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """The access policies that hold in the caller's Data Space, those set in the Data Space of a
+    table's source included, with the datasets each holds for there."""
+    if principal.data_space_id is None:
+        return {}
+    pf = PolicyInForce
+    query = select(pf.id, pf.dataset_id).where(pf.data_space_id == principal.data_space_id)
+    if policy_id is not None:
+        query = query.where(pf.id == policy_id)
+    held: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for held_id, dataset_id in await session.execute(query.order_by(pf.id, pf.dataset_id)):
+        held.setdefault(held_id, []).append(dataset_id)
+    return held
+
+
+def _access_view(
+    row: governance.AccessPolicy, principal: Principal, dataset_ids: list[uuid.UUID]
+) -> AccessPolicyView:
+    space = principal.data_space_id
+    return AccessPolicyView.model_validate(row).model_copy(
+        update={
+            "inherited": space is not None and row.data_space_id != space,
+            "dataset_ids": dataset_ids,
+        }
+    )
 
 
 def _view(row: governance.AccessPolicy | governance.BehaviorPolicy) -> PolicyView:
@@ -396,15 +431,17 @@ async def list_policies(
                 raise Problem(403, "forbidden", "Access policies are read by admin or steward.")
             ap = governance.AccessPolicy
             query = select(ap).where(ap.org_id == principal.org_id)
-            # A table's policies are its Data Space's: without the header, an admin sees all.
+            held = await _held_here(session, principal)
+            # Those set here and those that follow a table here; without the header, an admin
+            # sees all.
             if space is not None:
-                query = query.where(ap.data_space_id == space)
+                query = query.where(or_(ap.data_space_id == space, ap.id.in_(held)))
             elif "admin" not in principal.capabilities:
                 return []
             if status:
                 query = query.where(ap.status == status)
             rows = (await session.scalars(query.order_by(ap.created_at.desc()))).all()
-            return [AccessPolicyView.model_validate(r) for r in rows]
+            return [_access_view(r, principal, held.get(r.id, [])) for r in rows]
         bp = governance.BehaviorPolicy
         # A user-scoped rule is one person's own (made from their decisions, UC-07-08): it is
         # listed to that person only. Without this, "Quy tắc của bạn" showed every colleague's.
@@ -536,9 +573,9 @@ async def get_policy(policy_id: PolicyId, principal: CurrentPrincipal) -> Policy
         )
         latest = BacktestResultView.model_validate(backtest) if backtest else None
         if isinstance(row, governance.AccessPolicy):
-            return AccessPolicyDetail.model_validate(row).model_copy(
-                update={"latest_backtest": latest}
-            )
+            held = await _held_here(session, principal, row.id)
+            view = _access_view(row, principal, held.get(row.id, []))
+            return AccessPolicyDetail(**view.model_dump(), latest_backtest=latest)
         return BehaviorPolicyDetail.model_validate(row).model_copy(
             update={"latest_backtest": latest}
         )
@@ -917,15 +954,7 @@ async def simulate_permissions(
         columns = sorted(
             await _dataset_columns(session, principal, dataset.data_space_id, dataset.id)
         )
-        policies = (
-            await session.scalars(
-                select(governance.AccessPolicy).where(
-                    governance.AccessPolicy.org_id == principal.org_id,
-                    governance.AccessPolicy.dataset_id == dataset.id,
-                    governance.AccessPolicy.status == "active",
-                )
-            )
-        ).all()
+        policies = await policies_in_force(session, PolicyInForce.dataset_id == dataset.id)
         views = []
         for kind, subject_id in subjects:
             if kind == "user":
@@ -941,6 +970,7 @@ async def simulate_permissions(
                 user, roles, groups = None, {str(subject_id)}, set()
             hidden: set[str] = set()
             masked: dict[str, str] = {}
+            blanked: dict[str, str] = {}
             conditions: list[str] = []
             used: list[uuid.UUID] = []
             for p in policies:
@@ -952,7 +982,10 @@ async def simulate_permissions(
                     hidden.update(p.columns or [])
                 elif p.kind == "mask" and p.mask_method:
                     for c in p.columns or []:
-                        masked.setdefault(c, p.mask_method)
+                        if blanks(p, c):
+                            blanked[c] = "null"
+                        else:
+                            masked.setdefault(c, p.mask_method)
                 elif p.kind == "row" and p.condition_expr:
                     conditions.append(
                         _bind_user(p.condition_expr, user) if user else p.condition_expr
@@ -963,7 +996,7 @@ async def simulate_permissions(
                     subject_id=subject_id,
                     visible_columns=[c for c in columns if c not in hidden],
                     hidden_columns=sorted(hidden),
-                    masked_columns={c: m for c, m in masked.items() if c not in hidden},
+                    masked_columns={c: m for c, m in (blanked | masked).items() if c not in hidden},
                     row_conditions=conditions,
                     policy_ids=used,
                 )

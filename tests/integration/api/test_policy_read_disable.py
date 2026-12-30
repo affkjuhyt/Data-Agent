@@ -332,3 +332,52 @@ async def test_policy_changes_stay_in_the_callers_data_space(gov: Gov) -> None:
         assert everywhere.status_code == 200, everywhere.text
     assert gov.status("access_policy", gov.rows["access_draft"]) == "draft"
     assert gov.status("behavior_policy", gov.rows["org_wide"]) == "disabled"
+
+
+# ---------------------------------------------------------------- a policy that follows its table
+
+
+async def test_a_tables_policy_is_read_but_not_changed_where_the_table_is_shared(gov: Gov) -> None:
+    followed, set_there = gov.rows["access"], gov.rows["access_other"]
+    with gov.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT dataset_id FROM governance.access_policy WHERE id IN (%s, %s)"
+            " ORDER BY id = %s",
+            (str(followed), str(set_there), str(set_there)),
+        )
+        table, other_table = (row[0] for row in cur.fetchall())
+    shared = gov.seed.row(
+        "catalog.dataset",
+        org_id=gov.org,
+        data_space_id=gov.other,
+        origin="derived",
+        schema_name="silver",
+        table_name="khach_hang",
+        enabled=True,
+        origin_dataset_id=table,
+    )
+    there = gov.headers("admin", gov.other)
+    async with client(gov) as api:
+        listed = await api.get("/v1/policies", params={"type": "access"}, headers=there)
+        assert listed.status_code == 200, listed.text
+        assert {
+            p["id"]: (p["inherited"], p["dataset_ids"])
+            for p in listed.json()
+            if p["status"] == "active"
+        } == {
+            str(followed): (True, [str(shared)]),
+            str(set_there): (False, [str(other_table)]),
+        }
+        one = await api.get(f"/v1/policies/{followed}", headers=there)
+        assert (one.status_code, one.json()["inherited"]) == (200, True)
+        for action in ("disable", "backtest"):
+            changed = await api.post(
+                f"/v1/policies/{followed}:{action}",
+                json=REASON if action == "disable" else {},
+                headers=there,
+            )
+            assert changed.status_code == 404, changed.text
+        # What is set in the receiving Data Space does not flow back.
+        back = await api.get(f"/v1/policies/{set_there}", headers=gov.headers("admin"))
+        assert back.status_code == 404
+    assert gov.status("access_policy", followed) == "active"

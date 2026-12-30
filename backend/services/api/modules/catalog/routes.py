@@ -1068,6 +1068,7 @@ async def _share_table(
                 )
             )
     await _refuse_unconfirmed(session, [mine])
+    mine.origin_dataset_id = dataset.origin_dataset_id or dataset.id
     mine.deleted_at = None
     mine.enabled = True
     mine.steward_id = assignment.owner_id

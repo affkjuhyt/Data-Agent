@@ -118,3 +118,23 @@ $$;
 CREATE TRIGGER connection_to_sources
   AFTER UPDATE OF kind, host, port, database_name, config, secret_ref ON catalog.connection
   FOR EACH ROW EXECUTE FUNCTION catalog.connection_to_sources();
+
+-- An access policy is the table's, not one dataset's: the datasets that read one source table (its
+-- scan in each Data Space, its loaded copies) share a root, catalog.dataset.origin_dataset_id. One
+-- set in the root's Data Space holds for all of them, one set elsewhere for that Data Space's only.
+-- Defined here because catalog is created after governance.
+CREATE VIEW governance.policy_in_force WITH (security_invoker = true) AS
+SELECT p.id, p.org_id, d.data_space_id, d.id AS dataset_id, p.name, p.kind, p.applies_to,
+  p.condition_expr, p.columns, p.mask_method, p.version, p.status, p.updated_at,
+  p.dataset_id AS from_dataset_id,
+  held.data_space_id = COALESCE(home.data_space_id, held.data_space_id) AS from_home
+FROM governance.access_policy p
+JOIN catalog.dataset held ON held.id = p.dataset_id
+JOIN catalog.dataset d ON d.org_id = held.org_id
+  AND COALESCE(d.origin_dataset_id, d.id) = COALESCE(held.origin_dataset_id, held.id)
+LEFT JOIN catalog.dataset home ON home.id = held.origin_dataset_id
+WHERE p.status IN ('draft','active')
+  AND (d.data_space_id = held.data_space_id
+    OR held.data_space_id = COALESCE(home.data_space_id, held.data_space_id));
+COMMENT ON VIEW governance.policy_in_force IS 'Chính sách truy cập (nháp và đang bật) theo từng dataset mà nó áp. Đặt ở Data Space của nguồn thì áp cho mọi dataset của bảng, đặt ở Data Space khác thì chỉ áp trong Data Space đó. Mọi nơi tra chính sách để đọc dữ liệu đều đọc view này.';
+GRANT SELECT ON governance.policy_in_force TO svc_governance, governance_read;

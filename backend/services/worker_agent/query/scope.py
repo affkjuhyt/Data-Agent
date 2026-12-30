@@ -21,11 +21,13 @@ from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlglot import exp, parse_one
+from sqlglot.errors import SqlglotError
 
 from libs.dataagent_db import space_schema
-from libs.dataagent_db.models import catalog, governance
+from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.policies import Policy, PolicyInForce, blanks, policies_in_force
 from libs.sql_guard import SqlRejected
 
 
@@ -118,13 +120,45 @@ def actor_of(caller_kind: str | None, user_kind: str | None) -> str | None:
     return "agent"
 
 
+async def roles_and_groups(
+    session: AsyncSession, principal_id: uuid.UUID
+) -> tuple[set[str], set[str]]:
+    role, group = org_models.UserRole, org_models.UserGroupMember
+    roles = await session.scalars(select(role.role_id).where(role.user_id == principal_id))
+    groups = await session.scalars(select(group.group_id).where(group.user_id == principal_id))
+    return {str(r) for r in roles}, {str(g) for g in groups}
+
+
+def applies(
+    policy: Policy,
+    principal_id: uuid.UUID,
+    role_ids: set[str],
+    group_ids: set[str],
+    actor: str | None = None,
+) -> bool:
+    """Whether a policy's applies_to takes in this principal, as this actor (actor_of)."""
+    raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
+    users, roles, groups, actors = (
+        {str(value) for value in raw.get(key, [])}
+        for key in ("user_ids", "role_ids", "group_ids", "actors")
+    )
+    if actors and actor not in actors:
+        return False
+    return (
+        not (users or roles or groups)
+        or str(principal_id) in users
+        or bool(roles & role_ids)
+        or bool(groups & group_ids)
+    )
+
+
 async def active_policies(
     session: AsyncSession,
     *,
     principal_id: uuid.UUID,
     datasets: Iterable[catalog.Dataset],
     caller_kind: str | None = None,
-) -> list[governance.AccessPolicy]:
+) -> list[PolicyInForce]:
     """Return policies that apply to this principal; an empty applies_to means everyone.
 
     `applies_to.actors` (["agent"], ["person"]) narrows a policy to queries the agent runs, or the
@@ -137,53 +171,13 @@ async def active_policies(
     )
     if user is None:
         raise OutOfScope("the query principal is not an active organisation user")
-    role_ids = {
-        str(role_id)
-        for role_id in (
-            await session.scalars(
-                select(org_models.UserRole.role_id).where(
-                    org_models.UserRole.user_id == principal_id
-                )
-            )
-        ).all()
-    }
-    group_ids = {
-        str(group_id)
-        for group_id in (
-            await session.scalars(
-                select(org_models.UserGroupMember.group_id).where(
-                    org_models.UserGroupMember.user_id == principal_id
-                )
-            )
-        ).all()
-    }
-    policies = (
-        await session.scalars(
-            select(governance.AccessPolicy).where(
-                governance.AccessPolicy.dataset_id.in_([dataset.id for dataset in found]),
-                governance.AccessPolicy.status == "active",
-            )
-        )
-    ).all()
+    role_ids, group_ids = await roles_and_groups(session, principal_id)
+    policies = await policies_in_force(
+        session, PolicyInForce.dataset_id.in_([dataset.id for dataset in found])
+    )
 
     actor = actor_of(caller_kind, user.kind)
-
-    def applies(policy: governance.AccessPolicy) -> bool:
-        raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
-        users = {str(value) for value in raw.get("user_ids", [])}
-        roles = {str(value) for value in raw.get("role_ids", [])}
-        groups = {str(value) for value in raw.get("group_ids", [])}
-        actors = {str(value) for value in raw.get("actors", [])}
-        if actors and actor not in actors:
-            return False
-        return (
-            not (users or roles or groups)
-            or str(principal_id) in users
-            or bool(roles & role_ids)
-            or bool(groups & group_ids)
-        )
-
-    return [policy for policy in policies if applies(policy)]
+    return [p for p in policies if applies(p, principal_id, role_ids, group_ids, actor)]
 
 
 async def active_row_scopes(
@@ -261,7 +255,10 @@ def _bind_user(condition: str, user: org_models.AppUser, dialect: str) -> exp.Ex
         values.append(str(found))
         return f"{_USER_SLOT}{len(values) - 1}"
 
-    tree = parse_one(_USER_ATTRIBUTE.sub(slot, condition), dialect=dialect)
+    try:
+        tree = parse_one(_USER_ATTRIBUTE.sub(slot, condition), dialect=dialect)
+    except SqlglotError as exc:  # written for the source, read on a copy in another dialect
+        raise OutOfScope("the access policy's condition does not read on this table") from exc
 
     def literal(node: exp.Expr) -> exp.Expr:
         if isinstance(node, exp.Column) and not node.table and node.name.startswith(_USER_SLOT):
@@ -326,27 +323,26 @@ def _reads(table: exp.Table, dataset: catalog.Dataset, source: catalog.Source) -
 
 
 async def covered_columns(
-    session: AsyncSession, policies: Iterable[governance.AccessPolicy]
+    session: AsyncSession, policies: Iterable[Policy]
 ) -> dict[uuid.UUID, list[str]]:
-    """The current columns, in order, of each table a column or mask policy covers (the catalog's
-    column_meta of its newest dataset version); rewrite_column_policies needs every one of them."""
+    """The current columns, in order, of each table a column or mask policy covers;
+    rewrite_column_policies needs every one of them."""
     ids = {p.dataset_id for p in policies if p.kind in {"column", "mask"}}
     if not ids:
         return {}
     meta = catalog.ColumnMeta
     rows = (
         await session.execute(
-            select(meta.dataset_id, meta.dataset_version, meta.name)
+            select(meta.dataset_id, meta.name)
             .where(meta.dataset_id.in_(ids), meta.removed_in_version.is_(None))
-            .order_by(meta.dataset_id, meta.dataset_version.desc(), meta.ordinal)
+            .order_by(meta.dataset_id, meta.ordinal, meta.dataset_version)
         )
     ).all()
-    newest: dict[uuid.UUID, int] = {}
-    out: dict[uuid.UUID, list[str]] = {}
-    for dataset_id, version, name in rows:
-        if newest.setdefault(dataset_id, version) == version:
-            out.setdefault(dataset_id, []).append(name)
-    return out
+    # A column keeps the version that brought it, so a table's columns are of several versions.
+    out: dict[uuid.UUID, dict[str, None]] = {}
+    for dataset_id, name in rows:
+        out.setdefault(dataset_id, {})[name] = None
+    return {dataset_id: list(names) for dataset_id, names in out.items()}
 
 
 def _masked(column: str, method: str) -> exp.Expr:
@@ -369,6 +365,10 @@ def _masked(column: str, method: str) -> exp.Expr:
     raise OutOfScope(f"unsupported mask method {method}")
 
 
+def _set_at_home(policy: Policy) -> bool:
+    return isinstance(policy, PolicyInForce) and policy.from_home
+
+
 # What a covered table node may carry and still be read through its masked subquery.
 _PLAIN_TABLE = frozenset({"this", "db", "catalog", "alias", "only"})
 
@@ -377,7 +377,7 @@ def rewrite_column_policies(
     sql: str,
     *,
     dialect: str,
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
     datasets: Iterable[catalog.Dataset],
     source: catalog.Source,
     columns: Mapping[uuid.UUID, list[str]],
@@ -394,16 +394,28 @@ def rewrite_column_policies(
     """
     hidden: dict[uuid.UUID, set[str]] = {}
     masks: dict[uuid.UUID, dict[str, str]] = {}
-    for policy in policies:
+    # A mask set in the source's Data Space wins over another Data Space's on the same column.
+    masked_at_home: set[tuple[uuid.UUID, str]] = set()
+    blanked: set[tuple[uuid.UUID, str]] = set()
+    for policy in sorted(policies, key=_set_at_home, reverse=True):
         names = {str(c).lower() for c in policy.columns or []}
         if policy.kind == "column":
             hidden.setdefault(policy.dataset_id, set()).update(names)
         elif policy.kind == "mask":
             for name in names:
+                if blanks(policy, name):
+                    blanked.add((policy.dataset_id, name))
+                    continue
+                if _set_at_home(policy):
+                    masked_at_home.add((policy.dataset_id, name))
+                elif (policy.dataset_id, name) in masked_at_home:
+                    continue
                 previous = masks.setdefault(policy.dataset_id, {}).get(name)
                 if previous is not None and previous != policy.mask_method:
                     raise OutOfScope(f"conflicting masks for column {name}")
                 masks[policy.dataset_id][name] = str(policy.mask_method)
+    for dataset_id, name in blanked:
+        masks.setdefault(dataset_id, {}).setdefault(name, "null")
     covered = [d for d in datasets if d.id in hidden or d.id in masks]
     if not covered:
         return sql
@@ -474,7 +486,7 @@ def rewrite_access_policies(
     sql: str,
     *,
     dialect: str,
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
     user: org_models.AppUser,
     datasets: Iterable[catalog.Dataset],
     source: catalog.Source,
@@ -570,7 +582,7 @@ def rewrite_row_scopes(
 def apply_output_policies(
     columns: list[dict[str, str]],
     rows: list[list[object]],
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
 ) -> tuple[list[dict[str, str]], list[list[object]]]:
     """Hide or mask result columns before any result consumer can see them."""
     hidden: set[str] = set()
@@ -584,10 +596,11 @@ def apply_output_policies(
                 raise OutOfScope(f"unsupported mask method for access policy {policy.name}")
             for column in policy.columns or []:
                 key = str(column).lower()
+                wanted = "null" if blanks(policy, key) else method
                 previous = masks.get(key)
-                if previous is not None and previous != method:
+                if previous is not None and previous != wanted:
                     raise OutOfScope(f"conflicting masks for result column {column}")
-                masks[key] = method
+                masks[key] = wanted
     keep = [
         index
         for index, column in enumerate(columns)

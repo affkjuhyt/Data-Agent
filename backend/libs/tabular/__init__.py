@@ -43,6 +43,12 @@ _CODE_PAGES = (
 )  # fmt: skip
 # Among the code pages a file reads cleanly in, the one its organisation's language writes in.
 _LANGUAGE_CODE_PAGE = {"vi": "cp1258", "th": "cp874", "ja": "cp932", "zh": "cp936", "ko": "cp949"}
+_VIETNAMESE = frozenset(
+    unicodedata.normalize("NFC", letter + tone)
+    for vowel in "aăâeêioôơuưy"
+    for letter in (vowel, vowel.upper())
+    for tone in ("", "\u0300", "\u0301", "\u0303", "\u0309", "\u0323")
+) | set("đĐ₫…•\u201c\u201d\u2018\u2019\u2013\u2014\u00a0")
 _BOMS = (
     (b"\xef\xbb\xbf", "utf-8-sig"),
     (b"\xff\xfe\x00\x00", "utf-32"),
@@ -78,9 +84,21 @@ def decode_text(
     return unicodedata.normalize("NFC", text) if encoding == "cp1258" else text, encoding
 
 
+def _reads_as_vietnamese(content: bytes) -> bool:
+    try:
+        text = unicodedata.normalize("NFC", content.decode("cp1258"))
+    except UnicodeDecodeError:
+        return False
+    return "\0" not in text and all(ch.isascii() or ch in _VIETNAMESE for ch in text)
+
+
 def _likely_code_page(content: bytes, language: str) -> str:
     from charset_normalizer import from_bytes
 
+    # Asked first: charset-normalizer takes a short file's many combining tone marks for noise,
+    # and drops cp1258 from what it finds.
+    if language == "vi" and _reads_as_vietnamese(content):
+        return "cp1258"
     found: list[str] = [
         match.encoding for match in from_bytes(content, cp_isolation=list(_CODE_PAGES))
     ]

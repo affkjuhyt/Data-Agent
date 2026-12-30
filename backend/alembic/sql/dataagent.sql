@@ -1309,6 +1309,7 @@ CREATE TABLE catalog.dataset (
   source_id uuid,
   data_space_id uuid NOT NULL,
   origin text NOT NULL DEFAULT 'source',
+  origin_dataset_id uuid,
   schema_name text NOT NULL,
   table_name text NOT NULL,
   object_kind text NOT NULL DEFAULT 'table',
@@ -1347,6 +1348,7 @@ COMMENT ON TABLE catalog.dataset IS 'Bảng hoặc view ở nguồn, hoặc bả
 COMMENT ON COLUMN catalog.dataset.source_id IS 'FK source; null với bảng dẫn xuất, bảng tải tay';
 COMMENT ON COLUMN catalog.dataset.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN catalog.dataset.origin IS 'source, derived, upload, data_product, consolidated (dataset hợp nhất của P14, UC-14-05)';
+COMMENT ON COLUMN catalog.dataset.origin_dataset_id IS 'logic → catalog.dataset: bảng quét ở Data Space của nguồn mà dataset này đọc lại, qua gán bảng hoặc bản sao đã nạp; null là chính nó. Chính sách truy cập đi theo bảng gốc này (view governance.policy_in_force)';
 COMMENT ON COLUMN catalog.dataset.object_kind IS 'table, view, materialized_view';
 COMMENT ON COLUMN catalog.dataset.description_status IS 'none, suggested, approved (BR-100)';
 COMMENT ON COLUMN catalog.dataset.source_activity IS 'DF-10: độ tươi ở nguồn {n_tup_ins, n_tup_upd, n_tup_del, n_live_tup, last_analyze, last_autoanalyze, observed_at} từ pg_stat_user_tables; null với nguồn khác PostgreSQL';
@@ -8509,6 +8511,26 @@ $$;
 CREATE TRIGGER connection_to_sources
   AFTER UPDATE OF kind, host, port, database_name, config, secret_ref ON catalog.connection
   FOR EACH ROW EXECUTE FUNCTION catalog.connection_to_sources();
+
+-- An access policy is the table's, not one dataset's: the datasets that read one source table (its
+-- scan in each Data Space, its loaded copies) share a root, catalog.dataset.origin_dataset_id. One
+-- set in the root's Data Space holds for all of them, one set elsewhere for that Data Space's only.
+-- Defined here because catalog is created after governance.
+CREATE VIEW governance.policy_in_force WITH (security_invoker = true) AS
+SELECT p.id, p.org_id, d.data_space_id, d.id AS dataset_id, p.name, p.kind, p.applies_to,
+  p.condition_expr, p.columns, p.mask_method, p.version, p.status, p.updated_at,
+  p.dataset_id AS from_dataset_id,
+  held.data_space_id = COALESCE(home.data_space_id, held.data_space_id) AS from_home
+FROM governance.access_policy p
+JOIN catalog.dataset held ON held.id = p.dataset_id
+JOIN catalog.dataset d ON d.org_id = held.org_id
+  AND COALESCE(d.origin_dataset_id, d.id) = COALESCE(held.origin_dataset_id, held.id)
+LEFT JOIN catalog.dataset home ON home.id = held.origin_dataset_id
+WHERE p.status IN ('draft','active')
+  AND (d.data_space_id = held.data_space_id
+    OR held.data_space_id = COALESCE(home.data_space_id, held.data_space_id));
+COMMENT ON VIEW governance.policy_in_force IS 'Chính sách truy cập (nháp và đang bật) theo từng dataset mà nó áp. Đặt ở Data Space của nguồn thì áp cho mọi dataset của bảng, đặt ở Data Space khác thì chỉ áp trong Data Space đó. Mọi nơi tra chính sách để đọc dữ liệu đều đọc view này.';
+GRANT SELECT ON governance.policy_in_force TO svc_governance, governance_read;
 
 -- ─── routines/context.sql ───
 -- Hand-written part of schema context: the knowledge layer (knowledge_page … knowledge_lint_finding,

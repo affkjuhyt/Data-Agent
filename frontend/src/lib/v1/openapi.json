@@ -122,10 +122,23 @@
       "title": "Dataset Id",
       "type": "string"
      },
+     "dataset_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Dataset Ids",
+      "type": "array"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
+     },
+     "inherited": {
+      "default": false,
+      "title": "Inherited",
+      "type": "boolean"
      },
      "kind": {
       "title": "Kind",
@@ -290,10 +303,23 @@
       "title": "Dataset Id",
       "type": "string"
      },
+     "dataset_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Dataset Ids",
+      "type": "array"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
+     },
+     "inherited": {
+      "default": false,
+      "title": "Inherited",
+      "type": "boolean"
      },
      "kind": {
       "title": "Kind",

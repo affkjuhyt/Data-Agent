@@ -25,7 +25,8 @@ from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
 
 from libs import clock
-from libs.dataagent_db.models import catalog, context, governance
+from libs.dataagent_db.models import catalog, context
+from libs.dataagent_db.policies import PolicyInForce, policies_in_force
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.understand.resolver import (
     DimensionEntry,
@@ -114,16 +115,11 @@ async def load(
         )
     ).all()
     dataset_ids = {e.primary_dataset_id for e in entities}
-    active_column_policies = (
-        await session.scalars(
-            select(governance.AccessPolicy).where(
-                governance.AccessPolicy.data_space_id == space_id,
-                governance.AccessPolicy.status == "active",
-                governance.AccessPolicy.kind.in_(("column", "mask")),
-                governance.AccessPolicy.dataset_id.in_(dataset_ids),
-            )
-        )
-    ).all()
+    active_column_policies = await policies_in_force(
+        session,
+        PolicyInForce.kind.in_(("column", "mask")),
+        PolicyInForce.dataset_id.in_(dataset_ids),
+    )
     # Withheld whole, as a column policy withholds a table: someone else's personal table (BR-111,
     # as query/scope.datasets_read). The asker is the session's; with none, every personal table.
     personal = select(catalog.Dataset.id).where(
@@ -139,11 +135,12 @@ async def load(
     protected_dataset_ids = {
         policy.dataset_id for policy in active_column_policies if policy.kind == "column"
     } | personal_ids
-    restricted_columns = {
-        policy.dataset_id: {str(column).lower() for column in policy.columns or []}
-        for policy in active_column_policies
-        if policy.kind == "mask"
-    }
+    restricted_columns: dict[uuid.UUID, set[str]] = {}
+    for policy in active_column_policies:
+        if policy.kind == "mask":
+            restricted_columns.setdefault(policy.dataset_id, set()).update(
+                column.lower() for column in policy.columns or []
+            )
     datasets = {
         d.id: d
         for d in (

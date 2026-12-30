@@ -54,6 +54,15 @@ Một bảng nguồn có thể là một `catalog.dataset` riêng ở mỗi Data
 (`POST /v1/sources/{id}:activate`) cho Data Space khác một dataset của riêng nó (`catalog/routes._share_table`), tự
 bật, tự che cột, tự mô tả. Quét lại cấu trúc thì các dataset ấy đi theo bảng gốc (`schema_changes.py`).
 
+Chính sách truy cập (ẩn cột, che cột, lọc dòng) là của bảng, không của một dataset (D118). Dataset gán chéo và bản sao đã
+nạp giữ bảng gốc của mình ở `origin_dataset_id`: bảng quét ở Data Space của nguồn. View `governance.policy_in_force` cho
+mỗi dataset các chính sách đang áp lên nó: đặt ở Data Space của nguồn thì áp ở mọi nơi đọc bảng, đặt ở nơi khác thì chỉ
+áp trong Data Space đó. Mọi nơi tra chính sách để đọc dữ liệu đi qua `libs/dataagent_db/policies.py`
+(`tests/unit/repo/test_policy_lookups.py` giữ điều này). Module này còn đổi tên cột theo dataset được đọc, vì bản sao ghi
+"Order Date" thành `order_date`. Cột bản sao nhận trước khi lần quét nào thấy (`AWAITING_SCAN`) có thể là một cột đã
+che vừa đổi tên: khi bảng có chính sách ẩn hoặc che cột, cột đó bị ẩn hoặc để trống tới lượt nạp đầu tiên sau khi quét. Lọc dòng nhắc cột không có trong bản sao thì truy vấn lỗi, không trả dòng chưa lọc. Bản
+sao từ REST API không có bảng gốc, nên chính sách đặt thẳng trên bản sao.
+
 ### 2.4 Kết nối dùng chung
 
 `catalog.connection` giữ cách tới một CSDL: máy chủ, cổng, database, `config` (tham số riêng của loại, như `sslmode`),
@@ -436,8 +445,8 @@ dẫn chưa ai dùng chỉ quản trị tổ chức (`admin`) gọi tên đượ
 đọc từ một dataset `personal` hoặc có access policy đang bật thì `scope = personal` cho tới khi người có
 `admin_data` (quyền của route `PATCH /v1/datasets/{id}`) mở; các bảng đọc được giải như executor
 (`query/scope.datasets_read`), bảng không phải dataset thì từ chối. Policy backtest
-(`policy_backtests.py`) chỉ replay run `succeeded`, chạy lại `sql_executed` của run cộng thêm policy đang thử, với
-role `executed_as` của run.
+(`policy_backtests.py`) replay run `succeeded` trên mọi dataset policy có hiệu lực (`policy_in_force`: bảng ở các Data
+Space và bản sao đã nạp), chạy lại `sql_executed` của run cộng thêm policy đang thử, với role `executed_as` của run.
 
 `query/identity.role_for` đọc `catalog.source.role_mapping = {"users": {id: role}, "groups": {id: role}}`: mục của
 người hỏi thắng, không có thì role của nhóm; hai nhóm cho hai role khác nhau thì từ chối. Role đặt bằng `SET LOCAL ROLE`

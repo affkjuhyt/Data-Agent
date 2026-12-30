@@ -244,3 +244,6 @@ _.correct_refusals
 _.can_manage
 _.filed_periods
 _.used_by_metric_ids
+
+# api: a policy's answer says whether another Data Space set it; model_copy fills it by name.
+_.inherited

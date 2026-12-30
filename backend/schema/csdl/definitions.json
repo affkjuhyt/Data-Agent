@@ -5362,6 +5362,17 @@
      "pii": false
     },
     {
+     "name": "origin_dataset_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → catalog.dataset: bảng quét ở Data Space của nguồn mà dataset này đọc lại, qua gán bảng hoặc bản sao đã nạp; null là chính nó. Chính sách truy cập đi theo bảng gốc này (view governance.policy_in_force)",
+     "fk": null,
+     "logic_ref": "catalog.dataset",
+     "pii": false
+    },
+    {
      "name": "schema_name",
      "type": "text",
      "not_null": true,

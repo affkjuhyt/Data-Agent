@@ -13,7 +13,8 @@ from typing import TypeVar
 
 from sqlalchemy import select
 
-from libs.dataagent_db.models import governance
+from libs.dataagent_db import policies
+from libs.dataagent_db.policies import PolicyInForce, policies_in_force
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
 
@@ -26,7 +27,7 @@ async def dataset_has_access_policies(principal: Principal, dataset_id: uuid.UUI
 
     Drafts count: a policy is written before it is switched on, and a file handed out before then
     would outlive the switch."""
-    ap = governance.AccessPolicy
+    ap = PolicyInForce
     async with transaction(ROLE, principal) as session:
         found = await session.scalar(
             select(ap.id)
@@ -49,7 +50,7 @@ async def hidden_datasets(
         return set()
     from services.api.modules.governance.policies import _applies, _subject
 
-    ap = governance.AccessPolicy
+    ap = PolicyInForce
     async with transaction(ROLE, principal) as session:
         rows = (
             await session.execute(
@@ -72,9 +73,12 @@ async def policies_held(
     when None."""
     from services.api.modules.governance.policies import _applies, _subject
 
-    ap = governance.AccessPolicy
-    query = select(ap.id, ap.version, ap.condition_expr, ap.applies_to).where(
-        ap.data_space_id == data_space, ap.status == "active"
+    ap = PolicyInForce
+    # One policy holds for several datasets of its table: it is said once.
+    query = (
+        select(ap.id, ap.version, ap.condition_expr, ap.applies_to)
+        .where(ap.data_space_id == data_space, ap.status == "active")
+        .distinct()
     )
     if dataset_ids is not None:
         query = query.where(ap.dataset_id.in_(dataset_ids))
@@ -101,15 +105,8 @@ async def metric_limits(
     caller, nothing traced. Narrowed: a row policy on a table one reads."""
     from services.api.modules.governance.policies import _applies, _subject
 
-    ap = governance.AccessPolicy
     async with transaction(ROLE, principal) as session:
-        rows = (
-            await session.execute(
-                select(ap.dataset_id, ap.kind, ap.columns, ap.applies_to).where(
-                    ap.data_space_id == data_space, ap.status == "active"
-                )
-            )
-        ).all()
+        rows = await policies_in_force(session, PolicyInForce.data_space_id == data_space)
         if not rows:
             return set(), set()
         user, roles, groups = await _subject(session, principal, principal.user_id)
@@ -139,36 +136,5 @@ async def metric_limits(
 async def cover_renamed_columns(
     principal: Principal, dataset_id: uuid.UUID, renames: dict[str, str]
 ) -> int:
-    """A source renamed columns of a dataset ({old: new}, AC-04-07-01): every column or mask
-    policy on an old name covers the new one too, before the renamed version is read (the old
-    name stays, the version before still has it). A row policy's condition is left as it is: one
-    naming the old column fails the query, it never lets rows through. Returns how many policies
-    now name a new column."""
-    p = governance.AccessPolicy
     async with transaction(ROLE, principal) as session:
-        policies = (
-            await session.scalars(
-                select(p)
-                .where(
-                    p.org_id == principal.org_id,
-                    p.dataset_id == dataset_id,
-                    p.kind.in_(("column", "mask")),
-                    p.status != "disabled",
-                )
-                .with_for_update()
-            )
-        ).all()
-        changed = 0
-        for policy in policies:
-            columns = list(policy.columns or [])
-            # Names compared as the policies are applied: without regard to case.
-            named = {c.lower() for c in columns}
-            added = [
-                new
-                for old, new in renames.items()
-                if old.lower() in named and new.lower() not in named
-            ]
-            if added:
-                policy.columns = [*columns, *added]
-                changed += 1
-    return changed
+        return await policies.cover_renamed_columns(session, dataset_id, renames)

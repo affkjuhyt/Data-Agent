@@ -54,8 +54,9 @@ from sqlglot import exp, parse_one
 
 from libs import source_drivers
 from libs.dataagent_db import scoped_session, space_schema, uuid7
-from libs.dataagent_db.models import catalog, governance, org
+from libs.dataagent_db.models import catalog, org
 from libs.dataagent_db.models import query as q
+from libs.dataagent_db.policies import PolicyInForce
 from libs.sql_guard import (
     SqlRejected,
     capped,
@@ -252,7 +253,7 @@ async def _cached(
     data_space_id: uuid.UUID,
     source_id: uuid.UUID,
     executed: str,
-    policies: Sequence[governance.AccessPolicy],
+    policies: Sequence[PolicyInForce],
     as_of: datetime.date | None,
     executed_as: str,
     service: bool,
@@ -292,7 +293,7 @@ async def _cached(
             .limit(5)
         )
     ).all()
-    wanted = sorted(str(p.id) for p in policies)
+    wanted = sorted({str(p.id) for p in policies})
     return next(
         (
             (run, result)
@@ -377,6 +378,24 @@ def _hash(columns: Sequence[dict[str, str]], rows: Sequence[Sequence[Any]]) -> s
     return hashlib.sha256(body.encode()).hexdigest()
 
 
+async def read_workspace(
+    org_id: uuid.UUID, principal_id: uuid.UUID, sql: str, timeout_s: int
+) -> tuple[list[dict[str, str]], list[list[Any]]]:
+    """Bound SQL over the platform's own tables, read through the asker's session."""
+    async with scoped_session(ROLE, org_id, principal_id) as session:
+        await read_only_session(session, timeout_s)
+        # Upload tables are materialized in the private workspace schema. The SQL editor
+        # deliberately uses unqualified table names, so make resolution agree with the scope
+        # checker without exposing any other schema to the query.
+        await session.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
+        result = await asyncio.wait_for(session.execute(text(sql)), timeout=timeout_s + 5)
+        columns = [
+            {"name": str(item[0]), "type": _pg_type(item[1])}
+            for item in cast(CursorResult[Any], result).cursor.description or ()
+        ]
+        return columns, [[_plain(value) for value in row] for row in result.fetchall()]
+
+
 async def _run_postgres(
     source: catalog.Source,
     user: str,
@@ -457,7 +476,7 @@ class Bound:
     """The SQL as `principal_id` may run it, and the policies that shaped it."""
 
     executed: str
-    policies: list[governance.AccessPolicy]
+    policies: list[PolicyInForce]
     datasets: list[uuid.UUID] = field(default_factory=list)  # what the SQL reads (DF-08's gate)
 
 
@@ -485,7 +504,7 @@ async def bound_sql(
     owner = await agent_owner(session, principal_id)
     readers = [principal_id, *([owner] if owner else [])]
     readable_datasets: list[catalog.Dataset] = []
-    held: list[tuple[org.AppUser, list[governance.AccessPolicy]]] = []
+    held: list[tuple[org.AppUser, list[PolicyInForce]]] = []
     for reader in readers:
         resolved = await datasets_read(
             session,
@@ -510,7 +529,7 @@ async def bound_sql(
             caller_kind=caller_kind,
         )
         held.append((user, list(found)))
-    policies = list({p.id: p for _, found in held for p in found}.values())
+    policies = list({(p.id, p.dataset_id): p for _, found in held for p in found}.values())
     output_policies = [policy for policy in policies if policy.kind in {"column", "mask"}]
     # Columns first: the row policies then filter the inner reads of the table,
     # where a hidden column is still there to filter on.
@@ -645,11 +664,11 @@ async def run_query(
     by_table = {v.table: v for v in versions} if historic else {}
     # Every version's table stands: read them in place; else every one needs its snapshot.
     from_files = historic and any(v.physical is None for v in versions)
-    output_policies: list[governance.AccessPolicy] = []
+    output_policies: list[PolicyInForce] = []
     role: str | None = None
     executed_as: str | None = None
     applied_policy_ids: list[uuid.UUID] = []
-    applied_policies: list[governance.AccessPolicy] = []
+    applied_policies: list[PolicyInForce] = []
     async with scoped_session(ROLE, org_id, principal_id) as session:
         try:
             bound = await bound_sql(
@@ -665,7 +684,7 @@ async def run_query(
             if source.secret_ref != INTERNAL_WORKSPACE:
                 role = await identity.role_for(session, source, principal_id)
             applied_policies = bound.policies
-            applied_policy_ids = [policy.id for policy in bound.policies]
+            applied_policy_ids = list(dict.fromkeys(policy.id for policy in bound.policies))
             output_policies = [p for p in bound.policies if p.kind in {"column", "mask"}]
             if quality_gate:
                 from services.worker_agent import quality_gate as gate
@@ -765,22 +784,7 @@ async def run_query(
                     executed_as = "snapshot"
                 elif source.secret_ref == INTERNAL_WORKSPACE:
                     executed_as = ROLE
-                    async with scoped_session(ROLE, org_id, principal_id) as local_session:
-                        await read_only_session(local_session, timeout_s)
-                        # Upload tables are materialized in the private workspace schema. The SQL
-                        # editor deliberately uses unqualified table names, so make resolution agree
-                        # with the scope checker without exposing any other schema to the query.
-                        await local_session.execute(
-                            text("SET LOCAL search_path TO workspace, pg_catalog")
-                        )
-                        result = await asyncio.wait_for(
-                            local_session.execute(text(executed)), timeout=timeout_s + 5
-                        )
-                        columns = [
-                            {"name": str(item[0]), "type": _pg_type(item[1])}
-                            for item in cast(CursorResult[Any], result).cursor.description or ()
-                        ]
-                        rows = [[_plain(value) for value in row] for row in result.fetchall()]
+                    columns, rows = await read_workspace(org_id, principal_id, executed, timeout_s)
                 else:
                     credentials = await secrets.read(org_id, source.secret_ref)
                     executed_as = role or credentials.user

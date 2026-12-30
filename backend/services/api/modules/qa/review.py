@@ -17,8 +17,9 @@ from collections.abc import Iterable
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db.models import governance, qa
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.models import qa
+from libs.dataagent_db.policies import PolicyInForce
 
 DOWN_VOTES_FOR_REVIEW = 3
 DOWN_VOTE_WINDOW = datetime.timedelta(days=7)
@@ -48,9 +49,9 @@ async def restricted(session: AsyncSession, data_space: uuid.UUID, user_id: uuid
     policy aimed at everyone does not count, since no one in the space sees more than they do."""
     policies = (
         await session.scalars(
-            select(governance.AccessPolicy.applies_to).where(
-                governance.AccessPolicy.data_space_id == data_space,
-                governance.AccessPolicy.status == "active",
+            select(PolicyInForce.applies_to).where(
+                PolicyInForce.data_space_id == data_space,
+                PolicyInForce.status == "active",
             )
         )
     ).all()

@@ -491,6 +491,8 @@ function accessPoliciesFixture(): AccessPolicy[] {
     rule_text: '',
     applied_this_week: applied,
     last_backtest: null,
+    inherited: false,
+    dataset_ids: [],
   });
   const names: [string, AccessPolicy['kind'], string, string][] = [
     ['Che số CCCD với mọi vai trò trừ Kiểm soát', 'mask', DS_RISK, 'Rủi ro tín dụng'],

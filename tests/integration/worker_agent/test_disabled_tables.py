@@ -206,6 +206,11 @@ async def test_a_table_its_own_data_space_holds_under_a_policy_is_not_shown_in_a
         table_name="loan",
         enabled=True,
     )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.dataset SET origin_dataset_id = %s WHERE id = %s",
+            (str(at_home), str(bank.loans)),
+        )
     assert "loan" in await _tables(bank)
     seed.row(
         "governance.access_policy",

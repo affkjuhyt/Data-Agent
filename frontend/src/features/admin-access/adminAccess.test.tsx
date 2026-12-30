@@ -455,6 +455,43 @@ describe('PoliciesPage', () => {
   });
 });
 
+describe('PoliciesPage, a policy that follows its table', () => {
+  const followed = {
+    id: 'pol-root',
+    type: 'access',
+    data_space_id: 'ds-nguon-von',
+    data_space_name: 'Nguồn vốn',
+    dataset_id: 'dataset-root',
+    dataset_ids: ['dataset-here'],
+    inherited: true,
+    name: 'Che số điện thoại',
+    kind: 'mask',
+    condition_expr: null,
+    columns: ['phone'],
+    version: 1,
+    status: 'active',
+  };
+
+  it('says where it is set, and leaves changing it to that Data Space', async () => {
+    server.use(http.get('*/v1/policies', () => HttpResponse.json([followed])));
+    wrap(<PoliciesPage />);
+    const row = await screen.findByRole('row', { name: /Che số điện thoại/ });
+    expect(row).toHaveTextContent('Đặt ở Nguồn vốn');
+    fireEvent.click(within(row).getByRole('button', { name: /^Thao tác với/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Mở' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Tắt chính sách' })).toBeNull();
+  });
+
+  it('opens read-only', async () => {
+    routeId = 'pol-root';
+    server.use(http.get('*/v1/policies/:id', () => HttpResponse.json(followed)));
+    wrap(<PoliciesPage />);
+    expect(await screen.findByText(/đi theo bảng từ Data Space Nguồn vốn/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chạy thử lại' })).toBeNull();
+    expect(screen.queryByText(/Mô phỏng: một người/)).toBeNull();
+  });
+});
+
 describe('AuditPage', () => {
   it('lists the log with blocked actions in warning, and filters by outcome', async () => {
     wrap(<AuditPage />);

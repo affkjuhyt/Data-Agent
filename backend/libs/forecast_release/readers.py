@@ -37,7 +37,7 @@ def policy(id: Any, version: Any, condition: str | None) -> Policy:
 
 def policy_hash(policies: Iterable[Policy]) -> str:
     """sha256 of the policies by id and version: a version trained under other ones differs."""
-    pairs = sorted([p.id, p.version] for p in policies)
+    pairs = sorted({(p.id, p.version) for p in policies})
     return hashlib.sha256(json.dumps(pairs).encode()).hexdigest()
 
 

@@ -7445,11 +7445,18 @@ export interface components {
              * Format: uuid
              */
             dataset_id: string;
+            /** Dataset Ids */
+            dataset_ids?: string[];
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * Inherited
+             * @default false
+             */
+            inherited: boolean;
             /** Kind */
             kind: string;
             latest_backtest?: components["schemas"]["BacktestResultView"] | null;
@@ -7504,11 +7511,18 @@ export interface components {
              * Format: uuid
              */
             dataset_id: string;
+            /** Dataset Ids */
+            dataset_ids?: string[];
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /**
+             * Inherited
+             * @default false
+             */
+            inherited: boolean;
             /** Kind */
             kind: string;
             /** Mask Method */

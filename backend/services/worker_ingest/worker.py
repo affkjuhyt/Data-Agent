@@ -29,6 +29,7 @@ from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
 from libs.dataagent_db.outbox_relay import Event, Handler
 from libs.dataagent_db.owners import source_owner
+from libs.dataagent_db.policies import AWAITING_SCAN
 from libs.source_drivers import registry
 from services.worker_ingest.secrets import Credentials, Reader, SecretUnavailable
 
@@ -625,12 +626,19 @@ def _table_name(job: ingest.IngestionJob) -> str:
     return f"ingest_{stem}_{job.id.hex[:8]}"
 
 
-# A copy's column no scan has seen yet: masked until one labels it (fail closed).
-_AWAITING_SCAN = {"awaiting_scan": True}
+_SAID_OF_A_COLUMN = (
+    "display_name",
+    "description",
+    "description_status",
+    "unit",
+    "pii_label",
+    "pii_confirmed",
+    "pii_evidence",
+)
 
 
 def _copied(row: Any, *fields: str) -> dict[str, Any]:
-    """The fields of a scanned row that are set, for its loaded copy to start from."""
+    """The fields of a catalog row that are set, for another row to start from."""
     if row is None:
         return {}
     return {f: getattr(row, f) for f in fields if getattr(row, f) is not None}
@@ -638,10 +646,13 @@ def _copied(row: Any, *fields: str) -> dict[str, Any]:
 
 def _take_labels(copy: catalog.ColumnMeta, scanned: catalog.ColumnMeta) -> None:
     """Adds to the copy's column the labels its scanned column has and it lacks, removing none:
-    a column masked on the table is masked on its copy, however late it was labelled."""
-    if copy.pii_evidence == _AWAITING_SCAN or (
-        scanned.pii_label is not None and not copy.pii_confirmed
-    ):
+    a column masked on the table is masked on its copy, however late it was labelled. What a person
+    confirmed on the copy stays."""
+    awaiting_scan = copy.pii_evidence == AWAITING_SCAN
+    if copy.pii_confirmed:
+        if awaiting_scan:
+            copy.pii_evidence = null()
+    elif awaiting_scan or scanned.pii_label is not None:
         copy.pii_label = scanned.pii_label
         copy.pii_confirmed = scanned.pii_confirmed
         # SQL NULL: the ORM writes None to a JSONB column as JSON null.
@@ -658,8 +669,9 @@ async def _scanned_table(
     session: Any, source: catalog.Source, job: ingest.IngestionJob
 ) -> tuple[catalog.Dataset | None, dict[str, catalog.ColumnMeta]]:
     """The dataset the source's scan made of the job's table in the job's Data Space, and its
-    columns by source name. The copy takes their labels, the personal-data ones above all: a
-    column masked on the table would otherwise be read unmasked on its copy."""
+    columns by source name; the source's own Data Space's when the job's has none. The copy takes
+    their labels, the personal-data ones above all: a column masked on the table would otherwise
+    be read unmasked on its copy."""
     try:
         schema_name, table_name = _table_of(source, job.source_object)
     except ValueError:  # a REST path names no scanned table
@@ -669,11 +681,12 @@ async def _scanned_table(
         select(ds)
         .where(
             ds.source_id == job.source_id,
-            ds.data_space_id == job.data_space_id,
+            ds.data_space_id.in_((job.data_space_id, source.data_space_id)),
             ds.schema_name == schema_name,
             ds.table_name == table_name,
             ds.deleted_at.is_(None),
         )
+        .order_by((ds.data_space_id == job.data_space_id).desc())
         .limit(1)
     )
     if scanned is None:
@@ -1171,6 +1184,8 @@ async def handle(event: Event) -> None:
             # DF-02: the table a version's rows are in; None for a table written before versioning.
             physical = write_to if write_to != table_name else None
             scanned, scanned_columns = await _scanned_table(session, source, job)
+            # The access policies of the table hold on its copy (governance.policy_in_force).
+            root_id = (scanned.origin_dataset_id or scanned.id) if scanned else None
             if dataset is None:
                 session.add(
                     catalog.Dataset(
@@ -1180,6 +1195,7 @@ async def handle(event: Event) -> None:
                         source_id=job.source_id,
                         data_space_id=job.data_space_id,
                         origin="source",
+                        origin_dataset_id=root_id,
                         # AC-04-06-05: the schema of its Data Space, not the shared one.
                         schema_name=schema,
                         table_name=table_name,
@@ -1226,6 +1242,7 @@ async def handle(event: Event) -> None:
                 if dataset.source_id is None:
                     dataset.source_id = job.source_id
                     dataset.origin = "source"
+                dataset.origin_dataset_id = dataset.origin_dataset_id or root_id
                 dataset.row_estimate = read
                 dataset.updated_by = principal_id
                 version_no = (
@@ -1241,8 +1258,8 @@ async def handle(event: Event) -> None:
                     select(catalog.ColumnMeta).where(catalog.ColumnMeta.dataset_id == dataset_id)
                 )
             ).all()
-            known = {c.name for c in present}
             current = {c.name: c for c in present if c.removed_in_version is None}
+            known = set(current)
             for column in columns:
                 if column["name"] in current and column["label"] in scanned_columns:
                     _take_labels(current[column["name"]], scanned_columns[column["label"]])
@@ -1271,6 +1288,9 @@ async def handle(event: Event) -> None:
                     .values(valid_to=now)
                 )
                 version_no = int(new_version)
+                # The version's table has only what the source sent.
+                for name in known - {c["name"] for c in columns}:
+                    current[name].removed_in_version = version_no
                 session.add(
                     catalog.DatasetVersion(
                         id=uuid.uuid4(),
@@ -1320,6 +1340,7 @@ async def handle(event: Event) -> None:
                     if dataset is not None:
                         dataset.current_version = version_no
                 await session.flush()
+                last_known = {c.name: c for c in sorted(present, key=lambda c: c.dataset_version)}
                 for ordinal, column in enumerate(added):
                     meta = catalog.ColumnMeta(
                         id=uuid.uuid4(),
@@ -1327,16 +1348,19 @@ async def handle(event: Event) -> None:
                         dataset_id=dataset_id,
                         dataset_version=version_no,
                         name=column["name"],
-                        ordinal=len(known) + ordinal,
+                        ordinal=len(present) + ordinal,
                         data_type=column["type"],
                         normalized_type=_NORMALIZED[column["type"]],
                         created_by=principal_id,
                         updated_by=principal_id,
+                        # A column the source dropped and sends again keeps what was said of it.
+                        **_copied(last_known.get(column["name"]), *_SAID_OF_A_COLUMN),
                     )
                     if column["label"] in scanned_columns:
                         _take_labels(meta, scanned_columns[column["label"]])
                     elif scanned is not None:
-                        meta.pii_label, meta.pii_evidence = "other", _AWAITING_SCAN
+                        meta.pii_label = meta.pii_label or "other"
+                        meta.pii_evidence = AWAITING_SCAN
                     if meta.display_name is None and column["label"] != column["name"]:
                         meta.display_name = column["label"]
                     session.add(meta)
