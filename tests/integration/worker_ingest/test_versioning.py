@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+import asyncpg
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from libs.dataagent_db import versioning
 from libs.dataagent_db.outbox_relay import Event
@@ -322,6 +324,66 @@ async def test_a_worker_that_dies_before_cataloguing_a_reload_starts_it_over(
     await worker.handle(asked)
     assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
     assert seed.one(cursor, job.id) == "2"
+
+
+@pytest.mark.parametrize(
+    ("cause", "kind", "retries"),
+    [(asyncpg.DeadlockDetectedError, "transient", 1), (asyncpg.DataError, "system", 0)],
+)
+async def test_an_error_of_the_platforms_database_ends_the_run_without_the_rows_in_its_message(
+    seed: Seed,
+    monkeypatch: pytest.MonkeyPatch,
+    ddl_server: dict[str, str],
+    cause: type[Exception],
+    kind: str,
+    retries: int,
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch)
+
+    async def refuses(*_args: Any, **_kwargs: Any) -> None:
+        orig = Exception("the database refused\nDETAIL: secret row")
+        orig.__cause__ = cause()
+        raise DBAPIError("INSERT ...", {"rows": "secret row"}, orig)
+
+    monkeypatch.setattr(worker, "_materialize", refuses)
+    await _run(job)
+    ended = "SELECT status, failure_kind, error FROM ingest.job_run WHERE finished_at IS NOT NULL"
+    assert seed.all(f"{ended} AND job_id = %s", job.id) == [
+        ("failed", kind, "the database refused")
+    ]
+    assert seed.one("SELECT count(*) - 1 FROM ingest.job_run WHERE job_id = %s", job.id) == retries
+
+
+async def test_a_reload_lets_go_of_the_rows_held_before_it(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    from services.worker_ingest import dlq
+
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+
+    def source(sql: str) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(sql.format(f'public."{job.source_table}"'))
+
+    def held() -> list[tuple[Any, ...]]:
+        return seed.all(
+            "SELECT status, discard_reason IS NOT NULL FROM ingest.dlq_record WHERE job_id = %s"
+            " ORDER BY created_at",
+            job.id,
+        )
+
+    async def _stored(*_args: Any) -> str:
+        return "dlq/fake"
+
+    monkeypatch.setattr(dlq, "store_payload", _stored)
+    source("ALTER TABLE {} ADD COLUMN amount numeric")
+    source("INSERT INTO {} VALUES ('DN', 3, 'NaN')")
+    await _run(job)
+    source("INSERT INTO {} VALUES ('HP', 4, 1)")
+    await _run(job)  # goes on from the cursor: the held row is still only in the DLQ
+    assert held() == [("pending", False)]
+    await _run(job, rebuild_full=True)
+    assert held() == [("discarded", True), ("pending", False)]
 
 
 def test_a_version_name_fits_postgres() -> None:

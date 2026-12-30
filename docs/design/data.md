@@ -173,8 +173,10 @@ job.
 
 `_filter_batch` kiểm từng giá trị theo kiểu cột, theo `on_invalid_record`: `quarantine_30d` (mặc định) ghi dòng vào
 `da-ingest` (`dlq/<org>/<job>/<uuid>.json`) và `ingest.dlq_record`; `skip_and_log` bỏ; `stop` dừng lượt.
-`job_run.rows_written` = đọc − DLQ. `failure_kind`: `config` (người phải sửa) hoặc `transient` (timeout, mất kết nối,
-nguồn bận); sai tên bảng, đăng nhập hay quyền là `config` ở mọi driver, không thử lại. `retry_policy=backoff_3` thử lại lỗi transient sau 5, 15, 60 phút qua `next_attempt_at` của outbox; trong lúc chờ,
+Lượt nạp lại cả bảng đọc lại mọi dòng, nên bản ghi DLQ của các lượt trước (`pending`, `locked`) chuyển `discarded` trong
+cùng giao dịch: nạp lại chúng nữa thì trùng dòng.
+`job_run.rows_written` = đọc − DLQ. Lỗi nào cũng kết thúc lượt là `failed`. `failure_kind`: `config` (người phải sửa),
+`transient` (timeout, mất kết nối, nguồn bận, database của nền tảng ngắt hay khoá chéo) hoặc `system` (lỗi của nền tảng); sai tên bảng, đăng nhập hay quyền là `config` ở mọi driver, không thử lại. `retry_policy=backoff_3` thử lại lỗi transient sau 5, 15, 60 phút qua `next_attempt_at` của outbox; trong lúc chờ,
 `GET /v1/jobs` trả lượt đã lỗi và `retry_at`. Lỗi
 thứ ba liên tiếp phát `job.failed` một lần; `worker_agent/ingest_notices.py` cảnh báo chủ nguồn (thứ tự ở §3.3), ưu tiên cao, và chuyển nguồn
 sang `needs_fix`.

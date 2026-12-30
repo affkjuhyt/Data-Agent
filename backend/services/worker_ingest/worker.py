@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
+from sqlalchemy import exc as db_errors
 from sqlalchemy import func, null, select, text, update
 
 from libs import metrics, rest_source, source_drivers, tabular
@@ -825,7 +826,27 @@ def failure_kind(exc: BaseException) -> str:
         return "transient"
     if isinstance(exc, source_drivers.DriverError):
         return "config" if _driver_config(exc) else "transient"
+    # The platform's own database, which nobody using the job can set right.
+    if isinstance(exc, db_errors.TimeoutError) or (
+        isinstance(exc, db_errors.DBAPIError)
+        and (
+            exc.connection_invalidated
+            or isinstance(
+                getattr(exc.orig, "__cause__", None),
+                (*_TRANSIENT_PG, asyncpg.TransactionRollbackError),
+            )
+        )
+    ):
+        return "transient"
     return "system"
+
+
+def _reason(exc: BaseException) -> str:
+    """The error's own message; of a database error the driver's first line, not the statement and
+    its parameters, which are the customer's rows."""
+    if isinstance(exc, db_errors.DBAPIError):
+        return next(iter(str(exc.orig).splitlines()), "")[:300] or type(exc).__name__
+    return str(exc) or type(exc).__name__
 
 
 def _columns_added(
@@ -1100,6 +1121,18 @@ async def handle(event: Event) -> None:
                 legacy = versioning.physical_name(table_name, start.version or max(start.latest, 1))
                 if not await versioning.swap(session, table_name, write_to, legacy, schema):
                     legacy = None
+            if columns and mode_full:
+                # The rows held before were read again with the rest: replayed too, they would be
+                # in the table twice.
+                await session.execute(
+                    update(ingest.DlqRecord)
+                    .where(
+                        ingest.DlqRecord.job_id == job.id,
+                        ingest.DlqRecord.job_run_id != run_id,
+                        ingest.DlqRecord.status.in_(("pending", "locked")),
+                    )
+                    .values(status="discarded", discard_reason="Bảng đã được nạp lại từ đầu")
+                )
             # A load from the start says so only once catalogued: a worker that dies in between
             # leaves no cursor, and the next run starts over.
             reach_later = from_start and bool(columns)
@@ -1313,26 +1346,21 @@ async def handle(event: Event) -> None:
     except NewColumns as exc:
         metrics.INGEST_RUN_SECONDS.labels(run_mode, "failed").observe(time.monotonic() - started)
         await _paused_for_new_columns(event, job_id, run_id, exc)
-    except (
-        SecretUnavailable,
-        ValueError,
-        asyncpg.PostgresError,
-        source_drivers.DriverError,
-        # A source that cannot be reached at all raises these from the connect, not a driver
-        # error: the run was left `running` with no error before.
-        OSError,
-        TimeoutError,
-    ) as exc:
+    # Any error ends the run: one left `running` keeps the job's load method from being changed.
+    except Exception as exc:
+        kind = failure_kind(exc)
+        if kind == "system":
+            logger.exception("ingest run %s of job %s failed", run_id, job_id)
         metrics.INGEST_RUN_SECONDS.labels(run_mode, "failed").observe(time.monotonic() - started)
         await _fail(
             event,
             run_id,
-            str(exc) or type(exc).__name__,
-            failure_kind(exc),
+            _reason(exc),
+            kind,
             drift=isinstance(exc, SchemaDrift),
         )
         # RES-19: re-queue a transient failure when the job asks for retries.
-        if failure_kind(exc) == "transient" and not isinstance(exc, SchemaDrift):
+        if kind == "transient" and not isinstance(exc, SchemaDrift):
             await _maybe_retry(event, job_id, principal_id)
 
 
@@ -1632,9 +1660,7 @@ async def handle_replay(event: Event) -> None:
             record.replay_count = int(record.replay_count or 0) + 1
         except Exception as exc:  # noqa: BLE001
             record.replay_count = int(record.replay_count or 0) + 1
-            # The driver's own message, one line: not the statement and its parameters.
-            reason = str(getattr(exc, "orig", exc)).splitlines()[0][:300]
-            record.error = (record.error or "") + f"; replay failed: {reason}"
+            record.error = (record.error or "") + f"; replay failed: {_reason(exc)}"
             if record.replay_count >= 3:
                 record.status = "locked"
 
