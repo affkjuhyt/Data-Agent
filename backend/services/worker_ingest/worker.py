@@ -635,10 +635,13 @@ def _copied(row: Any, *fields: str) -> dict[str, Any]:
 
 def _take_labels(copy: catalog.ColumnMeta, scanned: catalog.ColumnMeta) -> None:
     """Adds to the copy's column the labels its scanned column has and it lacks, removing none:
-    a column masked on the table is masked on its copy, however late it was labelled."""
-    if copy.pii_evidence == AWAITING_SCAN or (
-        scanned.pii_label is not None and not copy.pii_confirmed
-    ):
+    a column masked on the table is masked on its copy, however late it was labelled. What a person
+    confirmed on the copy stays."""
+    awaiting_scan = copy.pii_evidence == AWAITING_SCAN
+    if copy.pii_confirmed:
+        if awaiting_scan:
+            copy.pii_evidence = null()
+    elif awaiting_scan or scanned.pii_label is not None:
         copy.pii_label = scanned.pii_label
         copy.pii_confirmed = scanned.pii_confirmed
         # SQL NULL: the ORM writes None to a JSONB column as JSON null.
