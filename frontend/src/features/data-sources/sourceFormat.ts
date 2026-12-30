@@ -64,7 +64,6 @@ export function dataSpacesText(source: SourceRow): string {
   return spaces.length === 1 ? spaces[0].name : `${spaces[0].name} +${spaces.length - 1}`;
 }
 
-/** "12 nguồn, 11 đúng lịch, 1 cần sửa". Drafts are not counted: they are not connected yet. */
 /** Every listed source, then how many run and how many need a fix: the numbers the table shows. */
 export function sourcesSummary(sources: SourceRow[]): string {
   const running = sources.filter((s) => s.status === 'active').length;

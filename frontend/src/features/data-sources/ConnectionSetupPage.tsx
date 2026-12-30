@@ -119,7 +119,7 @@ function SetupForm({
       } else {
         const saved = await saveConnection(values, dirty, connection);
         if (!connection) made = saved.id;
-        invalidateV1([['listConnections'], ['getConnection'], ['railCounts'], ['listSourceRows']]);
+        invalidateV1([['listConnections'], ['getConnection'], ['listSourceRows']]);
         // The api asks for the test of a changed address itself; a new one is tested here.
         tested =
           saved.status === 'testing'

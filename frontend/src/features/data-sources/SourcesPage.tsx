@@ -29,6 +29,7 @@ import { doorOf } from './sourceDoors';
 import {
   dataSpacesText,
   freshnessText,
+  modeLabel,
   readMode,
   sourceTone,
   sourcesSummary,
@@ -55,11 +56,12 @@ const WAYS = [
 type Way = (typeof WAYS)[number]['value'];
 const wayOf = (search: string): Way =>
   WAYS.find((way) => way.value === new URLSearchParams(search).get('loai'))?.value ?? 'all';
+const readsBy = (source: SourceRow, way: Way) => way === 'all' || doorOf(source.connector) === way;
 
-/** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
 const KEPT =
   'Agent không dùng bảng của nguồn này để trả lời nữa. Dữ liệu đã nạp, câu trả lời cũ và lịch sử giữ nguyên.';
 
+/** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
 export default function SourcesPage() {
   const { navigate, searchStr } = useAppState();
   const toast = useToast();
@@ -75,7 +77,7 @@ export default function SourcesPage() {
       query: { loai: next === 'all' ? '' : next },
       replace: true,
     });
-  const inWay = useCallback((s: SourceRow) => way === 'all' || doorOf(s.connector) === way, [way]);
+  const inWay = useCallback((s: SourceRow) => readsBy(s, way), [way]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   // The archive is its own list: an archived source reads nothing and is only restored.
@@ -103,8 +105,7 @@ export default function SourcesPage() {
     ],
     url: true,
   });
-  const waysCount = (value: Way) =>
-    value === 'all' ? items.length : items.filter((s) => doorOf(s.connector) === value).length;
+  const waysCount = (value: Way) => items.filter((s) => readsBy(s, value)).length;
   const broken = archiveShown ? 0 : items.filter((s) => sourceTone(s) === 'error').length;
   const brokenShown = view.facet.status?.has(NEEDS_FIX) ?? false;
 
@@ -379,10 +380,7 @@ export default function SourcesPage() {
             className: 'whitespace-nowrap',
             cell: (s) => (
               <div className="flex flex-col">
-                <span>
-                  {readMode(s)}
-                  {s.mode !== 'federated' && s.refresh_text ? `, ${s.refresh_text}` : ''}
-                </span>
+                <span>{modeLabel(s)}</span>
                 <span className="text-[12px] text-muted-foreground">{freshnessText(s)}</span>
               </div>
             ),

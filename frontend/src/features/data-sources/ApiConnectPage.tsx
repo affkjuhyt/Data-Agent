@@ -31,7 +31,7 @@ import { Table } from '../../design-system/Table';
  * "v3.1 · Dữ liệu · Kết nối API" (2083:6509, UC-04-01 for the REST connector): four steps —
  * endpoint, authentication (a secret reference, never the secret), paging & schedule, and the
  * mapping of the response to columns, proposed by "Gọi thử". /data/connect_api opens a new
- * connection from the connector picker; /data/connect_api/<source id> edits an existing one.
+ * source from step 1 of "Thêm nguồn"; /data/connect_api/<source id> edits an existing one.
  * Its health panel, with a backfill of the gap the source reported, shows only when api-config
  * sends `health`: the api reads it from the saved config, which nothing writes yet, so on the
  * api the panel (and "Chạy bù") stays hidden rather than showing empty values.
