@@ -160,3 +160,11 @@ def test_a_stated_encoding_is_used_as_is_and_a_wrong_one_is_said() -> None:
 def test_binary_noise_is_not_text() -> None:
     with pytest.raises(ValueError):
         tabular.decode_text(bytes(range(256)) * 4)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Tên Tên Hồ\nTên Tên 1.234,5\nTên Mã Mã", "Mã Hồ 2024\nTên Hồ 2024\nTên Tên Mã"],
+)
+def test_a_short_vietnamese_file_full_of_tone_marks_reads_as_windows_1258(text: str) -> None:
+    assert tabular.decode_text(_cp1258(text)) == (text, "cp1258")
