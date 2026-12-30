@@ -775,6 +775,8 @@ export interface ActivateSource {
   profiling: string;
 }
 
+export type ScanSchedule = Omit<ActivateSource, 'tables'>;
+
 /** POST /v1/sources/{id}:activate — rejected (409) while the read-only check fails. */
 export const activateSource = async (id: string, body: ActivateSource) =>
   okAs<SourceRow>(api.POST('/v1/sources/{id}:activate', { params: { path: { id } }, body }));
@@ -2011,6 +2013,18 @@ export const DEFAULT_LOAD_PLAN = {
   on_schema_change: 'pause_and_ask',
   cursors: {},
 } satisfies LoadPlan;
+
+/** The column a table is loaded by under the plan, null for the whole table. */
+export const cursorFor = (
+  plan: LoadPlan,
+  table: { name: string; dataset_id?: string },
+  columns: Record<string, string[]>,
+) =>
+  table.name in plan.cursors
+    ? plan.cursors[table.name]
+    : plan.method === 'incremental'
+      ? (columns[table.dataset_id ?? '']?.[0] ?? null)
+      : null;
 
 /** The columns each scanned table offers as its incremental cursor, best first (DF-13). */
 export const listCursorColumns = async (datasetIds: string[]) =>

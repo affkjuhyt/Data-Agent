@@ -38,7 +38,7 @@ it('opens on the current choice, and asks before it drops a table', async () => 
     enabled,
     data_space_id: SPACE,
     source_id: 'src-shop',
-    steward_id: 'u-an',
+    steward_id: 'user-0',
     row_estimate: 4,
   });
   server.use(

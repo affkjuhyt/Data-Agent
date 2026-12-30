@@ -58,7 +58,13 @@ const setup = (mode: 'ingest' | 'federated' = 'ingest'): SourceSetup => ({
     pair('shop.customers', HOME, {
       scanned: listed('customers', false),
       ...(mode === 'ingest' && {
-        jobs: [job('j2', { source_object: 'shop.customers', status: 'paused' })],
+        jobs: [
+          job('j2', {
+            source_object: 'shop.customers',
+            status: 'paused',
+            paused_reason: 'Bỏ bảng khỏi nguồn',
+          }),
+        ],
         copies: [listed('copy-j2', false)],
       }),
     }),
@@ -67,11 +73,21 @@ const setup = (mode: 'ingest' | 'federated' = 'ingest'): SourceSetup => ({
   unconfirmed: {},
 });
 
-const changes = (now: SourceSetup, edit: (choice: SetupChoice) => void, opened = now) => {
-  const before = openedChoice(opened);
-  const wanted = structuredClone(before);
-  edit(wanted);
-  return sourceChanges(now, before, wanted, (t) => wanted.load.cursors[t] ?? null);
+const drop = (choice: SetupChoice) => {
+  delete choice.tables['shop.orders'];
+};
+/** `tried`: the edits of saves that failed partway before this one. */
+const changes = (
+  now: SourceSetup,
+  edit: (choice: SetupChoice) => void,
+  { opened = now, tried = [] as (typeof edit)[] } = {},
+) => {
+  const choose = (change: typeof edit) => {
+    const choice = openedChoice(opened);
+    change(choice);
+    return choice;
+  };
+  return sourceChanges(now, [openedChoice(opened), ...tried.map(choose)], choose(edit));
 };
 const body = (...tables: [string, string, string][]) => ({
   tables: tables.map(([name, data_space_id, owner_id]) => ({ name, data_space_id, owner_id })),
@@ -127,13 +143,10 @@ describe('sourceChanges', () => {
     ]);
     const halfway = setup();
     halfway.pairs[2].scanned!.enabled = true;
-    expect(changes(halfway, customersHere, opened).steps).toEqual(back);
+    expect(changes(halfway, customersHere, { opened }).steps).toEqual(back);
   });
 
   it('drops a table: its job pauses, its copy and its scanned table are switched off', () => {
-    const drop = (c: SetupChoice) => {
-      delete c.tables['shop.orders'];
-    };
     expect(changes(setup(), drop).steps).toEqual([
       { do: 'pause', table: 'shop.orders', space: HOME, job: 'j1' },
       expect.objectContaining({ dataset: 'copy-j1', body: { enabled: false } }),
@@ -168,6 +181,61 @@ describe('sourceChanges', () => {
       expect.objectContaining({ body: body(['shop.orders', HOME, 'chi']) }),
       expect.objectContaining({ dataset: 'copy-j1', body: { steward_id: 'chi' } }),
     ]);
+  });
+
+  it('undoes what a failed save had begun when the choice is taken back', () => {
+    const opened = setup();
+    const added = setup();
+    added.pairs[2].scanned!.enabled = true;
+    expect(changes(added, () => {}, { opened, tried: [customersHere] }).steps).toEqual([
+      expect.objectContaining({ dataset: 'customers', body: { enabled: false } }),
+    ]);
+    const dropped = setup();
+    Object.assign(dropped.pairs[0].jobs[0], {
+      status: 'paused',
+      paused_reason: 'Bỏ bảng khỏi nguồn',
+    });
+    expect(changes(dropped, () => {}, { opened, tried: [drop] }).steps).toEqual([
+      expect.objectContaining({ do: 'resume', job: 'j1' }),
+    ]);
+  });
+
+  it('keeps a table someone else enabled since, and stores an owner where there was none', () => {
+    const now = setup();
+    now.pairs[2].scanned = { id: 'customers', enabled: true, steward_id: 'binh' };
+    const steps = changes(
+      now,
+      (c) => {
+        c.schedule.schema_scan = 'hourly';
+      },
+      { opened: setup() },
+    ).steps;
+    expect(steps[0]).toHaveProperty(
+      'body.tables',
+      body(['shop.orders', HOME, 'an'], ['shop.customers', HOME, 'binh']).tables,
+    );
+    const unowned = setup('federated');
+    unowned.pairs[0].scanned!.steward_id = null;
+    expect(
+      changes(unowned, (c) => {
+        c.tables['shop.orders'].owner_id = 'chi';
+      }).steps,
+    ).toEqual([expect.objectContaining({ body: body(['shop.orders', HOME, 'chi']) })]);
+  });
+
+  it("leaves a returning table's own cursor and a pause that is not its own", () => {
+    const now = setup();
+    now.pairs[1] = pair('shop.orders', OTHER, {
+      scanned: listed('orders-2', true),
+      jobs: [job('j4', { cursor_column: 'id', status: 'paused', paused_reason: 'bảo trì' })],
+      copies: [listed('copy-j4', true)],
+    });
+    const opened = structuredClone(now);
+    opened.pairs[1].scanned!.enabled = false;
+    opened.pairs[1].copies[0].enabled = false;
+    expect(
+      changes(now, (c) => c.tables['shop.orders'].data_space_ids.push(OTHER), { opened }).steps,
+    ).toEqual([]);
   });
 
   it('sends a job only the settings that changed', () => {

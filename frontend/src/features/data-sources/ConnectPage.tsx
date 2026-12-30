@@ -13,6 +13,7 @@ import {
   checkFailed,
   confirmMasking,
   createSource,
+  cursorFor,
   listConnectors,
   listCursorColumns,
   listScannedTables,
@@ -27,10 +28,11 @@ import {
   type ConnectionTest,
   type Connector,
   type LoadPlan,
+  type ScanSchedule,
 } from '../../lib/v1/sources';
 import { invalidateV1, useV1 } from '../../lib/v1/useV1';
 import { AddSourceStart } from './AddSourceStart';
-import { AssignTables, type Schedule } from './AssignTables';
+import { AssignTables } from './AssignTables';
 import { CheckList } from './CheckList';
 import { ChooseTables, schemaOf } from './ChooseTables';
 import { ConnectionStep } from './ConnectionStep';
@@ -72,7 +74,7 @@ export default function ConnectPage() {
     connectionId && !sourceId ? () => getConnection(connectionId) : null,
     { cache: false },
   );
-  const connectors = useV1(['listConnectors'], connectionId ? listConnectors : null);
+  const connectors = useV1(['listConnectors'], connectionId && !sourceId ? listConnectors : null);
   if (!connectionId) return <AddSourceStart kind={routeId} />;
   if (sourceId) return <ReconfigureSource key={sourceId} sourceId={sourceId} />;
   return (
@@ -137,7 +139,7 @@ function ConnectFlow({
   const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
   const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
   const [assign, setAssign] = useState<Record<string, TableAssignment>>(resumed?.assign ?? {});
-  const [schedule, setSchedule] = useState<Schedule>({
+  const [schedule, setSchedule] = useState<ScanSchedule>({
     schema_scan: resumed?.schedule.schema_scan ?? DEFAULT_SCHEDULE.schema_scan,
     profiling: resumed?.schedule.profiling ?? DEFAULT_SCHEDULE.profiling,
   });
@@ -152,12 +154,6 @@ function ConnectFlow({
       ? () => listCursorColumns(datasetIds)
       : null,
   );
-  const cursorOf = (t: { name: string; dataset_id?: string }) =>
-    t.name in load.cursors
-      ? load.cursors[t.name]
-      : load.method === 'incremental'
-        ? (cursorColumns.data?.[t.dataset_id ?? '']?.[0] ?? null)
-        : null;
 
   useEffect(() => {
     // Nothing made yet on step 2: a reload starts at step 2 again, not at an older step.
@@ -288,7 +284,7 @@ function ConnectFlow({
                   table: t.name,
                   dataset_id: t.dataset_id ?? '',
                   data_space_id,
-                  cursor_column: cursorOf(t),
+                  cursor_column: cursorFor(load, t, cursorColumns.data ?? {}),
                 })),
               ),
               load,
@@ -494,7 +490,6 @@ function ConnectFlow({
           load={load}
           setLoad={setLoad}
           cursorColumns={cursorColumns.data ?? {}}
-          cursorOf={cursorOf}
           needsMask={needsMask}
           maskConfirmed={maskConfirmed}
           setMaskConfirmed={setMaskConfirmed}

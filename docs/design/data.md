@@ -116,7 +116,7 @@ và tệp thì không có.
 - **"Chọn lại bảng và Data Space"** (`ReconfigureSource`, `/data/connect/<id kết nối>?nguon=<id nguồn>`, menu ⋯ của nguồn qua
   kết nối đang `active` hoặc `needs_fix`): bước 4 và 5 của "Thêm nguồn", điền sẵn cấu hình đang có, không có nháp. Pattern
   Reconciliation (`lib/v1/sourceSetup.ts`): `readSourceSetup` đọc bảng và job ở từng Data Space người dùng có `admin_data`,
-  `sourceChanges` so với lựa chọn và chỉ trả phần khác, `writeSourceChanges` ghi lần lượt: xác nhận che, `:activate`, phần bỏ,
+  `sourceChanges` chỉ trả phần người dùng đã đổi so với lúc mở (và với lần lưu dở trước đó), giữ nguyên phần người khác vừa đổi, `writeSourceChanges` ghi lần lượt: xác nhận che, `:activate`, phần bỏ,
   rồi bản sao và job. Lúc lưu đọc lại server, nên lưu lại sau khi lỗi giữa chừng thì làm nốt, không tạo trùng.
   Bỏ một bảng ở một Data Space: job tạm dừng, bảng quét và bản sao bị tắt, dữ liệu giữ nguyên; thêm lại thì bật lại và job
   chạy tiếp từ mốc cũ. Bảng đang nạp lần đầu chưa bỏ được, vì bản sao sinh ra khi nạp xong và tự bật.

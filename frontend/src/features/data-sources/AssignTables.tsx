@@ -6,12 +6,13 @@ import { Table } from '../../design-system/Table';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { cn } from '../../lib/utils';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
-import type {
-  ActivateSource,
-  ConnectionTest,
-  LoadPlan,
-  NewJob,
-  NewSource,
+import {
+  cursorFor,
+  type ConnectionTest,
+  type LoadPlan,
+  type NewJob,
+  type NewSource,
+  type ScanSchedule,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import type { TableAssignment } from './connectDraft';
@@ -26,7 +27,6 @@ const PROFILE_OPTIONS = [
   { value: 'daily_0300', label: 'Mỗi ngày 03:00' },
   { value: 'monthly_1_0300', label: 'Mỗi tháng, ngày 1 03:00' },
 ];
-export type Schedule = Omit<ActivateSource, 'tables'>;
 
 const CHANGE_OPTIONS: { value: NewJob['on_schema_change']; label: string }[] = [
   { value: 'pause_and_ask', label: 'Tạm dừng job nạp và hỏi người phụ trách' },
@@ -74,7 +74,6 @@ export function AssignTables({
   load,
   setLoad,
   cursorColumns,
-  cursorOf,
   needsMask,
   maskConfirmed,
   setMaskConfirmed,
@@ -86,17 +85,16 @@ export function AssignTables({
   mode: NewSource['mode'];
   assign: Record<string, TableAssignment>;
   setAssign: (fn: (a: Record<string, TableAssignment>) => Record<string, TableAssignment>) => void;
-  schedule: Schedule;
-  setSchedule: (fn: (s: Schedule) => Schedule) => void;
+  schedule: ScanSchedule;
+  setSchedule: (fn: (s: ScanSchedule) => ScanSchedule) => void;
   load: LoadPlan;
   setLoad: (fn: (l: LoadPlan) => LoadPlan) => void;
   cursorColumns: Record<string, string[]>;
-  cursorOf: (t: { name: string; dataset_id?: string }) => string | null;
   needsMask: boolean;
   maskConfirmed: boolean;
   setMaskConfirmed: (on: boolean) => void;
   /** A source in use: the schedules it had when opened, offered beside the usual ones. */
-  opened?: { schedule: Schedule; load: LoadPlan };
+  opened?: { schedule: ScanSchedule; load: LoadPlan };
   /** The Data Spaces offered; every one by default. */
   spaceIds?: string[];
   /** What saving will do, in place of a new source's summary. */
@@ -226,7 +224,7 @@ export function AssignTables({
                     <td className="px-da-md py-[9px]">
                       <Select
                         label={`Nạp tăng dần theo của ${t.name}`}
-                        value={cursorOf(t) ?? WHOLE_TABLE}
+                        value={cursorFor(load, t, cursorColumns) ?? WHOLE_TABLE}
                         onChange={(v) =>
                           setLoad((l) => ({
                             ...l,
