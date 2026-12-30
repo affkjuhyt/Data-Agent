@@ -947,13 +947,9 @@ async def activate_source(
         )
         # A loaded copy carries its source's id too, but is no table of the source to choose.
         datasets = [d for d in found if not space_schema.platform_dataset(d)]
-        # UC-04-04 step 3, as PATCH /v1/datasets/{id} holds it: a table enters the context only
-        # once its personal-data columns' masking is confirmed.
-        unconfirmed = []
-        for dataset in datasets:
-            if f"{dataset.schema_name}.{dataset.table_name}" in names and not dataset.enabled:
-                unconfirmed += await _unconfirmed(session, dataset)
-        _refuse_unconfirmed(unconfirmed)
+        await _refuse_unconfirmed(
+            session, [d for d in datasets if f"{d.schema_name}.{d.table_name}" in names]
+        )
         for dataset in datasets:
             name = f"{dataset.schema_name}.{dataset.table_name}"
             # A table may be assigned to several Data Spaces at once: tables[] names it once each.
@@ -988,16 +984,17 @@ async def activate_source(
         return SourceView.of(source)
 
 
-async def _unconfirmed(session: AsyncSession, dataset: catalog.Dataset) -> list[str]:
-    """The table with its personal-data columns no one confirmed as masked; empty without any."""
-    pending = [
-        c.name for c in await _columns(session, dataset.id) if c.pii_label and not c.pii_confirmed
-    ]
-    name = f"{dataset.schema_name}.{dataset.table_name}"
-    return [f"{name} ({', '.join(sorted(pending))})"] if pending else []
-
-
-def _refuse_unconfirmed(tables: list[str]) -> None:
+async def _refuse_unconfirmed(session: AsyncSession, datasets: list[catalog.Dataset]) -> None:
+    """UC-04-04 step 3, as PATCH /v1/datasets/{id} holds it: a table enters the context only
+    once its personal-data columns' masking is confirmed."""
+    tables = []
+    for dataset in datasets:
+        if dataset.enabled:
+            continue
+        columns = await _columns(session, dataset.id)
+        pending = sorted(c.name for c in columns if c.pii_label and not c.pii_confirmed)
+        if pending:
+            tables.append(f"{dataset.schema_name}.{dataset.table_name} ({', '.join(pending)})")
     if tables:
         raise Problem(
             422,
@@ -1070,9 +1067,7 @@ async def _share_table(
                     created_by=principal.user_id,
                 )
             )
-        await session.flush()
-    if not mine.enabled:
-        _refuse_unconfirmed(await _unconfirmed(session, mine))
+    await _refuse_unconfirmed(session, [mine])
     mine.deleted_at = None
     mine.enabled = True
     mine.steward_id = assignment.owner_id

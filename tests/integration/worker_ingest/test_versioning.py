@@ -4,6 +4,7 @@ sees, and a table written before versioning becomes the version it held instead 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from dataclasses import dataclass
@@ -261,6 +262,66 @@ async def test_a_job_without_a_cursor_or_rebuilt_replaces_its_table_and_reads_on
     assert loaded() == ("1,2,3,4,5", "5")
     await _run(job)
     assert loaded() == ("1,2,3,4,5", "5")
+
+
+async def test_a_load_from_the_start_merges_on_its_keys_and_keeps_rows_without_a_cursor_value(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+
+    def source(sql: str) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(sql.format(f'public."{job.source_table}"'))
+
+    source("UPDATE ingest.ingestion_job SET merge_key_columns = '{{branch}}'")
+    source("INSERT INTO {} VALUES ('HN', 1), ('DN', NULL)")
+    await _run(job)
+    name, _ = _dataset(seed, job)
+    rows = f"SELECT branch, n FROM {located(seed, name)} ORDER BY branch"
+    assert seed.all(rows) == [("DN", None), ("HN", 1), ("SG", 2)]
+    source("INSERT INTO {} VALUES ('HN', 3)")
+    await _run(job)
+    assert seed.all(rows) == [("DN", None), ("HN", 3), ("SG", 2)]
+
+    # No cursor value left at the source: the table made before is still replaced.
+    source("UPDATE {} SET n = NULL")
+    source(f"UPDATE ingest.ingestion_job SET cursor_value = NULL WHERE id = '{job.id}'")
+    await _run(job)
+    assert seed.all(rows) == [("DN", None), ("HN", None), ("SG", None)]
+
+
+async def test_a_worker_that_dies_before_cataloguing_a_reload_starts_it_over(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    job = _job(seed, ddl_server["dataagent"], monkeypatch, mode="incremental")
+    await _run(job)
+    name, _ = _dataset(seed, job)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET cursor_value = NULL WHERE id = %s", (str(job.id),)
+        )
+    run = seed.row("ingest.job_run", org_id=job.org, job_id=job.id)
+    asked = Event(
+        uuid.uuid4(),
+        job.org,
+        worker.BACKFILL,
+        "job_run",
+        run,
+        {"job_id": str(job.id), "job_run_id": str(run), "principal_id": str(job.user)},
+    )
+
+    async def dies(*_args: Any) -> None:
+        raise asyncio.CancelledError
+
+    with monkeypatch.context() as patched, pytest.raises(asyncio.CancelledError):
+        patched.setattr(worker, "_scanned_table", dies)
+        await worker.handle(asked)
+    cursor = "SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s"
+    assert seed.one(cursor, job.id) is None
+
+    await worker.handle(asked)
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
+    assert seed.one(cursor, job.id) == "2"
 
 
 def test_a_version_name_fits_postgres() -> None:

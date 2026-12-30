@@ -562,7 +562,7 @@ async def test_another_load_method_clears_the_cursor_and_loads_the_table_again(d
         assert same.status_code == 200, same.text
         assert (cursor(job), runs(job)) == ("2026-10-10", 0)
 
-        to_ngay = {"mode": "incremental", "cursor_column": "ngay"}
+        to_ngay = {"mode": "incremental", "cursor_column": " ngay "}
         changed = await api.patch(url, json=to_ngay, headers=headers)
         assert changed.status_code == 200, changed.text
         assert (changed.json()["mode"], changed.json()["cursor_column"]) == ("incremental", "ngay")
@@ -578,6 +578,16 @@ async def test_another_load_method_clears_the_cursor_and_loads_the_table_again(d
         later = await api.patch(f"/v1/jobs/{paused}", json={"cursor_column": "id"}, headers=headers)
         assert later.status_code == 200, later.text
         assert (cursor(paused), runs(paused)) == (None, 0)
+
+        # A REST source must say where the last run's date goes, as when the job is made.
+        rest = ds.job()
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ingest.ingestion_job SET source_id = %s WHERE id = %s",
+                (str(ds.rest_source), str(rest)),
+            )
+        refused = await api.patch(f"/v1/jobs/{rest}", json=to_ngay, headers=headers)
+        assert (refused.status_code, refused.json()["code"]) == (422, "business_rule_violated")
 
 
 # AC-04-09-04

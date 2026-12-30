@@ -11,9 +11,16 @@ import datetime
 import decimal
 import re
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 JobMode = Literal["full", "incremental", "cdc"]
 JobStatus = Literal["draft", "active", "paused", "failing", "schema_drift"]
@@ -166,7 +173,9 @@ class JobPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     # Another mode or cursor column loads the whole table again.
     mode: Literal["full", "incremental"] | None = None
-    cursor_column: str | None = Field(default=None, max_length=200)
+    cursor_column: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
+    ) = None
     schedule_cron: str | None = Field(default=None, max_length=100)
     freshness_sla: datetime.timedelta | None = None
     dlq_retention_days: int | None = Field(default=None, ge=1, le=365)

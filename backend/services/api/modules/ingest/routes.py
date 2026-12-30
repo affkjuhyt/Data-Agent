@@ -603,7 +603,7 @@ NOT_CLEARED = ("name", "mode", "dlq_retention_days")
 
 def _cursor_of(job: ingest.IngestionJob) -> str | None:
     """The column the job's runs move along; None for a job that reads the whole table."""
-    return None if job.mode == "full" else (job.cursor_column or "").strip()
+    return None if job.mode == "full" else job.cursor_column or ""
 
 
 async def _load_again(
@@ -672,7 +672,7 @@ async def update_job(
     data_space: CurrentDataSpace,
 ) -> IngestionJobView:
     changes = body.model_dump(exclude_unset=True)
-    if any(field in changes and changes[field] is None for field in NOT_CLEARED):
+    if any(changes.get(field, "") is None for field in NOT_CLEARED):
         raise Problem(422, "validation_failed", f"{', '.join(NOT_CLEARED)} cannot be cleared.")
     async with transaction(ROLE, principal) as session:
         row = await _job(session, job_id, principal, data_space, lock=True)

@@ -230,7 +230,8 @@ def _fits_plain(kind: str, value: Any) -> bool:
 @dataclass(frozen=True)
 class Window:
     """An incremental run's slice of the source (RES-17): the cursor column, above the value the
-    last run reached (none on the first run), up to the maximum sampled when this run started.
+    last run reached (none on a load from the start, which takes the rows without a cursor value
+    too), up to the maximum sampled when this run started.
     Backfill sets inclusive_lower so [from, to] keeps the from day."""
 
     column: str
@@ -282,7 +283,7 @@ def _driver_where(kind: str, window: Window | None) -> str:
     column = _quoted(kind).split(".")[0].format(schema=_identifier(window.column))
     upto = f"{column} <= {_literal(window.upto)}"
     if window.after is None:
-        return f" WHERE {upto}"
+        return f" WHERE ({upto} OR {column} IS NULL)"
     lower = ">=" if window.inclusive_lower else ">"
     return f" WHERE {column} {lower} {_literal(window.after)} AND {upto}"
 
@@ -570,7 +571,8 @@ async def _source_batches(
             raise ValueError(f"cursor column type {cursor_type} is not supported")
         column = _identifier(window.column)
         if window.after is None:
-            where, params = f' WHERE "{column}" <= $1::text::{cursor_type}', [window.upto]
+            where = f' WHERE ("{column}" <= $1::text::{cursor_type} OR "{column}" IS NULL)'
+            params = [window.upto]
         else:
             lower = ">=" if window.inclusive_lower else ">"
             where = (
@@ -902,6 +904,21 @@ async def _fail(
             session.add(_job_failed(event, job, ALERT_AFTER, kind, exhausted=False))
 
 
+async def _reach(session: Any, job_id: uuid.UUID, run_id: uuid.UUID, window: Window) -> None:
+    job = ingest.IngestionJob
+    await session.execute(
+        update(job)
+        # Not over a load method changed since.
+        .where(job.id == job_id, job.cursor_column == window.column, job.mode != "full")
+        .values(cursor_value=window.upto)
+    )
+    await session.execute(
+        update(ingest.JobRun)
+        .where(ingest.JobRun.id == run_id)
+        .values(cursor_from=window.after, cursor_to=window.upto)
+    )
+
+
 async def handle(event: Event) -> None:
     principal_id = event.payload.get("principal_id")
     if principal_id is None:
@@ -948,20 +965,18 @@ async def handle(event: Event) -> None:
                 raise ValueError("ingestion job is paused")
             if job.mode not in ("full", "incremental", "cdc"):
                 raise ValueError(f"ingestion mode {job.mode} is not wired")
+            # Poll-CDC (mode=cdc) shares the incremental cursor window; Temporal fires it densely.
+            has_cursor = job.mode != "full"
             # A full job replaces its table: loading only the asked days would drop every other row.
             dated = (
-                is_backfill
+                has_cursor
                 and run_row is not None
                 and bool(run_row.cursor_from or run_row.cursor_to)
-                and job.mode != "full"
             )
-            # Poll-CDC (mode=cdc) shares the incremental cursor window; Temporal fires it densely.
-            has_cursor = job.mode in ("incremental", "cdc")
             # No cursor yet, or a rebuild: the table is replaced, for an append would repeat the
             # rows it already holds.
             from_start = has_cursor and not dated and (rebuild_full or job.cursor_value is None)
-            cursor_mode = has_cursor and not from_start
-            mode_full = job.mode == "full" or from_start
+            mode_full = not has_cursor or from_start
             if not is_backfill:
                 run_mode = str(job.mode)
             dataset_id = job.target_dataset_id or uuid.uuid4()
@@ -1001,7 +1016,12 @@ async def handle(event: Event) -> None:
             # every batch appends (or upserts when merge_key_columns is set).
             columns: Columns = []
             read = 0
-            nothing_new = has_cursor and window is None and not rebuild_full
+            # A source without a cursor value to read up to: only a table already made is replaced.
+            nothing_new = (
+                has_cursor
+                and window is None
+                and not (from_start and job.target_dataset_id is not None)
+            )
             batches = (
                 _source_batches(source, job.source_object, event.org_id, window, cursor_type)
                 if not nothing_new
@@ -1024,7 +1044,7 @@ async def handle(event: Event) -> None:
                 getattr(job, "on_schema_change", "accept_new_columns") or "accept_new_columns"
             )
             async for columns, batch in batches:
-                if existing is None and cursor_mode:
+                if existing is None and not mode_full:
                     existing = await _workspace_columns(session, table_name, schema)
                     keep_legacy_text(existing, columns)
                     # Retype always stops as schema_drift; additive columns follow on_schema_change.
@@ -1060,13 +1080,19 @@ async def handle(event: Event) -> None:
                             .values(rows_dlq=ingest.JobRun.rows_dlq + dlq_n)
                         )
                     if good or mode_full:
+                        first = mode_full and read == len(batch)
+                        merging = has_cursor and merge_keys is not None
+                        if first and merging:
+                            await _materialize(
+                                session, write_to, columns, [], replace=True, schema=schema
+                            )
                         await _materialize(
                             session,
                             write_to,
                             columns,
                             good,
-                            replace=mode_full and read == len(batch),
-                            merge_keys=None if mode_full else merge_keys,
+                            replace=first and not merging,
+                            merge_keys=merge_keys if merging else None,
                             schema=schema,
                         )
             if columns and start is not None and write_to != table_name:
@@ -1074,17 +1100,11 @@ async def handle(event: Event) -> None:
                 legacy = versioning.physical_name(table_name, start.version or max(start.latest, 1))
                 if not await versioning.swap(session, table_name, write_to, legacy, schema):
                     legacy = None
-            if advance_cursor and window is not None:
-                await session.execute(
-                    update(ingest.IngestionJob)
-                    .where(ingest.IngestionJob.id == job.id)
-                    .values(cursor_value=window.upto)
-                )
-                await session.execute(
-                    update(ingest.JobRun)
-                    .where(ingest.JobRun.id == run_id)
-                    .values(cursor_from=window.after, cursor_to=window.upto)
-                )
+            # A load from the start says so only once catalogued: a worker that dies in between
+            # leaves no cursor, and the next run starts over.
+            reach_later = from_start and bool(columns)
+            if advance_cursor and window is not None and not reach_later:
+                await _reach(session, job.id, run_id, window)
             await session.execute(
                 update(ingest.JobRun)
                 .where(ingest.JobRun.id == run_id)
@@ -1287,6 +1307,9 @@ async def handle(event: Event) -> None:
                     if meta.display_name is None and column["label"] != column["name"]:
                         meta.display_name = column["label"]
                     session.add(meta)
+        if advance_cursor and window is not None and reach_later:
+            async with scoped_session(ROLE, event.org_id, principal_id) as session:
+                await _reach(session, job.id, run_id, window)
     except NewColumns as exc:
         metrics.INGEST_RUN_SECONDS.labels(run_mode, "failed").observe(time.monotonic() - started)
         await _paused_for_new_columns(event, job_id, run_id, exc)
@@ -1696,11 +1719,10 @@ async def handle_mapping(event: Event) -> None:
             if job.cursor_column in names and row[names.index(job.cursor_column)] is not None:
                 reached.append(str(row[names.index(job.cursor_column)]))
         # The cursor moves past the rows just loaded, so the next run reads from where the one
-        # that stopped would have gone on, and never loads them twice.
-        if reached:
-            job.cursor_value = max(
-                [*reached, *([job.cursor_value] if job.cursor_value else [])], key=_cursor_key
-            )
+        # that stopped would have gone on, and never loads them twice. A job without a cursor
+        # loads from the start next.
+        if reached and job.cursor_value is not None:
+            job.cursor_value = max([*reached, job.cursor_value], key=_cursor_key)
         job.status, job.paused_reason, job.paused_at = "active", None, None
         job.consecutive_failures = 0
     async with scoped_session(CATALOG_ROLE, event.org_id, principal_id) as session:

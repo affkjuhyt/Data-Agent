@@ -137,10 +137,12 @@ ghi "Đã ngừng" kèm lý do. Khôi phục nguồn và kiểm tra đạt thì 
 
 - `full`: mọi lô ghi vào bảng của phiên bản mới (§4). `rebuild_full` trong payload: dựng lại bảng của job incremental, kể
   cả job `paused`.
-- Job `incremental`, `cdc` chưa có `cursor_value`, hoặc chạy `rebuild_full`: đọc tới max của cột cursor, **thay** bảng bằng phiên
-  bản mới rồi ghi mốc; nối thêm thì trùng các dòng bảng đang có.
+- Job `incremental`, `cdc` chưa có `cursor_value`, hoặc chạy `rebuild_full`: đọc tới max của cột cursor và cả dòng
+  để trống cột đó, **thay** bảng bằng phiên bản mới (có `merge_key_columns` thì upsert vào nó). Mốc ghi sau cùng, khi catalog
+  đã ghi xong: worker chết giữa chừng thì lượt sau nạp lại từ đầu, không nối trùng.
 - `PATCH /v1/jobs/{id}` đổi `mode` (`full`, `incremental`) hay `cursor_column` thì xoá `cursor_value` và xếp ngay một lượt
   nạp lại; job tạm dừng hay có nguồn đang ngừng thì nạp lại ở lượt đầu sau khi chạy tiếp. Lượt gần nhất còn `running` thì 409.
+  `cdc` sang `incremental` cùng cột thì giữ mốc, không nạp lại.
 - `incremental`, `cdc` (poll, Temporal bắn dày): cửa sổ `(cursor_value, upto]`, `upto` là max của cột cursor lúc bắt
   đầu lượt; `cursor_value` cập nhật trong giao dịch ghi dòng; `skip_today` không đọc ngày UTC hiện tại. Có
   `merge_key_columns` thì upsert (`public.da_materialize_upsert`), không thì append.
@@ -201,7 +203,7 @@ dịch. `INGEST_VERSIONED=0` giữ đường ghi thay tại chỗ cũ.
 
 | Writer | Ghi trọn (phiên bản mới) | Ghi thêm (bảng hiện hành) |
 | --- | --- | --- |
-| `worker_ingest/worker.py` | `full`, `rebuild_full`, `handle_mapping` | `incremental`, `cdc`, backfill |
+| `worker_ingest/worker.py` | `full`, `rebuild_full`, `handle_mapping`; `incremental`, `cdc` chưa có mốc | `incremental`, `cdc`, backfill |
 | `worker_agent/uploads.py` | `replace_mode=replace` (mặc định) | `keep` |
 | `worker_agent/pipelines.py` | lưu kết quả pipeline (≤ 200 000 dòng) | |
 | `worker_agent/derived.py` | `POST /v1/datasets/{id}:derive`, lưu kết quả truy vấn | |
