@@ -262,7 +262,7 @@ export default function SourcesPage() {
             <AppLink
               area="data"
               page="CONNECTIONS"
-              className="text-[13px] underline-offset-2 hover:underline"
+              className="text-[13px] underline underline-offset-2"
             >
               Quản lý {connectionName.size} kết nối
             </AppLink>
