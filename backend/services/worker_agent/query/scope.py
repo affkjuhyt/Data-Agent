@@ -120,6 +120,38 @@ def actor_of(caller_kind: str | None, user_kind: str | None) -> str | None:
     return "agent"
 
 
+async def roles_and_groups(
+    session: AsyncSession, principal_id: uuid.UUID
+) -> tuple[set[str], set[str]]:
+    role, group = org_models.UserRole, org_models.UserGroupMember
+    roles = await session.scalars(select(role.role_id).where(role.user_id == principal_id))
+    groups = await session.scalars(select(group.group_id).where(group.user_id == principal_id))
+    return {str(r) for r in roles}, {str(g) for g in groups}
+
+
+def applies(
+    policy: Policy,
+    principal_id: uuid.UUID,
+    role_ids: set[str],
+    group_ids: set[str],
+    actor: str | None = None,
+) -> bool:
+    """Whether a policy's applies_to takes in this principal, as this actor (actor_of)."""
+    raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
+    users, roles, groups, actors = (
+        {str(value) for value in raw.get(key, [])}
+        for key in ("user_ids", "role_ids", "group_ids", "actors")
+    )
+    if actors and actor not in actors:
+        return False
+    return (
+        not (users or roles or groups)
+        or str(principal_id) in users
+        or bool(roles & role_ids)
+        or bool(groups & group_ids)
+    )
+
+
 async def active_policies(
     session: AsyncSession,
     *,
@@ -139,48 +171,13 @@ async def active_policies(
     )
     if user is None:
         raise OutOfScope("the query principal is not an active organisation user")
-    role_ids = {
-        str(role_id)
-        for role_id in (
-            await session.scalars(
-                select(org_models.UserRole.role_id).where(
-                    org_models.UserRole.user_id == principal_id
-                )
-            )
-        ).all()
-    }
-    group_ids = {
-        str(group_id)
-        for group_id in (
-            await session.scalars(
-                select(org_models.UserGroupMember.group_id).where(
-                    org_models.UserGroupMember.user_id == principal_id
-                )
-            )
-        ).all()
-    }
+    role_ids, group_ids = await roles_and_groups(session, principal_id)
     policies = await policies_in_force(
         session, PolicyInForce.dataset_id.in_([dataset.id for dataset in found])
     )
 
     actor = actor_of(caller_kind, user.kind)
-
-    def applies(policy: PolicyInForce) -> bool:
-        raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
-        users = {str(value) for value in raw.get("user_ids", [])}
-        roles = {str(value) for value in raw.get("role_ids", [])}
-        groups = {str(value) for value in raw.get("group_ids", [])}
-        actors = {str(value) for value in raw.get("actors", [])}
-        if actors and actor not in actors:
-            return False
-        return (
-            not (users or roles or groups)
-            or str(principal_id) in users
-            or bool(roles & role_ids)
-            or bool(groups & group_ids)
-        )
-
-    return [policy for policy in policies if applies(policy)]
+    return [p for p in policies if applies(p, principal_id, role_ids, group_ids, actor)]
 
 
 async def active_row_scopes(

@@ -266,7 +266,7 @@ async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
     for space, sql, source in (
         ("home", 'SELECT "Số ĐT" FROM bank.khach', None),
         ("here", 'SELECT "Số ĐT" FROM bank.khach', None),
-        ("here", f"SELECT so_dt FROM {schema}.khach_copy", workspace),
+        ("here", f"SELECT so_dt AS x FROM {schema}.khach_copy", workspace),
         ("here", f"SELECT ten, luong FROM {schema}.khach_copy", workspace),
     ):
         # Cut at one row of two: the replay reads one more, as the run did.
@@ -305,8 +305,18 @@ async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
     assert await backtest(shared.policy("home scan", "mask", **mask)) == [4, 3, 0]
     # Set in the receiving Data Space, it is not the source Data Space's.
     assert await backtest(shared.policy("here scan", "mask", **mask)) == [3, 2, 0]
+    # An active policy already lists the table's columns in what ran.
+    shared.policy("home scan", "mask", columns=["ten"], mask_method="partial")
+    out = await shared.sql("home", "SELECT vung FROM bank.khach", limit=1)
+    assert out.ok, out.error
+    hide = {"columns": ["luong"], "status": "draft"}
+    assert await backtest(shared.policy("home scan", "column", **hide)) == [5, 1, 0]
+    # Every run was a person's own.
+    for actor, counts in (("agent", [0, 0, 0]), ("person", [5, 3, 0])):
+        only = {"applies_to": json.dumps({"actors": [actor]})}
+        assert await backtest(shared.policy("home scan", "mask", **mask, **only)) == counts
     rows = {"condition_expr": "vung = 'Nam'", "status": "draft"}
-    assert await backtest(shared.policy("home scan", "row", **rows)) == [4, 4, 0]
+    assert await backtest(shared.policy("home scan", "row", **rows)) == [5, 5, 0]
 
 
 async def test_a_condition_the_copys_dialect_cannot_read_refuses_the_query(shared: Shared) -> None:

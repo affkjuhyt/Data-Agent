@@ -26,7 +26,17 @@ from services.worker_agent.query.executor import (
 from services.worker_agent.query.executor import (
     ROLE as QUERY_ROLE,
 )
-from services.worker_agent.query.scope import apply_output_policies, rewrite_access_policies
+from services.worker_agent.query.scope import (
+    actor_of,
+    apply_output_policies,
+    covered_columns,
+    rewrite_access_policies,
+    rewrite_column_policies,
+    roles_and_groups,
+)
+from services.worker_agent.query.scope import (
+    applies as _applies,
+)
 from services.worker_agent.questions import _internal_workspace_source, secrets
 
 logger = logging.getLogger(__name__)
@@ -34,24 +44,6 @@ logger = logging.getLogger(__name__)
 EVENT_TYPE = "policy.backtest_requested"
 IMPACT_WARNING = "policy.impact_warning"
 MAX_RUNS = 2_000
-
-
-def _applies(
-    policy: Policy,
-    principal_id: uuid.UUID,
-    role_ids: set[str],
-    group_ids: set[str],
-) -> bool:
-    raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
-    users = {str(value) for value in raw.get("user_ids", [])}
-    roles = {str(value) for value in raw.get("role_ids", [])}
-    groups = {str(value) for value in raw.get("group_ids", [])}
-    return (
-        not (users or roles or groups)
-        or str(principal_id) in users
-        or bool(roles & role_ids)
-        or bool(groups & group_ids)
-    )
 
 
 def _mentions_table(sql: str, dialect: str, table_name: str) -> bool:
@@ -94,26 +86,14 @@ def _reads_of(run: q.QueryRun, tables: list[_Table]) -> list[_Table]:
     ]
 
 
-async def _principal_groups(session: Any, principal_id: uuid.UUID) -> tuple[set[str], set[str]]:
-    role_ids = {
-        str(value)
-        for value in (
-            await session.scalars(
-                select(org.UserRole.role_id).where(org.UserRole.user_id == principal_id)
-            )
-        ).all()
-    }
-    group_ids = {
-        str(value)
-        for value in (
-            await session.scalars(
-                select(org.UserGroupMember.group_id).where(
-                    org.UserGroupMember.user_id == principal_id
-                )
-            )
-        ).all()
-    }
-    return role_ids, group_ids
+def _blanking(policy: Policy) -> Policy:
+    """A column policy as a mask that empties its columns: what ran may already list them, in the
+    subquery of an earlier policy, and would fail were they gone."""
+    if policy.kind != "column":
+        return policy
+    return governance.AccessPolicy(
+        dataset_id=policy.dataset_id, kind="mask", columns=policy.columns, mask_method="null"
+    )
 
 
 async def _candidate_hash(
@@ -121,17 +101,28 @@ async def _candidate_hash(
     source: catalog.Source,
     reads: list[tuple[catalog.Dataset, Policy]],
     user: org.AppUser,
+    columns_of: dict[uuid.UUID, list[str]],
 ) -> str:
     dialect = dialect_of(source.kind)
     # What ran, with the asker's policies, row scopes and row cap already in it: the candidate is
     # that and one policy more, so its hash compares with the run's own.
     sql = check_read_only(run.sql_executed, dialect).sql(dialect=dialect)
+    datasets = [dataset for dataset, _ in reads]
+    # In the SQL, as the executor does: a covered column counts under any alias or expression.
+    sql = rewrite_column_policies(
+        sql,
+        dialect=dialect,
+        policies=[_blanking(policy) for _, policy in reads if policy.kind != "row"],
+        datasets=datasets,
+        source=source,
+        columns=columns_of,
+    )
     sql = rewrite_access_policies(
         sql,
         dialect=dialect,
         policies=[policy for _, policy in reads if policy.kind == "row"],
         user=user,
-        datasets=[dataset for dataset, _ in reads],
+        datasets=datasets,
         source=source,
     )
     # The executor's row cap and second lock: a replay is never a bigger read than the run was.
@@ -155,7 +146,7 @@ async def _candidate_hash(
             timeout=timeout_s + 5,
         )
     columns, rows = apply_output_policies(
-        columns, rows, [policy for _, policy in reads if policy.kind in {"column", "mask"}]
+        columns, rows, [policy for _, policy in reads if policy.kind == "column"]
     )
     # A run cut at its row cap was hashed without the one row read past it.
     return _hash(columns, rows[: run.row_count])
@@ -232,23 +223,25 @@ async def _backtest(event: Event) -> None:
                 await session.scalars(select(org.AppUser).where(org.AppUser.id.in_(askers)))
             ).all()
         }
-        groups = {asker: await _principal_groups(session, asker) for asker in askers}
+        columns_of = await covered_columns(session, held)
+        groups = {asker: await roles_and_groups(session, asker) for asker in askers}
     # The session is closed by now: replaying takes longer than a transaction may stay open.
     matched = changed = blocked = 0
     affected: set[uuid.UUID] = set()
     for run, reads in replays:
-        if not _applies(policy, run.principal_id, *groups[run.principal_id]):
+        user = users.get(run.principal_id)
+        actor = actor_of(run.caller_kind, user.kind if user else None)
+        if not _applies(policy, run.principal_id, *groups[run.principal_id], actor):
             continue
         matched += 1
         if run.caller_kind == "agent_run":
             affected.add(run.caller_id)
-        user = users.get(run.principal_id)
         if user is None:
             blocked += 1
             continue
         try:
             source = reads[0][0]
-            candidate = await _candidate_hash(run, source, [r[1:] for r in reads], user)
+            candidate = await _candidate_hash(run, source, [r[1:] for r in reads], user, columns_of)
             if candidate != run.result_hash:
                 changed += 1
         except Exception:
