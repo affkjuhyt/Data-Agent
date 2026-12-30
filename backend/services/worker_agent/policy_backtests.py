@@ -5,27 +5,29 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import and_, func, or_, select, update
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, governance, notify, org
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.outbox_relay import Event, Handler
+from libs.dataagent_db.policies import Policy, PolicyInForce, policies_held
 from libs.sql_guard import SqlRejected, capped, check_read_only, dialect_of, tables_of
-from libs.sql_guard.second_lock import read_only_session
 from services.worker_agent.query.executor import (
     INTERNAL_WORKSPACE,
     MAX_ROWS,
     _hash,
     driver_for,
+    read_workspace,
 )
 from services.worker_agent.query.executor import (
     ROLE as QUERY_ROLE,
 )
 from services.worker_agent.query.scope import apply_output_policies, rewrite_access_policies
-from services.worker_agent.questions import secrets
+from services.worker_agent.questions import _internal_workspace_source, secrets
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +37,7 @@ MAX_RUNS = 2_000
 
 
 def _applies(
-    policy: governance.AccessPolicy,
+    policy: Policy,
     principal_id: uuid.UUID,
     role_ids: set[str],
     group_ids: set[str],
@@ -58,6 +60,38 @@ def _mentions_table(sql: str, dialect: str, table_name: str) -> bool:
     except SqlRejected:
         return False
     return table_name.lower() in names
+
+
+# A table a policy holds for: the source its runs name, its dataset, the policy as it holds there.
+_Table = tuple[catalog.Source, catalog.Dataset, Policy]
+
+
+async def _tables(session: Any, held: Sequence[Policy]) -> list[_Table]:
+    ds = catalog.Dataset
+    datasets = await session.scalars(
+        select(ds).where(ds.id.in_([p.dataset_id for p in held]), ds.deleted_at.is_(None))
+    )
+    policy_of = {p.dataset_id: p for p in held}
+    tables: list[_Table] = []
+    for dataset in datasets.all():
+        source = None
+        if space_schema.platform_dataset(dataset):
+            source = _internal_workspace_source(dataset.data_space_id, dataset.org_id)
+        elif dataset.source_id is not None:
+            source = await session.get(catalog.Source, dataset.source_id)
+        if source is not None:
+            tables.append((source, dataset, policy_of[dataset.id]))
+    return tables
+
+
+def _reads_of(run: q.QueryRun, tables: list[_Table]) -> list[_Table]:
+    return [
+        table
+        for table in tables
+        if run.source_id == table[0].id
+        and run.data_space_id == table[1].data_space_id
+        and _mentions_table(run.sql_generated, dialect_of(table[0].kind), table[1].table_name)
+    ]
 
 
 async def _principal_groups(session: Any, principal_id: uuid.UUID) -> tuple[set[str], set[str]]:
@@ -85,33 +119,26 @@ async def _principal_groups(session: Any, principal_id: uuid.UUID) -> tuple[set[
 async def _candidate_hash(
     run: q.QueryRun,
     source: catalog.Source,
-    dataset: catalog.Dataset,
-    policy: governance.AccessPolicy,
+    reads: list[tuple[catalog.Dataset, Policy]],
     user: org.AppUser,
 ) -> str:
     dialect = dialect_of(source.kind)
     # What ran, with the asker's policies, row scopes and row cap already in it: the candidate is
     # that and one policy more, so its hash compares with the run's own.
     sql = check_read_only(run.sql_executed, dialect).sql(dialect=dialect)
-    if policy.kind == "row":
-        sql = rewrite_access_policies(
-            sql,
-            dialect=dialect,
-            policies=[policy],
-            user=user,
-            datasets=[dataset],
-            source=source,
-        )
+    sql = rewrite_access_policies(
+        sql,
+        dialect=dialect,
+        policies=[policy for _, policy in reads if policy.kind == "row"],
+        user=user,
+        datasets=[dataset for dataset, _ in reads],
+        source=source,
+    )
     # The executor's row cap and second lock: a replay is never a bigger read than the run was.
     sql = capped(check_read_only(sql, dialect), dialect, MAX_ROWS + 1)
     timeout_s = int(source.query_timeout_s or 120)
     if source.secret_ref == INTERNAL_WORKSPACE:
-        async with scoped_session(QUERY_ROLE, run.org_id, run.principal_id) as replay:
-            await read_only_session(replay, timeout_s)
-            await replay.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
-            result = await asyncio.wait_for(replay.execute(text(sql)), timeout=timeout_s + 5)
-            columns = [{"name": name, "type": "unknown"} for name in tuple(result.keys())]
-            rows = [list(row) for row in result.fetchall()]
+        columns, rows = await read_workspace(run.org_id, run.principal_id, sql, timeout_s)
     else:
         credentials = await secrets().read(run.org_id, source.secret_ref)
         # As the run read it: the asker's mapped role, where the source maps one (identity.py).
@@ -127,8 +154,9 @@ async def _candidate_hash(
             ),
             timeout=timeout_s + 5,
         )
-    if policy.kind in {"column", "mask"}:
-        columns, rows = apply_output_policies(columns, rows, [policy])
+    columns, rows = apply_output_policies(
+        columns, rows, [policy for _, policy in reads if policy.kind in {"column", "mask"}]
+    )
     return _hash(columns, rows)
 
 
@@ -157,13 +185,12 @@ async def _backtest(event: Event) -> None:
         )
         if policy is None:
             return
-        dataset = await session.get(catalog.Dataset, policy.dataset_id)
-        source = (
-            await session.get(catalog.Source, dataset.source_id)
-            if dataset is not None and dataset.source_id is not None
-            else None
-        )
-        if dataset is None or source is None:
+        # Every dataset it holds for; one that is disabled holds for none, and is replayed on its own.
+        held: Sequence[Policy] = await policies_held(session, PolicyInForce.id == policy.id) or [
+            policy
+        ]
+        tables = await _tables(session, held)
+        if not tables:
             return
         # Only what ran and answered: a refused, failed or timed-out run has no result to compare,
         # and its SQL was never let through.
@@ -172,9 +199,22 @@ async def _backtest(event: Event) -> None:
                 select(q.QueryRun)
                 .where(
                     q.QueryRun.org_id == event.org_id,
-                    q.QueryRun.source_id == source.id,
-                    q.QueryRun.data_space_id == dataset.data_space_id,
+                    # The text first, so that other tables' runs do not use up MAX_RUNS.
+                    or_(
+                        *(
+                            and_(
+                                q.QueryRun.source_id == source.id,
+                                q.QueryRun.data_space_id == dataset.data_space_id,
+                                func.lower(q.QueryRun.sql_generated).contains(
+                                    dataset.table_name.lower(), autoescape=True
+                                ),
+                            )
+                            for source, dataset, _ in tables
+                        )
+                    ),
                     q.QueryRun.status == "succeeded",
+                    # A run at an earlier version read that version's table, not the dataset's.
+                    q.QueryRun.route == "live",
                     q.QueryRun.started_at >= backtest.window_from,
                     q.QueryRun.started_at <= backtest.window_to,
                     q.QueryRun.sql_executed != "",
@@ -183,9 +223,8 @@ async def _backtest(event: Event) -> None:
                 .limit(MAX_RUNS)
             )
         ).all()
-        dialect = dialect_of(source.kind)
-        runs = [r for r in runs if _mentions_table(r.sql_generated, dialect, dataset.table_name)]
-        askers = {r.principal_id for r in runs}
+        replays = [(run, reads) for run in runs if (reads := _reads_of(run, tables))]
+        askers = {run.principal_id for run, _ in replays}
         users = {
             u.id: u
             for u in (
@@ -195,7 +234,7 @@ async def _backtest(event: Event) -> None:
         groups = {asker: await _principal_groups(session, asker) for asker in askers}
         matched = changed = blocked = 0
         affected: set[uuid.UUID] = set()
-        for run in runs:
+        for run, reads in replays:
             if not _applies(policy, run.principal_id, *groups[run.principal_id]):
                 continue
             matched += 1
@@ -206,7 +245,8 @@ async def _backtest(event: Event) -> None:
                 blocked += 1
                 continue
             try:
-                candidate = await _candidate_hash(run, source, dataset, policy, user)
+                source = reads[0][0]
+                candidate = await _candidate_hash(run, source, [r[1:] for r in reads], user)
                 if candidate != run.result_hash:
                     changed += 1
             except Exception:

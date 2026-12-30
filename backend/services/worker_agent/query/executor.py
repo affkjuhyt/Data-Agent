@@ -378,6 +378,24 @@ def _hash(columns: Sequence[dict[str, str]], rows: Sequence[Sequence[Any]]) -> s
     return hashlib.sha256(body.encode()).hexdigest()
 
 
+async def read_workspace(
+    org_id: uuid.UUID, principal_id: uuid.UUID, sql: str, timeout_s: int
+) -> tuple[list[dict[str, str]], list[list[Any]]]:
+    """Bound SQL over the platform's own tables, read through the asker's session."""
+    async with scoped_session(ROLE, org_id, principal_id) as session:
+        await read_only_session(session, timeout_s)
+        # Upload tables are materialized in the private workspace schema. The SQL editor
+        # deliberately uses unqualified table names, so make resolution agree with the scope
+        # checker without exposing any other schema to the query.
+        await session.execute(text("SET LOCAL search_path TO workspace, pg_catalog"))
+        result = await asyncio.wait_for(session.execute(text(sql)), timeout=timeout_s + 5)
+        columns = [
+            {"name": str(item[0]), "type": _pg_type(item[1])}
+            for item in cast(CursorResult[Any], result).cursor.description or ()
+        ]
+        return columns, [[_plain(value) for value in row] for row in result.fetchall()]
+
+
 async def _run_postgres(
     source: catalog.Source,
     user: str,
@@ -766,22 +784,7 @@ async def run_query(
                     executed_as = "snapshot"
                 elif source.secret_ref == INTERNAL_WORKSPACE:
                     executed_as = ROLE
-                    async with scoped_session(ROLE, org_id, principal_id) as local_session:
-                        await read_only_session(local_session, timeout_s)
-                        # Upload tables are materialized in the private workspace schema. The SQL
-                        # editor deliberately uses unqualified table names, so make resolution agree
-                        # with the scope checker without exposing any other schema to the query.
-                        await local_session.execute(
-                            text("SET LOCAL search_path TO workspace, pg_catalog")
-                        )
-                        result = await asyncio.wait_for(
-                            local_session.execute(text(executed)), timeout=timeout_s + 5
-                        )
-                        columns = [
-                            {"name": str(item[0]), "type": _pg_type(item[1])}
-                            for item in cast(CursorResult[Any], result).cursor.description or ()
-                        ]
-                        rows = [[_plain(value) for value in row] for row in result.fetchall()]
+                    columns, rows = await read_workspace(org_id, principal_id, executed, timeout_s)
                 else:
                     credentials = await secrets.read(org_id, source.secret_ref)
                     executed_as = role or credentials.user

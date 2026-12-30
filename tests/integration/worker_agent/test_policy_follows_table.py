@@ -12,10 +12,12 @@ import psycopg2
 import pytest
 from sqlalchemy import select
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.outbox_relay import OutboxTableSource
 from libs.dataagent_db.policies import PolicyInForce, mask_of, policies_in_force
-from services.worker_agent import schema_changes
+from services.worker_agent import policy_backtests, questions, schema_changes
+from services.worker_agent.main import run_once
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.secrets import StaticReader
 
@@ -229,6 +231,66 @@ async def test_a_column_no_scan_has_seen_is_withheld_while_its_table_has_a_polic
             assert {mask_of(p, "luong") for p in held} == {"null"}
     seen_by_a_scan(True)
     assert (await shared.read("here copy"))[1][0][3] == 10
+
+
+async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
+    shared: Shared,
+) -> None:
+    here = shared.spaces["here"]
+    schema = space_schema.schema_for(here)
+    with shared.seed.conn.cursor() as cur:
+        cur.execute(f"CREATE SCHEMA {schema}")
+        cur.execute(f"CREATE TABLE {schema}.khach_copy AS SELECT * FROM bank.khach_copy")
+        cur.execute(f"GRANT USAGE ON SCHEMA {schema} TO svc_query")
+        cur.execute(f"GRANT SELECT ON {schema}.khach_copy TO svc_query")
+        cur.execute(
+            "UPDATE catalog.dataset SET schema_name = %s WHERE id = %s",
+            (schema, str(shared.datasets["here copy"])),
+        )
+    workspace = questions._internal_workspace_source(here, shared.org)
+    for space, sql, source in (
+        ("home", 'SELECT "Số ĐT" FROM bank.khach', None),
+        ("here", 'SELECT "Số ĐT" FROM bank.khach', None),
+        ("here", f"SELECT so_dt FROM {schema}.khach_copy", workspace),
+        ("here", f"SELECT ten, luong FROM {schema}.khach_copy", workspace),
+    ):
+        out = await shared.sql(space, sql, source)
+        assert out.ok, out.error
+
+    async def backtest(policy: uuid.UUID) -> Any:
+        test = shared.seed.row(
+            "governance.policy_backtest",
+            org_id=shared.org,
+            policy_kind="access",
+            policy_id=policy,
+            window_from="2020-01-01T00:00:00Z",
+            window_to="2100-01-01T00:00:00Z",
+        )
+        shared.seed.row(
+            "governance.outbox",
+            org_id=shared.org,
+            aggregate_type="policy_backtest",
+            aggregate_id=test,
+            event_type=policy_backtests.EVENT_TYPE,
+            payload=json.dumps({"backtest_id": str(test), "requested_by": str(shared.user)}),
+        )
+        events = OutboxTableSource(
+            schema="governance", event_types=frozenset(policy_backtests.HANDLERS)
+        )
+        assert await run_once(events, policy_backtests.HANDLERS) == 1
+        return shared.seed.one(
+            "SELECT ARRAY[matched_count, changed_result_count, blocked_count]"
+            " FROM governance.policy_backtest WHERE id = %s",
+            test,
+        )
+
+    mask = {"columns": ["Số ĐT"], "mask_method": "last4", "status": "draft"}
+    # The copy's names and salaries stay as they were: a replay is hashed as the run was.
+    assert await backtest(shared.policy("home scan", "mask", **mask)) == [4, 3, 0]
+    # Set in the receiving Data Space, it is not the source Data Space's.
+    assert await backtest(shared.policy("here scan", "mask", **mask)) == [3, 2, 0]
+    rows = {"condition_expr": "vung = 'Bắc'", "status": "draft"}
+    assert await backtest(shared.policy("home scan", "row", **rows)) == [4, 4, 0]
 
 
 async def test_a_condition_the_copys_dialect_cannot_read_refuses_the_query(shared: Shared) -> None:
