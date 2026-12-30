@@ -1244,8 +1244,8 @@ async def handle(event: Event) -> None:
                     select(catalog.ColumnMeta).where(catalog.ColumnMeta.dataset_id == dataset_id)
                 )
             ).all()
-            known = {c.name for c in present}
             current = {c.name: c for c in present if c.removed_in_version is None}
+            known = set(current)
             for column in columns:
                 if column["name"] in current and column["label"] in scanned_columns:
                     _take_labels(current[column["name"]], scanned_columns[column["label"]])
@@ -1274,6 +1274,9 @@ async def handle(event: Event) -> None:
                     .values(valid_to=now)
                 )
                 version_no = int(new_version)
+                # The version's table has only what the source sent.
+                for name in known - {c["name"] for c in columns}:
+                    current[name].removed_in_version = version_no
                 session.add(
                     catalog.DatasetVersion(
                         id=uuid.uuid4(),
@@ -1330,7 +1333,7 @@ async def handle(event: Event) -> None:
                         dataset_id=dataset_id,
                         dataset_version=version_no,
                         name=column["name"],
-                        ordinal=len(known) + ordinal,
+                        ordinal=len(present) + ordinal,
                         data_type=column["type"],
                         normalized_type=_NORMALIZED[column["type"]],
                         created_by=principal_id,

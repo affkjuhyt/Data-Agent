@@ -328,25 +328,24 @@ def _reads(table: exp.Table, dataset: catalog.Dataset, source: catalog.Source) -
 async def covered_columns(
     session: AsyncSession, policies: Iterable[Policy]
 ) -> dict[uuid.UUID, list[str]]:
-    """The current columns, in order, of each table a column or mask policy covers (the catalog's
-    column_meta of its newest dataset version); rewrite_column_policies needs every one of them."""
+    """The current columns, in order, of each table a column or mask policy covers;
+    rewrite_column_policies needs every one of them."""
     ids = {p.dataset_id for p in policies if p.kind in {"column", "mask"}}
     if not ids:
         return {}
     meta = catalog.ColumnMeta
     rows = (
         await session.execute(
-            select(meta.dataset_id, meta.dataset_version, meta.name)
+            select(meta.dataset_id, meta.name)
             .where(meta.dataset_id.in_(ids), meta.removed_in_version.is_(None))
-            .order_by(meta.dataset_id, meta.dataset_version.desc(), meta.ordinal)
+            .order_by(meta.dataset_id, meta.ordinal, meta.dataset_version)
         )
     ).all()
-    newest: dict[uuid.UUID, int] = {}
-    out: dict[uuid.UUID, list[str]] = {}
-    for dataset_id, version, name in rows:
-        if newest.setdefault(dataset_id, version) == version:
-            out.setdefault(dataset_id, []).append(name)
-    return out
+    # A column keeps the version that brought it, so a table's columns are of several versions.
+    out: dict[uuid.UUID, dict[str, None]] = {}
+    for dataset_id, name in rows:
+        out.setdefault(dataset_id, {})[name] = None
+    return {dataset_id: list(names) for dataset_id, names in out.items()}
 
 
 def _masked(column: str, method: str) -> exp.Expr:

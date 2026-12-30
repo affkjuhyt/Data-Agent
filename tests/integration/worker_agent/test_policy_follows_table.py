@@ -219,7 +219,8 @@ async def test_a_column_no_scan_has_seen_is_withheld_while_its_table_has_a_polic
     def seen_by_a_scan(seen: bool) -> None:
         with shared.seed.conn.cursor() as cur:
             cur.execute(
-                "UPDATE catalog.column_meta SET pii_evidence = %s WHERE dataset_id = %s"
+                "UPDATE catalog.column_meta SET dataset_version = 2, pii_evidence = %s"
+                " WHERE dataset_id = %s"
                 " AND name = 'luong'",
                 (None if seen else json.dumps({"awaiting_scan": True}), str(copy)),
             )
