@@ -188,6 +188,17 @@ export default function SourcesPage() {
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Sửa thiết lập', onSelect: () => setEditing(source) },
+    // The api takes a new choice only from a source that passed its test and is not paused.
+    ...(source.connection_id && ['active', 'needs_fix'].includes(source.status)
+      ? [
+          {
+            label: 'Chọn lại bảng và Data Space',
+            icon: 'database' as const,
+            onSelect: () =>
+              navigate('data', 'CONNECT', source.connection_id!, { query: { nguon: source.id } }),
+          },
+        ]
+      : []),
     { label: 'Kiểm tra kết nối', icon: 'refresh', onSelect: () => check.run(source) },
     ...(source.drift_id
       ? [

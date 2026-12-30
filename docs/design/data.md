@@ -113,6 +113,13 @@ và tệp thì không có.
   nguồn từ kết nối này" (vào thẳng bước 2). Kết nối dùng chung của Data Space khác chỉ xem, và thêm nguồn được khi đã đạt.
 - **`:activate` gọi lại được:** nó bật, tắt các bảng quét của nguồn, không đụng bản sao đã nạp (`space_schema.platform_dataset`).
   Bảng còn cột cá nhân chưa xác nhận che thì không bật được (422), ở Data Space của nguồn cũng như ở Data Space khác.
+- **"Chọn lại bảng và Data Space"** (`ReconfigureSource`, `/data/connect/<id kết nối>?nguon=<id nguồn>`, menu ⋯ của nguồn qua
+  kết nối đang `active` hoặc `needs_fix`): bước 4 và 5 của "Thêm nguồn", điền sẵn cấu hình đang có, không có nháp. Pattern
+  Reconciliation (`lib/v1/sourceSetup.ts`): `readSourceSetup` đọc bảng và job ở từng Data Space người dùng có `admin_data`,
+  `sourceChanges` so với lựa chọn và chỉ trả phần khác, `writeSourceChanges` ghi lần lượt: xác nhận che, `:activate`, phần bỏ,
+  rồi bản sao và job. Lúc lưu đọc lại server, nên lưu lại sau khi lỗi giữa chừng thì làm nốt, không tạo trùng.
+  Bỏ một bảng ở một Data Space: job tạm dừng, bảng quét và bản sao bị tắt, dữ liệu giữ nguyên; thêm lại thì bật lại và job
+  chạy tiếp từ mốc cũ. Bảng đang nạp lần đầu chưa bỏ được, vì bản sao sinh ra khi nạp xong và tự bật.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 
 ## 3. Nạp dữ liệu (worker-ingest)
