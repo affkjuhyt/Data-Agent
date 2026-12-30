@@ -45,6 +45,8 @@ class Tbl:
     label: str
     columns: tuple[Col, ...]
     description: str | None = None
+    # The source's table (schema.table) a loaded copy was loaded from: the name people know.
+    loaded_from: str | None = None
 
     @property
     def qualified(self) -> str:
@@ -232,28 +234,32 @@ WHOLE_SCHEMA_TABLES = 8
 
 
 def _is_named(table: Tbl, name: str) -> bool:
-    """A loaded copy (ws_….ingest_t_01a2) is named as its source's table, shop.t: by its label."""
-    name = name.strip().lower()
-    return name in {table.qualified.lower(), table.name.lower(), table.label.lower()} or (
-        "." in name and name.rsplit(".", 1)[-1] == table.label.lower()
-    )
+    names = (table.qualified, table.name, table.label, table.loaded_from or "")
+    return name.strip().lower() in {n.lower() for n in names if n}
 
 
-_TABLE_SAID = re.compile(r"(?:bảng|table)\s+[\"'`]?(\w+\.\w+)", re.IGNORECASE)
+# Not "bảng 2.1" of a document, nor a file.
+_TABLE_SAID = re.compile(
+    r"(?:bảng|table)\s+[\"'`]?([^\W\d]\w*\.(?!(?:xlsx?|csv|pdf|docx?|json|parquet)\b)[^\W\d]\w*)",
+    re.IGNORECASE,
+)
 
 
 def absent_tables(asked: str, step: str, names: list[str], schema: Schema) -> list[str]:
-    """The tables (schema.table) the asker named, that this step is to read and the schema does not
-    hold. A name only the planner came up with is not one: the question's words decide then."""
-    said = asked.lower()
-    named = {n.strip().lower() for n in [*names, *_TABLE_SAID.findall(step)]}
-    return sorted(
-        n
-        for n in named
-        if "." in n
-        and re.search(rf"(?<![\w.]){re.escape(n)}(?!\w)", said)
-        and not any(_is_named(t, n) for t in schema.tables)
-    )
+    """The tables (schema.table) the asker named that the schema does not hold: all of them when
+    it holds none, else those this step is to read. A name only the planner came up with is not
+    one: the question's words decide then."""
+    asked, step = asked.lower(), step.lower()
+
+    def says(text: str, name: str) -> bool:
+        return bool(re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", text))
+
+    planned = {n.strip().lower() for n in names if "." in n}
+    said = {n for n in planned if says(asked, n)} | set(_TABLE_SAID.findall(asked))
+    missing = {n for n in said if not any(_is_named(t, n) for t in schema.tables)}
+    if missing != said:
+        missing = {n for n in missing if n in planned or says(step, n)}
+    return sorted(missing)
 
 
 def link_named(question: str, schema: Schema, names: list[str]) -> Linked:

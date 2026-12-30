@@ -53,7 +53,7 @@ from services.worker_agent.sqlgen.check import fingerprint
 from services.worker_agent.sqlgen.generate import schema_text
 from services.worker_agent.sqlgen.run import explore
 from services.worker_agent.sqlgen.schema import absent_tables, keep_one_source, link_named
-from services.worker_agent.sqlgen.space import load_space
+from services.worker_agent.sqlgen.space import load_space, with_origins
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.grain import GRAIN_LABELS
 from services.worker_agent.understand.packs.base import iso_answer
@@ -892,6 +892,8 @@ class ExploreSql(Tool):
                 # An agent version's eval run: only the tables its scope admits are linked, and
                 # sqlgen/check.py refuses a statement that reads any other.
                 space = await scope.narrow_space(session, space)
+            if args.tables or "." in ctx.question:
+                space.schema = await with_origins(space.schema, ctx.org_id, ctx.user_id)
             absent = absent_tables(ctx.question, args.question, args.tables, space.schema)
             if absent:
                 # Another table's figure must never be given under the name asked for.

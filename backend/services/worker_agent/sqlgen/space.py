@@ -12,14 +12,15 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from libs import clock
-from libs.dataagent_db import space_schema
-from libs.dataagent_db.models import catalog, context, governance
+from libs.dataagent_db import scoped_session, space_schema
+from libs.dataagent_db.models import catalog, context, governance, ingest
 from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.sqlgen.schema import Col, Definition, Fk, Schema, Tbl, readable
 from services.worker_agent.sqlgen.verified import bind
@@ -55,6 +56,23 @@ async def load_space(
     covered = select(governance.AccessPolicy.dataset_id).where(
         governance.AccessPolicy.status == "active"
     )
+    # A policy names one Data Space's dataset: a table its own Data Space holds under one is not
+    # shown here as another dataset of the same table, where that policy would not reach it.
+    home = aliased(catalog.Dataset)
+    covered_at_home = (
+        select(home.id)
+        .join(catalog.Source, catalog.Source.id == home.source_id)
+        .where(
+            home.source_id == catalog.Dataset.source_id,
+            home.schema_name == catalog.Dataset.schema_name,
+            home.table_name == catalog.Dataset.table_name,
+            home.data_space_id == catalog.Source.data_space_id,
+            home.id != catalog.Dataset.id,
+            home.id.in_(covered),
+        )
+        .correlate(catalog.Dataset)
+        .exists()
+    )
     # A source in ingest mode is asked through its loaded copies only: its scanned tables point at
     # the source, which is never queried in place. An archived or deleted source's tables are
     # asked of no more; their rows stay for the answers already built on them.
@@ -72,6 +90,7 @@ async def load_space(
                     catalog.Dataset.scope != "personal", catalog.Dataset.created_by == principal_id
                 ),
                 catalog.Dataset.id.not_in(covered),
+                ~covered_at_home,
                 or_(
                     catalog.Dataset.source_id.is_(None),
                     catalog.Dataset.source_id.not_in(ingested),
@@ -250,6 +269,26 @@ async def load_space(
         ),
         # A loaded copy is read where it was loaded, on the platform (AC-04-06-05).
         {d.id: None if space_schema.platform_dataset(d) else d.source_id for d in datasets},
+    )
+
+
+async def with_origins(schema: Schema, org_id: uuid.UUID, user_id: uuid.UUID) -> Schema:
+    """The schema with each loaded copy knowing its source's table, as the job that loaded it (one
+    deleted since included) names it. The jobs are svc_ingest's to read."""
+    copies = [t.dataset_id for t in schema.tables if space_schema.on_platform(t.schema)]
+    if not copies:
+        return schema
+    job = ingest.IngestionJob
+    async with scoped_session("svc_ingest", org_id, user_id) as session:
+        rows = await session.execute(
+            select(job.target_dataset_id, job.source_object).where(
+                job.target_dataset_id.in_(copies)
+            )
+        )
+        origins = dict(rows.tuples().all())
+    return replace(
+        schema,
+        tables=[replace(t, loaded_from=origins.get(t.dataset_id)) for t in schema.tables],
     )
 
 

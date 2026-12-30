@@ -21,7 +21,7 @@ import logging
 import os
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from libs.contracts.v1.provider import ProviderRequest
 from libs.dataagent_db import scoped_session
@@ -61,7 +61,7 @@ def secrets() -> SecretReader:
 
 async def source_for_provider(request: ProviderRequest) -> catalog.Source | None:
     """The source, for a principal of its org, when it is the Data Space's own or has a table
-    enabled there."""
+    enabled there that the principal may read."""
     if request.source_id == uuid.UUID("00000000-0000-0000-0000-000000000001"):
         return _internal_workspace_source(request.data_space_id, request.org_id)
     if request.principal_id is None:
@@ -78,6 +78,7 @@ async def source_for_provider(request: ProviderRequest) -> catalog.Source | None
                 table.data_space_id == request.data_space_id,
                 table.enabled.is_(True),
                 table.deleted_at.is_(None),
+                or_(table.scope != "personal", table.created_by == request.principal_id),
             )
             .limit(1)
         ):
