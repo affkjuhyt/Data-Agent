@@ -1119,3 +1119,39 @@ async def test_a_job_does_not_open_a_connection_that_has_not_passed_its_test(
     )
     assert seed.one("SELECT status FROM ingest.job_run WHERE job_id = %s", job) == "failed"
     assert read == []
+
+
+async def test_a_copy_loaded_elsewhere_reads_the_table_of_its_sources_data_space(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    """The copy's root is what makes the table's access policies hold on it; one loaded before
+    its table was scanned gets it on the next run."""
+    rates = _Rates(seed, monkeypatch, ddl_server, policy=None)
+    home = seed.row(
+        "org.data_space", org_id=rates.org, code="DS-NG", name="Nguồn", steward_id=rates.steward
+    )
+    source = seed.one("SELECT source_id FROM ingest.ingestion_job WHERE id = %s", rates.job)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET data_space_id = %s WHERE id = %s", (str(home), str(source))
+        )
+        cur.execute(
+            "UPDATE ingest.ingestion_job SET mode = 'full' WHERE id = %s", (str(rates.job),)
+        )
+    root = (
+        "SELECT d.origin_dataset_id FROM catalog.dataset d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.id WHERE j.id = %s"
+    )
+    await rates.run()
+    assert seed.one(root, rates.job) is None
+    scanned = seed.row(
+        "catalog.dataset",
+        org_id=rates.org,
+        data_space_id=home,
+        source_id=source,
+        origin="source",
+        schema_name="public",
+        table_name=rates.source_table,
+    )
+    await rates.run()
+    assert str(seed.one(root, rates.job)) == str(scanned)

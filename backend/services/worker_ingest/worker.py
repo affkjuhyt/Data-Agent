@@ -658,8 +658,9 @@ async def _scanned_table(
     session: Any, source: catalog.Source, job: ingest.IngestionJob
 ) -> tuple[catalog.Dataset | None, dict[str, catalog.ColumnMeta]]:
     """The dataset the source's scan made of the job's table in the job's Data Space, and its
-    columns by source name. The copy takes their labels, the personal-data ones above all: a
-    column masked on the table would otherwise be read unmasked on its copy."""
+    columns by source name; the source's own Data Space's when the job's has none. The copy takes
+    their labels, the personal-data ones above all: a column masked on the table would otherwise
+    be read unmasked on its copy."""
     try:
         schema_name, table_name = _table_of(source, job.source_object)
     except ValueError:  # a REST path names no scanned table
@@ -669,11 +670,12 @@ async def _scanned_table(
         select(ds)
         .where(
             ds.source_id == job.source_id,
-            ds.data_space_id == job.data_space_id,
+            ds.data_space_id.in_((job.data_space_id, source.data_space_id)),
             ds.schema_name == schema_name,
             ds.table_name == table_name,
             ds.deleted_at.is_(None),
         )
+        .order_by((ds.data_space_id == job.data_space_id).desc())
         .limit(1)
     )
     if scanned is None:
@@ -1171,6 +1173,8 @@ async def handle(event: Event) -> None:
             # DF-02: the table a version's rows are in; None for a table written before versioning.
             physical = write_to if write_to != table_name else None
             scanned, scanned_columns = await _scanned_table(session, source, job)
+            # The access policies of the table hold on its copy (governance.policy_in_force).
+            root_id = scanned and (scanned.origin_dataset_id or scanned.id)
             if dataset is None:
                 session.add(
                     catalog.Dataset(
@@ -1180,6 +1184,7 @@ async def handle(event: Event) -> None:
                         source_id=job.source_id,
                         data_space_id=job.data_space_id,
                         origin="source",
+                        origin_dataset_id=root_id,
                         # AC-04-06-05: the schema of its Data Space, not the shared one.
                         schema_name=schema,
                         table_name=table_name,
@@ -1226,6 +1231,7 @@ async def handle(event: Event) -> None:
                 if dataset.source_id is None:
                     dataset.source_id = job.source_id
                     dataset.origin = "source"
+                dataset.origin_dataset_id = dataset.origin_dataset_id or root_id
                 dataset.row_estimate = read
                 dataset.updated_by = principal_id
                 version_no = (

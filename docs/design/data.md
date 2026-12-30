@@ -54,6 +54,14 @@ Một bảng nguồn có thể là một `catalog.dataset` riêng ở mỗi Data
 (`POST /v1/sources/{id}:activate`) cho Data Space khác một dataset của riêng nó (`catalog/routes._share_table`), tự
 bật, tự che cột, tự mô tả. Quét lại cấu trúc thì các dataset ấy đi theo bảng gốc (`schema_changes.py`).
 
+Chính sách truy cập (ẩn cột, che cột, lọc dòng) là của bảng, không của một dataset (D118). Dataset gán chéo và bản sao đã
+nạp giữ bảng gốc của mình ở `origin_dataset_id`: bảng quét ở Data Space của nguồn. View `governance.policy_in_force` cho
+mỗi dataset các chính sách đang áp lên nó: đặt ở Data Space của nguồn thì áp ở mọi nơi đọc bảng, đặt ở nơi khác thì chỉ
+áp trong Data Space đó. Mọi nơi tra chính sách để đọc dữ liệu đi qua `libs/dataagent_db/policies.py`
+(`tests/unit/repo/test_policy_lookups.py` giữ điều này). Module này còn đổi tên cột theo dataset được đọc, vì bản sao ghi
+"Order Date" thành `order_date`. Lọc dòng nhắc cột không có trong bản sao thì truy vấn lỗi, không trả dòng chưa lọc. Bản
+sao từ REST API không có bảng gốc, nên chính sách đặt thẳng trên bản sao.
+
 ### 2.4 Kết nối dùng chung
 
 `catalog.connection` giữ cách tới một CSDL: máy chủ, cổng, database, `config` (tham số riêng của loại, như `sslmode`),

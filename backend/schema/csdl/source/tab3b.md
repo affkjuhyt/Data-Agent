@@ -619,6 +619,7 @@ Bảng hoặc view ở nguồn, hoặc bảng dẫn xuất và bảng tải tay 
 | source\_id | uuid | FK source; null với bảng dẫn xuất, bảng tải tay |
 | data\_space\_id | uuid, bắt buộc | logic → org.data\_space |
 | origin | text, bắt buộc, mặc định 'source' | source, derived, upload, data\_product, consolidated (dataset hợp nhất của P14, UC-14-05) |
+| origin\_dataset\_id | uuid | logic → catalog.dataset: bảng quét ở Data Space của nguồn mà dataset này đọc lại, qua gán bảng hoặc bản sao đã nạp; null là chính nó. Chính sách truy cập đi theo bảng gốc này (view governance.policy\_in\_force) |
 | schema\_name | text, bắt buộc |  |
 | table\_name | text, bắt buộc |  |
 | object\_kind | text, bắt buộc, mặc định 'table' | table, view, materialized\_view |

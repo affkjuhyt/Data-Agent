@@ -123,7 +123,8 @@ function PolicyList() {
                     header: 'Data Space',
                     headerClassName: 'w-[200px]',
                     className: 'text-foreground da-body-small',
-                    cell: (policy) => policy.data_space_name,
+                    cell: (policy) =>
+                      policy.inherited ? `Đặt ở ${policy.data_space_name}` : policy.data_space_name,
                   },
                   {
                     id: 'kind',
@@ -155,7 +156,7 @@ function PolicyList() {
                             icon: 'external-link',
                             onSelect: () => navigate('admin', 'POLICIES', policy.id),
                           },
-                          ...(policy.status === 'active'
+                          ...(policy.status === 'active' && !policy.inherited
                             ? [
                                 {
                                   label: 'Tắt chính sách',

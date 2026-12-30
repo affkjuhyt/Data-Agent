@@ -66,7 +66,8 @@ export default function PolicyDetail({ id }: { id: string }) {
               }
               description={[
                 POLICY_KIND[p.kind],
-                p.data_space_name && `Data Space ${p.data_space_name}`,
+                p.data_space_name &&
+                  (p.inherited ? `đặt ở ${p.data_space_name}` : `Data Space ${p.data_space_name}`),
                 POLICY_STATUS[p.status].label.toLowerCase(),
                 `phiên bản ${p.version}`,
                 p.owner_name && `chủ sở hữu ${p.owner_name}`,
@@ -74,9 +75,11 @@ export default function PolicyDetail({ id }: { id: string }) {
                 .filter(Boolean)
                 .join(' · ')}
               actions={
-                <Button loading={rerun.pending} onClick={() => rerun.run(p)}>
-                  Chạy thử lại
-                </Button>
+                !p.inherited && (
+                  <Button loading={rerun.pending} onClick={() => rerun.run(p)}>
+                    Chạy thử lại
+                  </Button>
+                )
               }
             />
             {rerun.error && (
@@ -96,12 +99,21 @@ export default function PolicyDetail({ id }: { id: string }) {
                   className="w-full"
                   mono
                 />
-                <Notice tone="info">
-                  Chưa sửa được quy tắc tại đây: hệ thống chưa hỗ trợ lưu phiên bản mới của một
-                  chính sách. Bạn vẫn mô phỏng và chạy thử được quy tắc hiện tại.
-                </Notice>
-                <h2 className="text-foreground da-heading-3">Mô phỏng: một người sẽ thấy gì</h2>
-                <Simulation policy={p} />
+                {p.inherited ? (
+                  <Notice tone="info">
+                    Chính sách đi theo bảng từ Data Space {p.data_space_name}. Ở đây chỉ xem; mô
+                    phỏng, chạy thử và tắt làm ở {p.data_space_name}.
+                  </Notice>
+                ) : (
+                  <>
+                    <Notice tone="info">
+                      Chưa sửa được quy tắc tại đây: hệ thống chưa hỗ trợ lưu phiên bản mới của một
+                      chính sách. Bạn vẫn mô phỏng và chạy thử được quy tắc hiện tại.
+                    </Notice>
+                    <h2 className="text-foreground da-heading-3">Mô phỏng: một người sẽ thấy gì</h2>
+                    <Simulation policy={p} />
+                  </>
+                )}
               </div>
               <SidePanel>
                 <h2 className="text-foreground da-heading-3">
@@ -125,7 +137,9 @@ export default function PolicyDetail({ id }: { id: string }) {
                   </dl>
                 ) : (
                   <p className="text-muted-foreground da-body-small">
-                    Chưa chạy thử. Bấm “Chạy thử lại” để xem ảnh hưởng trên truy vấn gần đây.
+                    {p.inherited
+                      ? 'Chưa chạy thử.'
+                      : 'Chưa chạy thử. Bấm “Chạy thử lại” để xem ảnh hưởng trên truy vấn gần đây.'}
                   </p>
                 )}
                 <p className="text-foreground da-body-small">

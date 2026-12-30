@@ -52,7 +52,6 @@ from libs.dataagent_db.models import (
     agent,
     catalog,
     context,
-    governance,
     inbox,
     monitor,
     period,
@@ -60,6 +59,7 @@ from libs.dataagent_db.models import (
 )
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.outbox_relay import Event, Handler
+from libs.dataagent_db.policies import PolicyInForce
 from services.worker_agent import lineage, proposals, questions, self_approval, semantic_review
 from services.worker_agent.answer.narrate import vn_number
 from services.worker_agent.eval_jobs import launch
@@ -476,8 +476,8 @@ async def _by_month(
             )
         covered = await session.scalar(
             select(func.count()).where(
-                governance.AccessPolicy.dataset_id.in_(list(compiled.dataset_ids)),
-                governance.AccessPolicy.status == "active",
+                PolicyInForce.dataset_id.in_(list(compiled.dataset_ids)),
+                PolicyInForce.status == "active",
             )
         )
         scoped = await session.scalar(

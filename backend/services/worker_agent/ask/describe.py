@@ -17,7 +17,8 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db.models import catalog, governance
+from libs.dataagent_db.models import catalog
+from libs.dataagent_db.policies import PolicyInForce
 from services.worker_agent.agentic.corpus import CorpusBrief
 from services.worker_agent.understand.resolver import Vocabulary
 
@@ -81,9 +82,7 @@ async def disabled_table_names(
     """Tables in the catalog the asker may know about, which load_space leaves out because
     they are disabled. The same privacy filter: not someone else's personal table, and not
     one an active access policy covers."""
-    covered = select(governance.AccessPolicy.dataset_id).where(
-        governance.AccessPolicy.status == "active"
-    )
+    covered = select(PolicyInForce.dataset_id).where(PolicyInForce.status == "active")
     rows = (
         await session.scalars(
             select(catalog.Dataset).where(

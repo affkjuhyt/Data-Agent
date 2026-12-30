@@ -5,6 +5,7 @@ import { MultiSelect, Select } from '../../design-system/Select';
 import { Table } from '../../design-system/Table';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { cn } from '../../lib/utils';
+import { listAccessPolicies } from '../../lib/v1/adminAccess';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
 import {
   cursorFor,
@@ -102,6 +103,12 @@ export function AssignTables({
 }) {
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
   const users = useV1(['listUsers'], listUsers);
+  // Read by stewards and admins only; for others the count is left out.
+  const policies = useV1(['listAccessPolicies'], listAccessPolicies);
+  const policiesOf = (datasetId: string | undefined) =>
+    (policies.data?.items ?? []).filter(
+      (p) => p.status === 'active' && datasetId && p.dataset_ids.includes(datasetId),
+    ).length;
   const people = useMemo(
     () =>
       (users.data?.items ?? [])
@@ -197,6 +204,11 @@ export function AssignTables({
                       {t.description && (
                         <span className="text-muted-foreground da-caption">{t.description}</span>
                       )}
+                      {policiesOf(t.dataset_id) > 0 && (
+                        <span className="text-muted-foreground da-caption">
+                          {policiesOf(t.dataset_id)} chính sách đi theo bảng này
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td className="px-da-md py-[9px]">
@@ -264,7 +276,8 @@ export function AssignTables({
           )}
           <p className="text-muted-foreground da-caption">
             Người phụ trách duyệt mọi thay đổi cấu trúc và yêu cầu quyền trên bảng của mình. Một
-            bảng có thể dùng ở nhiều Data Space; quyền theo dòng, cột đặt ở Quản trị · Chính sách.
+            bảng có thể dùng ở nhiều Data Space; chính sách đặt ở Data Space của nguồn (Quản trị ·
+            Chính sách) đi theo bảng.
           </p>
         </section>
         <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">

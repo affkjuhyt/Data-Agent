@@ -33,9 +33,10 @@ from sqlglot import exp
 
 from libs import tabular
 from libs.dataagent_db import scoped_session, uuid7, versioning
-from libs.dataagent_db.models import catalog, governance
+from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import pipeline as pl
 from libs.dataagent_db.outbox_relay import Event, Handler
+from libs.dataagent_db.policies import PolicyInForce
 from libs.sql_guard import SqlRejected, check_read_only, dialect_of, tables_of
 from services.worker_agent import column_edges
 from services.worker_agent.pipelines import _TYPES, MATERIALIZE_ROWS, physical_name
@@ -126,8 +127,8 @@ async def _build(
                 or_(
                     catalog.Dataset.scope == "personal",
                     exists().where(
-                        governance.AccessPolicy.dataset_id == catalog.Dataset.id,
-                        governance.AccessPolicy.status == "active",
+                        PolicyInForce.dataset_id == catalog.Dataset.id,
+                        PolicyInForce.status == "active",
                     ),
                 ),
             )

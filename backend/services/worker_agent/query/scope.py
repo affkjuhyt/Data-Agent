@@ -23,9 +23,10 @@ from sqlalchemy.orm import aliased
 from sqlglot import exp, parse_one
 
 from libs.dataagent_db import space_schema
-from libs.dataagent_db.models import catalog, governance
+from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import pipeline as pl
+from libs.dataagent_db.policies import Policy, PolicyInForce, policies_in_force
 from libs.sql_guard import SqlRejected
 
 
@@ -124,7 +125,7 @@ async def active_policies(
     principal_id: uuid.UUID,
     datasets: Iterable[catalog.Dataset],
     caller_kind: str | None = None,
-) -> list[governance.AccessPolicy]:
+) -> list[PolicyInForce]:
     """Return policies that apply to this principal; an empty applies_to means everyone.
 
     `applies_to.actors` (["agent"], ["person"]) narrows a policy to queries the agent runs, or the
@@ -157,18 +158,13 @@ async def active_policies(
             )
         ).all()
     }
-    policies = (
-        await session.scalars(
-            select(governance.AccessPolicy).where(
-                governance.AccessPolicy.dataset_id.in_([dataset.id for dataset in found]),
-                governance.AccessPolicy.status == "active",
-            )
-        )
-    ).all()
+    policies = await policies_in_force(
+        session, PolicyInForce.dataset_id.in_([dataset.id for dataset in found])
+    )
 
     actor = actor_of(caller_kind, user.kind)
 
-    def applies(policy: governance.AccessPolicy) -> bool:
+    def applies(policy: PolicyInForce) -> bool:
         raw = policy.applies_to if isinstance(policy.applies_to, dict) else {}
         users = {str(value) for value in raw.get("user_ids", [])}
         roles = {str(value) for value in raw.get("role_ids", [])}
@@ -326,7 +322,7 @@ def _reads(table: exp.Table, dataset: catalog.Dataset, source: catalog.Source) -
 
 
 async def covered_columns(
-    session: AsyncSession, policies: Iterable[governance.AccessPolicy]
+    session: AsyncSession, policies: Iterable[Policy]
 ) -> dict[uuid.UUID, list[str]]:
     """The current columns, in order, of each table a column or mask policy covers (the catalog's
     column_meta of its newest dataset version); rewrite_column_policies needs every one of them."""
@@ -369,6 +365,10 @@ def _masked(column: str, method: str) -> exp.Expr:
     raise OutOfScope(f"unsupported mask method {method}")
 
 
+def _set_at_home(policy: Policy) -> bool:
+    return isinstance(policy, PolicyInForce) and policy.from_home
+
+
 # What a covered table node may carry and still be read through its masked subquery.
 _PLAIN_TABLE = frozenset({"this", "db", "catalog", "alias", "only"})
 
@@ -377,7 +377,7 @@ def rewrite_column_policies(
     sql: str,
     *,
     dialect: str,
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
     datasets: Iterable[catalog.Dataset],
     source: catalog.Source,
     columns: Mapping[uuid.UUID, list[str]],
@@ -394,12 +394,18 @@ def rewrite_column_policies(
     """
     hidden: dict[uuid.UUID, set[str]] = {}
     masks: dict[uuid.UUID, dict[str, str]] = {}
-    for policy in policies:
+    # A mask set in the source's Data Space wins over another Data Space's on the same column.
+    masked_at_home: set[tuple[uuid.UUID, str]] = set()
+    for policy in sorted(policies, key=_set_at_home, reverse=True):
         names = {str(c).lower() for c in policy.columns or []}
         if policy.kind == "column":
             hidden.setdefault(policy.dataset_id, set()).update(names)
         elif policy.kind == "mask":
             for name in names:
+                if _set_at_home(policy):
+                    masked_at_home.add((policy.dataset_id, name))
+                elif (policy.dataset_id, name) in masked_at_home:
+                    continue
                 previous = masks.setdefault(policy.dataset_id, {}).get(name)
                 if previous is not None and previous != policy.mask_method:
                     raise OutOfScope(f"conflicting masks for column {name}")
@@ -474,7 +480,7 @@ def rewrite_access_policies(
     sql: str,
     *,
     dialect: str,
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
     user: org_models.AppUser,
     datasets: Iterable[catalog.Dataset],
     source: catalog.Source,
@@ -570,7 +576,7 @@ def rewrite_row_scopes(
 def apply_output_policies(
     columns: list[dict[str, str]],
     rows: list[list[object]],
-    policies: Iterable[governance.AccessPolicy],
+    policies: Iterable[Policy],
 ) -> tuple[list[dict[str, str]], list[list[object]]]:
     """Hide or mask result columns before any result consumer can see them."""
     hidden: set[str] = set()

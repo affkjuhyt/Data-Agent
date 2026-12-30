@@ -686,6 +686,10 @@ export interface AccessPolicy {
   applied_this_week: number | null;
   /** The last backtest (AccessPolicyDetail.latest_backtest); null in the list and until one ran. */
   last_backtest: Backtest | null;
+  /** Set in the Data Space of the table's source and followed here: read-only. */
+  inherited: boolean;
+  /** The datasets of this Data Space it holds for. */
+  dataset_ids: Uuid[];
 }
 
 export interface Backtest {
@@ -761,6 +765,8 @@ function readAccessPolicy(
     applied_this_week: raw.applied_this_week ?? null,
     last_backtest:
       raw.last_backtest ?? (raw.latest_backtest ? readBacktest(raw.latest_backtest) : null),
+    inherited: raw.inherited ?? false,
+    dataset_ids: raw.dataset_ids ?? [],
   };
 }
 

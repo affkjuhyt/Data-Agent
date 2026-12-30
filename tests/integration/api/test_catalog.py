@@ -2034,3 +2034,24 @@ async def test_the_dataset_list_says_certified_and_counts_columns(o: Org) -> Non
         )
         assert revoked.status_code == 200, revoked.text
         assert (await listed())[str(dataset)]["certified"] is False
+
+
+async def test_a_shared_table_names_the_one_it_reads_so_its_policies_follow(o: Org) -> None:
+    source = _source_row(o)
+    root = _dataset(o, source, table_name="du_no")
+    table = {
+        "name": "credit.du_no",
+        "data_space_id": str(o.other),
+        "owner_id": str(o.users["steward"]),
+    }
+    async with client(o) as api:
+        done = await api.post(
+            f"/v1/sources/{source}:activate", json={"tables": [table]}, headers=o.headers("admin")
+        )
+        assert done.status_code == 200, done.text
+    assert o.one(
+        "SELECT origin_dataset_id FROM catalog.dataset WHERE data_space_id = %s"
+        " AND table_name = 'du_no'",
+        o.other,
+    ) == str(root)
+    assert o.one("SELECT origin_dataset_id FROM catalog.dataset WHERE id = %s", root) is None

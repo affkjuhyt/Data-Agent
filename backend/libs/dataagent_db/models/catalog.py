@@ -284,6 +284,11 @@ class Dataset(Base):
         server_default=sql_text("'source'"),
         comment="source, derived, upload, data_product, consolidated (dataset hợp nhất của P14, UC-14-05)",
     )
+    origin_dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="logic → catalog.dataset: bảng quét ở Data Space của nguồn mà dataset này đọc lại, qua gán bảng hoặc bản sao đã nạp; null là chính nó. Chính sách truy cập đi theo bảng gốc này (view governance.policy_in_force)",
+    )
     schema_name: Mapped[str] = mapped_column(Text)
     table_name: Mapped[str] = mapped_column(Text)
     object_kind: Mapped[str] = mapped_column(

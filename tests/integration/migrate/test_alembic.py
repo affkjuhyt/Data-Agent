@@ -1387,3 +1387,91 @@ def test_a_migrated_cluster_counts_its_organisations_for_the_model_gateway(admin
     _alembic(db, "upgrade", "head")
     assert _one(db, exists) is True
     assert _one(db, "SELECT org.organization_count()") is not None
+
+
+def test_a_migrated_cluster_gives_each_dataset_the_table_it_reads(admin):
+    # v3_0114: a shared table and the loaded copies, a deleted job's too, get the scan in the
+    # source's Data Space as their root; a policy there then holds for all of them.
+    import uuid
+
+    _fresh(admin, "chain_origin", "chain_origin_audit")
+    db = _db(admin, "chain_origin")
+    _alembic(db, "upgrade", "head")
+    _alembic(db, "downgrade", "v3_0113")
+    assert _one(db, "SELECT to_regclass('governance.policy_in_force') IS NULL") is True
+    ids = {
+        name: str(uuid.uuid4())
+        for name in "org user home here source scan shared copy old_copy rest_copy".split()
+    }
+    rows = [
+        ("org.organization (id, code, name)", (ids["org"], "o", "O")),
+        (
+            "org.app_user (id, org_id, external_id, username, display_name)",
+            (ids["user"], ids["org"], "kc-s", "s", "S"),
+        ),
+        *(
+            (
+                "org.data_space (id, org_id, code, name, steward_id)",
+                (ids[space], ids["org"], space.upper(), space, ids["user"]),
+            )
+            for space in ("home", "here")
+        ),
+        (
+            "catalog.source (id, org_id, data_space_id, name, kind, database_name, secret_ref, mode)",
+            (ids["source"], ids["org"], ids["home"], "Shop", "mysql", "shop", "secret/x", "ingest"),
+        ),
+        *(
+            (
+                "catalog.dataset (id, org_id, data_space_id, source_id, origin, schema_name, table_name)",
+                (ids[name], ids["org"], ids[space], ids["source"], "source", schema, table),
+            )
+            for name, space, schema, table in (
+                ("scan", "home", "shop", "customers"),
+                ("shared", "here", "shop", "customers"),
+                ("copy", "home", "ws_home", "ingest_customers_1"),
+                ("old_copy", "here", "ws_here", "ingest_customers_2"),
+                ("rest_copy", "home", "ws_home", "ingest_orders"),
+            )
+        ),
+        *(
+            (
+                "ingest.ingestion_job (id, org_id, data_space_id, source_id, name, mode,"
+                " source_object, target_dataset_id, deleted_at)",
+                (
+                    str(uuid.uuid4()),
+                    ids["org"],
+                    ids[space],
+                    ids["source"],
+                    name,
+                    "full",
+                    source_object,
+                    ids[name],
+                    deleted_at,
+                ),
+            )
+            for name, space, source_object, deleted_at in (
+                ("copy", "home", "shop.customers", None),
+                # A bare name is the source's default schema's, here the MySQL database.
+                ("old_copy", "here", "customers", "2026-12-01"),
+                ("rest_copy", "home", "/v1/orders", None),
+            )
+        ),
+        (
+            "governance.access_policy (id, org_id, data_space_id, dataset_id, name, kind, columns)",
+            (str(uuid.uuid4()), ids["org"], ids["home"], ids["scan"], "P", "column", ["phone"]),
+        ),
+    ]
+    conn = psycopg2.connect(db)
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        for into, values in rows:
+            cur.execute(f"INSERT INTO {into} VALUES ({', '.join(['%s'] * len(values))})", values)
+    conn.close()
+    _alembic(db, "upgrade", "head")
+    origin = "SELECT origin_dataset_id::text FROM catalog.dataset WHERE id = '{}'"
+    assert {
+        name: _one(db, origin.format(ids[name])) for name in ("shared", "copy", "old_copy")
+    } == (dict.fromkeys(("shared", "copy", "old_copy"), ids["scan"]))
+    assert _one(db, origin.format(ids["scan"])) is None
+    assert _one(db, origin.format(ids["rest_copy"])) is None
+    assert _one(db, "SELECT count(*) FROM governance.policy_in_force") == 4

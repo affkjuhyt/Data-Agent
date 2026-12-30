@@ -40,9 +40,10 @@ from typing import Any, Literal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, context, governance
+from libs.dataagent_db import policies, scoped_session, uuid7
+from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.outbox_relay import Event
+from libs.dataagent_db.policies import covered as covered
 
 logger = logging.getLogger(__name__)
 
@@ -576,7 +577,7 @@ async def mirror_linked(
       description under its new name, to be confirmed.
     * A column the table lost is closed.
 
-    Their enabling and their policies stay their own."""
+    Their enabling and the policies set on them stay their own."""
     renames = renames or {}
     linked = (
         await session.scalars(
@@ -657,35 +658,8 @@ async def mirror_linked(
 async def cover_renamed_columns(
     org_id: uuid.UUID, dataset_id: uuid.UUID, renames: dict[str, str], by: uuid.UUID
 ) -> None:
-    """Every column or mask policy on a renamed column covers its new name too (the old name
-    stays); a row policy naming the old column fails its queries, it never lets rows through
-    (services/api/modules/governance/public.cover_renamed_columns, the same rule)."""
-    p = governance.AccessPolicy
     async with scoped_session(GOVERNANCE_ROLE, org_id, by) as session:
-        for policy in (
-            await session.scalars(
-                select(p)
-                .where(
-                    p.dataset_id == dataset_id,
-                    p.kind.in_(("column", "mask")),
-                    p.status != "disabled",
-                )
-                .with_for_update()
-            )
-        ).all():
-            columns = list(policy.columns or [])
-            added = covered(columns, renames)
-            if added:
-                policy.columns = [*columns, *added]
-
-
-def covered(columns: list[str], renames: dict[str, str]) -> list[str]:
-    """The new names a policy on `columns` must add: names compared as the policies are applied,
-    without regard to case."""
-    named = {c.lower() for c in columns}
-    return [
-        new for old, new in renames.items() if old.lower() in named and new.lower() not in named
-    ]
+        await policies.cover_renamed_columns(session, dataset_id, renames)
 
 
 async def apply(event: Event, proposal: dict[str, Any]) -> bool:

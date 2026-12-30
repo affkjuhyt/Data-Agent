@@ -16,11 +16,11 @@ from dataclasses import dataclass, field, replace
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from libs import clock
 from libs.dataagent_db import scoped_session, space_schema
-from libs.dataagent_db.models import catalog, context, governance, ingest
+from libs.dataagent_db.models import catalog, context, ingest
+from libs.dataagent_db.policies import PolicyInForce
 from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.sqlgen.schema import Col, Definition, Fk, Schema, Tbl, readable
 from services.worker_agent.sqlgen.verified import bind
@@ -53,26 +53,7 @@ async def load_space(
     known values of a column, never the profile's, which is the whole table's."""
     today = clock.today(await clock.space_zone(session, space_id))
     cal = await clock.space_calendar(session, space_id)
-    covered = select(governance.AccessPolicy.dataset_id).where(
-        governance.AccessPolicy.status == "active"
-    )
-    # A policy names one Data Space's dataset: a table its own Data Space holds under one is not
-    # shown here as another dataset of the same table, where that policy would not reach it.
-    home = aliased(catalog.Dataset)
-    covered_at_home = (
-        select(home.id)
-        .join(catalog.Source, catalog.Source.id == home.source_id)
-        .where(
-            home.source_id == catalog.Dataset.source_id,
-            home.schema_name == catalog.Dataset.schema_name,
-            home.table_name == catalog.Dataset.table_name,
-            home.data_space_id == catalog.Source.data_space_id,
-            home.id != catalog.Dataset.id,
-            home.id.in_(covered),
-        )
-        .correlate(catalog.Dataset)
-        .exists()
-    )
+    covered = select(PolicyInForce.dataset_id).where(PolicyInForce.status == "active")
     # A source in ingest mode is asked through its loaded copies only: its scanned tables point at
     # the source, which is never queried in place. An archived or deleted source's tables are
     # asked of no more; their rows stay for the answers already built on them.
@@ -90,7 +71,6 @@ async def load_space(
                     catalog.Dataset.scope != "personal", catalog.Dataset.created_by == principal_id
                 ),
                 catalog.Dataset.id.not_in(covered),
-                ~covered_at_home,
                 or_(
                     catalog.Dataset.source_id.is_(None),
                     catalog.Dataset.source_id.not_in(ingested),
