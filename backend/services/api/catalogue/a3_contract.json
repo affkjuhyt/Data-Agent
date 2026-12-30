@@ -3563,7 +3563,8 @@
     "allowed_dimensions": false,
     "additivity": false,
     "legal_basis": false,
-    "change_note": false
+    "change_note": false,
+    "business_condition_codes": false
    },
    "query": [],
    "returns": "MetricVersion",
@@ -3573,7 +3574,7 @@
      "business_rule_violated"
     ]
    ],
-   "request_text": "display_name*, description, expression*, filters, unit, decimals, direction, period_semantics*, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note"
+   "request_text": "display_name*, description, expression*, filters, unit, decimals, direction, period_semantics*, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note, business_condition_codes"
   },
   "GET /v1/data-elements": {
    "group": "Lớp ngữ cảnh",
@@ -3701,7 +3702,8 @@
     "allowed_dimensions": false,
     "additivity": false,
     "legal_basis": false,
-    "change_note": false
+    "change_note": false,
+    "business_condition_codes": false
    },
    "query": [],
    "returns": "MetricVersion",
@@ -3711,7 +3713,7 @@
      "invalid_state"
     ]
    ],
-   "request_text": "display_name, description, expression, filters, unit, decimals, direction, period_semantics, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note"
+   "request_text": "display_name, description, expression, filters, unit, decimals, direction, period_semantics, time_grain, time_dimension_id, allowed_dimensions, additivity, legal_basis, change_note, business_condition_codes"
   },
   "POST /v1/metric-versions/{id}:preview": {
    "group": "Lớp ngữ cảnh",

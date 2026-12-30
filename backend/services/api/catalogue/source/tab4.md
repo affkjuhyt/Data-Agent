@@ -958,13 +958,13 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/metric-tree | — | Các đẳng thức giữa chỉ số đọc từ công thức các phiên bản đang dùng (tổng, tích, tỷ số), để danh mục xếp chỉ số kết quả trên các chỉ số đầu vào | — |
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
-| POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
+| POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note, business\_condition\_codes | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
 | GET /v1/data-elements | ?status, ?q | Danh sách DataElement | — |
 | POST /v1/data-elements | code\*, name\*, base\_type\*, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 conflict (trùng mã) |
 | GET /v1/data-elements/{id} | — | DataElement | 404 not\_found |
 | PATCH /v1/data-elements/{id} | name, base\_type, description, unit, decimals, format, min\_value, max\_value, min\_length, max\_length, validation\_pattern, allowed\_values, example\_value | DataElement | 409 invalid\_state (đã retired) |
 | POST /v1/data-elements/{id}:retire | — | DataElement (status retired) | 409 in\_use (còn measure/dimension tham chiếu) |
-| PATCH /v1/metric-versions/{id} | display\_name, description, expression, filters, unit, decimals, direction, period\_semantics, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 409 invalid\_state (bản không còn là nháp) |
+| PATCH /v1/metric-versions/{id} | display\_name, description, expression, filters, unit, decimals, direction, period\_semantics, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note, business\_condition\_codes | MetricVersion | 409 invalid\_state (bản không còn là nháp) |
 | POST /v1/metric-versions/{id}:preview | periods | 202, Location tới eval\_run. Chạy trên 6 kỳ, so với bản đang dùng và số đã nộp; tạo đề xuất metric\_change khi gửi duyệt | — |
 | GET /v1/business-conditions | ?q, ?status | Danh sách BusinessCondition | — |
 | POST /v1/business-conditions | code\*, display\_name\*, description, definition | BusinessCondition kèm phiên bản | 409 conflict (trùng mã); 422 validation\_failed (cây điều kiện sai) |
