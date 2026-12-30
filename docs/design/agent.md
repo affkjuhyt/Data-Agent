@@ -376,7 +376,10 @@ SQL là alias `text_to_sql`, model nội bộ, không bao giờ model frontier.
 
 1. Liên kết schema (`sqlgen/schema.link_named`): bảng câu gọi trực tiếp hoặc qua giá trị, bảng planner nêu, đóng bao theo
    quan hệ đã duyệt; định nghĩa nghiệp vụ (SQL của measure, kỳ, công thức, bộ lọc) dẫn việc liên kết. Không bảng nào liên
-   quan thì lỗi `arguments` kèm danh sách bảng. Chỉ giữ bảng của một nguồn; nguồn phải `federated` và `active`/`testing`.
+   quan thì lỗi `arguments` kèm danh sách bảng. Người hỏi nêu đích danh `schema.bảng` mà Data Space không có
+   (`absent_tables`) thì hỏi lại, không đọc bảng khác thay. Chỉ giữ bảng của một nguồn; nguồn phải `federated` và
+   `active`/`testing`. Nguồn thuộc Data Space khác đọc được khi có bảng đang bật ở Data Space của câu hỏi
+   (`questions.source_for_provider`), và chỉ đọc các bảng đó (`query/scope.datasets_read`).
 2. Sáu ứng viên (`sqlgen/generate.candidates`): ba cách viết (`skeleton`, `examples`, `divide`) × hai nhiệt độ (0,2; 0,7),
    hỏi cùng lúc. Mẫu thứ hai của mỗi cách đọc góc nhìn chỉ theo chữ của câu khi nó khác góc nhìn theo định nghĩa, để hai
    cách đọc khác nhau chia phiếu thay vì cùng sai một bảng.

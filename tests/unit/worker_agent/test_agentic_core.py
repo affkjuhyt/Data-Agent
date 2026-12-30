@@ -1951,6 +1951,32 @@ def test_explore_sql_bans_audited_sql_on_the_shared_context(
     assert calls["n"] == 2
 
 
+def test_explore_sql_reads_no_other_table_for_one_that_is_not_here(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+    import uuid
+
+    from services.worker_agent.agentic.tools.query import ExploreSql, ExploreSqlArgs
+    from services.worker_agent.sqlgen.schema import Schema, Tbl
+
+    async def never(*_a, **_k):  # type: ignore[no-untyped-def]
+        raise AssertionError("no SQL is written")
+
+    async def space(*_a, **_k):  # type: ignore[no-untyped-def]
+        table = Tbl(uuid.uuid4(), "ws_1", "ingest_customers_1", "customers", ())
+        return types.SimpleNamespace(schema=Schema([table]), source_of={})
+
+    ctx = _explore_sql_ctx(monkeypatch, never, None, [])
+    monkeypatch.setattr("services.worker_agent.agentic.tools.query.load_space", space)
+    ctx.question = "Bảng shop.t có bao nhiêu dòng?"
+    result = asyncio.run(
+        ExploreSql().run(ctx, ExploreSqlArgs(question="Đếm số dòng", tables=["shop.t"]))
+    )
+    assert not result.ok and result.clarify is not None
+    assert "shop.t" in result.clarify.question and "customers" in result.clarify.question
+
+
 def test_explore_sql_asks_back_when_too_few_ways_agree(monkeypatch: pytest.MonkeyPatch) -> None:
     """D74: at ≤ 2/6 no dataset is kept, no number reaches the answer, the asker is asked."""
     import uuid

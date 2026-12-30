@@ -45,11 +45,9 @@ class RelationalProvider:
         source = await loaded if inspect.isawaitable(loaded) else loaded
         if source is None:
             raise LookupError(f"source not found: {request.source_id}")
-        if (
-            source.id != request.source_id
-            or source.org_id != request.org_id
-            or source.data_space_id != request.data_space_id
-        ):
+        # A source may serve a Data Space other than its own: the loader admits it, and run_query
+        # reads only the tables enabled in the request's Data Space.
+        if source.id != request.source_id or source.org_id != request.org_id:
             raise PermissionError("source is outside the provider request scope")
         if request.principal_id is None:
             # The read is shaped by the person it is for (their policies, invariant 13): a request

@@ -14,6 +14,7 @@ off a reseller's declared annual revenue, because those were the words the lexic
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 
@@ -230,15 +231,37 @@ def link(
 WHOLE_SCHEMA_TABLES = 8
 
 
+def _is_named(table: Tbl, name: str) -> bool:
+    """A loaded copy (ws_….ingest_t_01a2) is named as its source's table, shop.t: by its label."""
+    name = name.strip().lower()
+    return name in {table.qualified.lower(), table.name.lower(), table.label.lower()} or (
+        "." in name and name.rsplit(".", 1)[-1] == table.label.lower()
+    )
+
+
+_TABLE_SAID = re.compile(r"(?:bảng|table)\s+[\"'`]?(\w+\.\w+)", re.IGNORECASE)
+
+
+def absent_tables(asked: str, step: str, names: list[str], schema: Schema) -> list[str]:
+    """The tables (schema.table) the asker named, that this step is to read and the schema does not
+    hold. A name only the planner came up with is not one: the question's words decide then."""
+    said = asked.lower()
+    named = {n.strip().lower() for n in [*names, *_TABLE_SAID.findall(step)]}
+    return sorted(
+        n
+        for n in named
+        if "." in n
+        and re.search(rf"(?<![\w.]){re.escape(n)}(?!\w)", said)
+        and not any(_is_named(t, n) for t in schema.tables)
+    )
+
+
 def link_named(question: str, schema: Schema, names: list[str]) -> Linked:
     """The tables the planner named (schema.table, table or label, any case), linked as `link`
     links a question's own: their joins among them and the values the question names. With none
     named or none found, the question's words decide (`link`); when those link nothing either and
     the space is small, every table is a candidate."""
-    wanted = {n.strip().lower() for n in names if n.strip()}
-    chosen = [
-        t for t in schema.tables if wanted & {t.qualified.lower(), t.name.lower(), t.label.lower()}
-    ]
+    chosen = [t for t in schema.tables if any(_is_named(t, n) for n in names)]
     if not chosen:
         linked = link(question, schema)
         if linked.tables or len(schema.tables) > WHOLE_SCHEMA_TABLES:

@@ -21,6 +21,8 @@ import logging
 import os
 import uuid
 
+from sqlalchemy import select
+
 from libs.contracts.v1.provider import ProviderRequest
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
@@ -58,15 +60,29 @@ def secrets() -> SecretReader:
 
 
 async def source_for_provider(request: ProviderRequest) -> catalog.Source | None:
-    """Load a source under the same org, Data Space, and principal as the request."""
+    """The source, for a principal of its org, when it is the Data Space's own or has a table
+    enabled there."""
     if request.source_id == uuid.UUID("00000000-0000-0000-0000-000000000001"):
         return _internal_workspace_source(request.data_space_id, request.org_id)
     if request.principal_id is None:
         return None
     async with scoped_session(ROLE, request.org_id, request.principal_id) as session:
         source = await session.get(catalog.Source, request.source_id)
-        if source is not None:
-            session.expunge(source)
+        if source is None:
+            return None
+        table = catalog.Dataset
+        if source.data_space_id != request.data_space_id and not await session.scalar(
+            select(table.id)
+            .where(
+                table.source_id == source.id,
+                table.data_space_id == request.data_space_id,
+                table.enabled.is_(True),
+                table.deleted_at.is_(None),
+            )
+            .limit(1)
+        ):
+            return None
+        session.expunge(source)
         return source
 
 

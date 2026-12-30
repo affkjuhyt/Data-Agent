@@ -7,12 +7,13 @@ from typing import Any
 
 import pytest
 
+from libs.contracts.v1.provider import ProviderRequest
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from services.worker_agent import query_runs
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.executor import run_query
-from services.worker_agent.questions import secrets
+from services.worker_agent.questions import provider_registry, secrets
 from services.worker_agent.sqlgen.space import load_space
 
 from .conftest import Seed
@@ -118,3 +119,47 @@ async def test_an_ingest_source_is_shown_to_the_model_by_its_loaded_copies_only(
     with seed.conn.cursor() as cur:
         cur.execute("UPDATE catalog.source SET status = 'archived' WHERE id = %s", (str(source),))
     assert "ingest_loan_0a1b2c3d" not in await _tables(bank)
+
+
+async def test_a_source_of_another_data_space_answers_only_for_its_tables_enabled_here(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    home = seed.row(
+        "org.data_space", org_id=bank.org, code="DS-KHO", name="Kho", steward_id=bank.user
+    )
+
+    def execute(sql: str, *params: object) -> None:
+        with seed.conn.cursor() as cur:
+            cur.execute(sql, [str(p) for p in params])
+
+    async def read(table: str) -> Any:
+        request = ProviderRequest(
+            provider="relational",
+            org_id=bank.org,
+            data_space_id=bank.space,
+            principal_id=bank.user,
+            source_id=source,
+            sql=f"SELECT count(*) FROM bank.{table}",
+            caller_kind="question",
+            caller_id=bank.user,
+        )
+        return await provider_registry().get("relational").execute(request)
+
+    execute("UPDATE catalog.source SET data_space_id = %s WHERE id = %s", home, source)
+    # The home Data Space holds branch; loan alone is assigned here.
+    execute(
+        "UPDATE catalog.dataset SET data_space_id = %s WHERE source_id = %s AND id <> %s",
+        home,
+        source,
+        bank.loans,
+    )
+    assert (await read("loan")).error is None
+    assert "not a dataset of this Data Space" in ((await read("branch")).error or "")
+
+    execute("UPDATE catalog.dataset SET enabled = false WHERE id = %s", bank.loans)
+    with pytest.raises(LookupError):
+        await read("loan")
