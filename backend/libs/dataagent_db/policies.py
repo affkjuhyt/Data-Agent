@@ -48,7 +48,6 @@ class PolicyInForce(_Views):
     status: Mapped[str]
     updated_at: Mapped[datetime.datetime]
     from_dataset_id: Mapped[uuid.UUID]
-    from_data_space_id: Mapped[uuid.UUID]
     # Set in the Data Space of the table's source: its mask wins over one set elsewhere.
     from_home: Mapped[bool]
 

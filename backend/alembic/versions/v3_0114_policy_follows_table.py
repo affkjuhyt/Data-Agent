@@ -22,7 +22,7 @@ COMMENT ON COLUMN catalog.dataset.origin_dataset_id IS 'logic → catalog.datase
 CREATE OR REPLACE VIEW governance.policy_in_force WITH (security_invoker = true) AS
 SELECT p.id, p.org_id, d.data_space_id, d.id AS dataset_id, p.name, p.kind, p.applies_to,
   p.condition_expr, p.columns, p.mask_method, p.version, p.status, p.updated_at,
-  p.dataset_id AS from_dataset_id, p.data_space_id AS from_data_space_id,
+  p.dataset_id AS from_dataset_id,
   held.data_space_id = COALESCE(home.data_space_id, held.data_space_id) AS from_home
 FROM governance.access_policy p
 JOIN catalog.dataset held ON held.id = p.dataset_id

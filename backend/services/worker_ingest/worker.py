@@ -1174,7 +1174,7 @@ async def handle(event: Event) -> None:
             physical = write_to if write_to != table_name else None
             scanned, scanned_columns = await _scanned_table(session, source, job)
             # The access policies of the table hold on its copy (governance.policy_in_force).
-            root_id = scanned and (scanned.origin_dataset_id or scanned.id)
+            root_id = (scanned.origin_dataset_id or scanned.id) if scanned else None
             if dataset is None:
                 session.add(
                     catalog.Dataset(
