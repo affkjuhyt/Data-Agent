@@ -16,7 +16,7 @@ from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.outbox_relay import OutboxTableSource
 from libs.dataagent_db.policies import PolicyInForce, blanks, policies_in_force
-from services.worker_agent import policy_backtests, questions, schema_changes
+from services.worker_agent import policy_backtests, query_runs, questions, schema_changes
 from services.worker_agent.main import run_once
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.secrets import StaticReader
@@ -263,6 +263,13 @@ async def test_a_backtest_counts_the_runs_of_every_data_space_and_of_the_copies(
             (schema, str(shared.datasets["here copy"])),
         )
     workspace = questions._internal_workspace_source(here, shared.org)
+    async with scoped_session("svc_query", shared.org, shared.user) as session:
+        for table, source_id in (
+            (f"{schema}.khach_copy", workspace.id),
+            ("bank.khach", shared.source),
+        ):
+            found = await query_runs.sql_source(session, here, f"SELECT 1 FROM {table}")
+            assert str(found.id) == str(source_id)
     for space, sql, source in (
         ("home", 'SELECT "Số ĐT" FROM bank.khach', None),
         ("here", 'SELECT "Số ĐT" FROM bank.khach', None),
