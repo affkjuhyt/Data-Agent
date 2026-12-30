@@ -759,7 +759,10 @@ function readAccessPolicy(
     simulated_at: raw.simulated_at,
     activated_at: raw.activated_at,
     code: raw.code || '',
-    data_space_name: raw.data_space_name ?? spaces.get(raw.data_space_id) ?? '',
+    data_space_name:
+      raw.data_space_name ??
+      spaces.get(raw.data_space_id) ??
+      (raw.inherited ? 'Data Space khác' : ''),
     owner_name: raw.owner_name || (raw.created_by ? owners.get(raw.created_by) : '') || '',
     rule_text: raw.rule_text ?? ruleTextOf(raw),
     applied_this_week: raw.applied_this_week ?? null,

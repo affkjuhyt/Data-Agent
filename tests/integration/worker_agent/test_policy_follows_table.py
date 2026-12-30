@@ -201,6 +201,12 @@ async def test_a_renamed_column_is_covered_by_the_policies_of_every_data_space(
     }
 
 
+async def test_a_condition_the_copys_dialect_cannot_read_refuses_the_query(shared: Shared) -> None:
+    shared.policy("home scan", "row", condition_expr="`vung` = 'Bắc'")
+    refused = await shared.sql("here", "SELECT ten FROM bank.khach_copy")
+    assert refused.denied and not refused.rows
+
+
 async def test_another_organisation_sees_none_of_them(shared: Shared) -> None:
     shared.policy("home scan", "column", columns=["luong"])
     seen = select(PolicyInForce.dataset_id)

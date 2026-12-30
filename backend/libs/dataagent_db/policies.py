@@ -8,6 +8,7 @@ dataset the policy was set on.
 from __future__ import annotations
 
 import datetime
+import re
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -21,7 +22,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.sql import ColumnElement
 
 from libs.dataagent_db.models import catalog, governance
-from libs.tabular import physical_name, physical_names
+from libs.tabular import physical_name
 
 
 class _Views(DeclarativeBase):
@@ -94,34 +95,47 @@ async def _column_names(
     return names
 
 
+def _numbered(source: str, loaded: str) -> bool:
+    """`loaded` is what physical_names calls `source` when another column took its plain name, or
+    when it has no Latin letter: the plain name (or "column") and a position."""
+    plain = physical_name(source, "") or "column"
+    cut = re.escape(plain[:55]) + (".*" if len(plain) > 55 else "")
+    return re.fullmatch(cut + r"(_\d+){1,2}", loaded) is not None
+
+
 def _as_named(columns: Sequence[str], held: Sequence[str], read: Sequence[str]) -> list[str]:
     """`columns` of the dataset a policy was set on, with what the dataset read calls them: a loaded
-    copy has "Order Date" as order_date (libs/tabular.physical_names)."""
+    copy has "Order Date" as order_date (libs/tabular.physical_names). A numbered name no other
+    column explains is taken as covered: positions move between loads, and hiding one column too
+    many is safer than one too few."""
     covered = {c.lower() for c in columns}
-    same = {physical_name(c, "") for c in columns}
-    same |= {
-        loaded
-        for name, loaded in zip(held, physical_names(held), strict=True)
-        if name.lower() in covered
-    }
+    held_otherwise = {physical_name(h, "") for h in held if h.lower() not in covered}
+    read_plainly = {physical_name(r, "") for r in read}
+
+    def same(policy_name: str, name: str) -> bool:
+        return (
+            physical_name(policy_name, "") == name
+            or physical_name(name, "") == policy_name
+            or (name not in held_otherwise and _numbered(policy_name, name))
+            or (policy_name not in read_plainly and _numbered(name, policy_name))
+        )
+
     return [
         *columns,
-        *(
-            name
-            for name, loaded in zip(read, physical_names(read), strict=True)
-            if name.lower() not in covered and (name in same or loaded in covered)
-        ),
+        *(r for r in read if r.lower() not in covered and any(same(c, r) for c in covered)),
     ]
 
 
 def covered(columns: Iterable[str], renames: dict[str, str]) -> list[str]:
     """The new names a policy on `columns` must add after `renames` ({old: new}): compared as the
-    policies are applied, without regard to case, and by the name a loaded copy gives them."""
-    named = {n for c in columns for n in (c.lower(), physical_name(c, ""))}
+    policies are applied, without regard to case. An old name also counts by what a loaded copy
+    calls it; the new one is added unless it is there to the letter."""
+    named = {c.lower() for c in columns}
+    loaded = {physical_name(c, "") for c in columns} - {""}
     return [
         new
         for old, new in renames.items()
-        if {old.lower(), physical_name(old, "")} & named - {""} and new.lower() not in named
+        if (old.lower() in named or physical_name(old, "") in loaded) and new.lower() not in named
     ]
 
 

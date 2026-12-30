@@ -21,6 +21,7 @@ from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlglot import exp, parse_one
+from sqlglot.errors import SqlglotError
 
 from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog
@@ -257,7 +258,10 @@ def _bind_user(condition: str, user: org_models.AppUser, dialect: str) -> exp.Ex
         values.append(str(found))
         return f"{_USER_SLOT}{len(values) - 1}"
 
-    tree = parse_one(_USER_ATTRIBUTE.sub(slot, condition), dialect=dialect)
+    try:
+        tree = parse_one(_USER_ATTRIBUTE.sub(slot, condition), dialect=dialect)
+    except SqlglotError as exc:  # written for the source, read on a copy in another dialect
+        raise OutOfScope("the access policy's condition does not read on this table") from exc
 
     def literal(node: exp.Expr) -> exp.Expr:
         if isinstance(node, exp.Column) and not node.table and node.name.startswith(_USER_SLOT):
