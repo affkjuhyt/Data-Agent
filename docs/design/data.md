@@ -95,7 +95,8 @@ và tệp thì không có.
   trang: đạt thì đi tiếp, không đạt thì ở lại trên chính kết nối đó (địa chỉ chuyển sang `/<id>`), nên lần sau là sửa, không
   sinh kết nối thứ hai. Mở từ "Thêm nguồn" (`?from=connect`) thì đạt sẽ quay lại bước 2 với kết nối vừa tạo.
 - **"Thêm nguồn" kiểm tra kết nối trước, tạo nguồn sau** (`ConnectPage`). Bước 1 (`/data/connect`, `AddSourceStart`): ba lối
-  (cơ sở dữ liệu, tệp, REST API) và danh sách kết nối có tìm và lọc theo loại; bấm một dòng sang bước 2
+  (cơ sở dữ liệu, tệp, REST API) và các kết nối vẽ thành thẻ (`ConnectionCard`: loại, địa chỉ, trạng thái, số nguồn đang
+  dùng), có tìm và lọc theo loại, thẻ đầu là "Tạo kết nối mới"; bấm một thẻ sang bước 2
   (`/data/connect/<id kết nối>`): tên nguồn (mặc định tên kết nối) và cách dùng. Bước 3 kiểm tra kết nối rồi mới tạo nguồn
   qua `connection_id`, kiểm tra nguồn và quét. Kết nối dùng chung của Data Space khác chưa kiểm tra đạt thì không chọn được ở
   bước 1, và không kiểm tra được từ đây: bước 3 hiện kết quả gần nhất của nó. Nháp khi tải lại trang nằm trong
@@ -103,7 +104,12 @@ và tệp thì không có.
 - **Chọn schema** (PostgreSQL, SQL Server; `Driver.schemas`): `last_test.schemas` liệt kê schema tài khoản đọc được kèm số bảng;
   lựa chọn nằm ở nguồn (`scan_schemas`), để trống thì đọc `public` hoặc `dbo`. Khi chưa chọn, quyền ghi được xét trên mọi schema
   tài khoản thấy; đổi `scan_schemas` đưa nguồn về `draft` (`schemas_changed`) vì tài khoản có thể ghi được ở schema mới.
-- **Màn** Dữ liệu › Kết nối (`ConnectionsPage`): tìm, lọc, kiểm tra, xoá; tạo và sửa mở trang Tạo kết nối; menu ⋯ có "Thêm
+- **Màn Nguồn dữ liệu** (`SourcesPage`) là một danh sách phẳng. Tab trên bảng chia theo cách đọc: Tất cả, Cơ sở dữ liệu,
+  Tệp, REST API (`?loai=`, theo `doorOf`). Dưới tên mỗi nguồn là loại, rồi "qua kết nối <tên>" (link mở kết nối đó) hoặc địa chỉ
+  của tệp, API. Trạng thái là nhãn ngắn, lý do ở dòng dưới. Nguồn cần sửa có Notice đầu trang để lọc nhanh. Ở tab Cơ sở
+  dữ liệu có thêm bộ lọc Kết nối và link "Quản lý N kết nối".
+- **Màn Kết nối** (`ConnectionsPage`, `/data/connections[/<id>]`) không có mục riêng ở menu: mở từ danh sách nguồn, nằm dưới
+  Nguồn dữ liệu trong breadcrumb. Trang này dùng để tìm, lọc, kiểm tra, xoá; tạo và sửa mở trang Tạo kết nối; menu ⋯ có "Thêm
   nguồn từ kết nối này" (vào thẳng bước 2). Kết nối dùng chung của Data Space khác chỉ xem, và thêm nguồn được khi đã đạt.
 - **Khoá:** kết nối trước, rồi các nguồn theo id.
 

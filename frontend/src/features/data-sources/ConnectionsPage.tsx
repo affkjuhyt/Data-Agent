@@ -124,7 +124,7 @@ export default function ConnectionsPage() {
       <PageHeader
         bordered
         kind="source"
-        breadcrumb={['Dữ liệu', 'Kết nối']}
+        breadcrumb={['Dữ liệu', 'Nguồn dữ liệu', 'Kết nối']}
         title="Kết nối"
         description="Địa chỉ và tài khoản chỉ đọc mà các nguồn dùng để đọc cơ sở dữ liệu."
       />

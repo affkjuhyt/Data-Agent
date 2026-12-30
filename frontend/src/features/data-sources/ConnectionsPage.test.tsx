@@ -2,8 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { RailGroup } from '../../components/shell/areas';
-import { useRailCounts } from '../../components/shell/useRailCounts';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import ConnectionsPage from './ConnectionsPage';
@@ -81,14 +79,10 @@ it("only shows another Data Space's shared connection", async () => {
   expect(screen.queryByRole('menuitem', { name: 'Xoá' })).toBeNull();
 });
 
-it('brings the sidebar count down with a delete', async () => {
-  const rail = [{ items: [{ id: 'CONNECTIONS' }] }] as RailGroup[];
-  const Count = () => <output>{useRailCounts('data', rail).CONNECTIONS}</output>;
-  render(<Count />);
+it('deletes a connection after a confirm', async () => {
   await open();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'));
   await menuOf('Kho thẻ', 'Xoá');
   const confirm = await screen.findByRole('alertdialog', { name: 'Xoá Kho thẻ?' });
   fireEvent.click(within(confirm).getByRole('button', { name: 'Xoá' }));
-  await waitFor(() => expect(screen.getByText('2', { selector: 'output' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Kho thẻ' })).toBeNull());
 });

@@ -62,7 +62,6 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       label: 'Nguồn',
       items: [
         { id: 'SOURCES', label: 'Nguồn dữ liệu', icon: 'database', requires: 'admin_data' },
-        { id: 'CONNECTIONS', label: 'Kết nối', icon: 'plug', requires: 'admin_data' },
         { id: 'CRAWL', label: 'Thu thập ngoài', icon: 'globe' },
         { id: 'UPLOAD', label: 'Tải tệp', icon: 'upload' },
         { id: 'JOBS', label: 'Lượt nạp', icon: 'refresh', requires: 'admin_data' },
@@ -167,7 +166,6 @@ export function viewerOf(held: ReadonlySet<string>): {
 const ASKER_ANALYSIS_HIDDEN = new Set(['DASHBOARD', 'EXPLORE', 'FORECAST', 'ALERTS', 'REPORTS']);
 // An asker sees in Dữ liệu what they saw before the sidebar grew: every page since listed is a preparer's.
 const ASKER_DATA_HIDDEN = new Set([
-  'CONNECTIONS',
   'CRAWL',
   'JOBS',
   'DOC_QUALITY',
@@ -256,6 +254,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     ERRORS: 'SOURCES',
     EXPLORE: 'SOURCES',
     CONNECT_API: 'SOURCES',
+    CONNECTIONS: 'SOURCES',
     CONNECTION_SETUP: 'CONNECTIONS',
     JOB_NEW: 'JOBS',
     CRAWL_NEW: 'CRAWL',

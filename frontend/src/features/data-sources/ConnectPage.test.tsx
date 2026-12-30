@@ -91,17 +91,17 @@ describe('ConnectPage', () => {
     );
     open();
     expect(await screen.findByRole('heading', { name: 'Dữ liệu nằm ở đâu?' })).toBeInTheDocument();
-    await screen.findByRole('row', { name: 'Mở Kho thẻ' });
-    expect(screen.queryByRole('row', { name: 'Mở Kho tập đoàn' })).toBeNull();
+    await screen.findByRole('button', { name: /^Kho thẻ/ });
+    expect(screen.queryByRole('button', { name: /^Kho tập đoàn/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
     // Another Data Space's connection that has not passed is shown, not taken.
-    fireEvent.click(await screen.findByRole('row', { name: 'Mở Kho tập đoàn' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kho tập đoàn/ }));
     expect(await screen.findByText(/Data Space sở hữu chưa kiểm tra đạt/)).toBeInTheDocument();
     type('Tìm kết nối', 'card-db');
-    expect(screen.queryByRole('row', { name: 'Mở Kho tập đoàn' })).toBeNull();
-    fireEvent.click(screen.getByRole('row', { name: 'Mở Kho thẻ' }));
+    expect(screen.queryByRole('button', { name: /^Kho tập đoàn/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Kho thẻ/ }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'conn-card');
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo kết nối mới' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Tạo kết nối mới/ }));
     expect(app.navigate).toHaveBeenLastCalledWith('data', 'CONNECTION_SETUP', undefined, {
       query: { from: 'connect' },
     });

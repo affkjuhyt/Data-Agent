@@ -16,7 +16,11 @@ import TableProfilePage from './TableProfilePage';
 import UploadPage from './UploadPage';
 import { closeFacet, openFacet } from '../../test-utils/facets';
 
-const app = vi.hoisted(() => ({ navigate: vi.fn(), routeId: undefined as string | undefined }));
+const app = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  routeId: undefined as string | undefined,
+  searchStr: '',
+}));
 vi.mock('../../AppStateContext', () => ({ useAppState: () => app }));
 
 const server = setupServer();
@@ -28,6 +32,7 @@ afterEach(() => {
   server.resetHandlers();
   app.navigate.mockReset();
   app.routeId = undefined;
+  app.searchStr = '';
 });
 afterAll(() => server.close());
 
@@ -49,7 +54,7 @@ describe('SourcesPage', () => {
     expect(core).toHaveTextContent('core-db.noibo');
     expect(core).toHaveTextContent('Oracle');
     expect(core).toHaveTextContent('Đang đồng bộ');
-    expect(screen.getByText('Cần sửa · đăng nhập lỗi')).toBeInTheDocument();
+    expect(screen.getByText('đăng nhập lỗi')).toBeInTheDocument();
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 12 / 12 nguồn');
 
     fireEvent.click(core);
@@ -61,6 +66,25 @@ describe('SourcesPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Thêm nguồn' }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT');
+  });
+
+  it('shows one way of reading at a time, and only the sources to fix', async () => {
+    app.searchStr = '?loai=warehouse';
+    renderPage(<SourcesPage />);
+    await screen.findByRole('row', { name: 'Mở DWH bán lẻ' });
+    expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
+    expect(screen.getByRole('tab', { name: /Cơ sở dữ liệu/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /REST API/ }));
+    expect(app.navigate).toHaveBeenCalledWith('data', 'SOURCES', undefined, {
+      query: { loai: 'api' },
+      replace: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉ xem nguồn cần sửa' }));
+    expect(screen.queryByRole('row', { name: 'Mở Kho dữ liệu doanh nghiệp' })).toBeNull();
+    expect(screen.getByRole('row', { name: 'Mở DWH bán lẻ' })).toBeInTheDocument();
   });
 
   it('narrows by search and by the facets', async () => {

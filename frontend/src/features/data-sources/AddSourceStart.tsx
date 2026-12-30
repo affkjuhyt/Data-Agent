@@ -1,32 +1,39 @@
 import { useEffect } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
-import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { ManagePage } from '../../design-system/ManagePage';
 import { Notice } from '../../design-system/Notice';
-import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { listConnections, type ConnectionRow } from '../../lib/v1/connections';
 import { CONNECTOR_LABEL } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
+import { ConnectionCard } from './ConnectionCard';
 import { STEPS, StepBar } from './StepBar';
 import { ConnectorIcon } from './ConnectorIcon';
 import { doorOf } from './sourceDoors';
-import { connectionStatus } from './sourceFormat';
 
 const DOORS = [
-  { code: 'database', title: 'Cơ sở dữ liệu', hint: 'Đọc qua một kết nối', page: null },
-  { code: 'file', title: 'Tệp CSV, Excel', hint: 'Tải lên, thành một bảng', page: 'UPLOAD' },
+  {
+    code: 'database',
+    title: 'Cơ sở dữ liệu',
+    hint: 'Chọn một kết nối có sẵn hoặc tạo mới',
+    page: null,
+  },
+  {
+    code: 'file',
+    title: 'Tệp CSV, Excel',
+    hint: 'Tải lên là thành nguồn, không cần kết nối',
+    page: 'UPLOAD',
+  },
   {
     code: 'rest_api',
     title: 'REST API',
-    hint: 'Gọi địa chỉ, nạp về theo lịch',
+    hint: 'Địa chỉ và xác thực nhập ngay trong nguồn',
     page: 'CONNECT_API',
   },
 ] as const;
@@ -110,7 +117,8 @@ export function AddSourceStart({ kind }: { kind?: string }) {
       <section className="flex flex-col gap-1 px-da-3xl pt-da-xl">
         <h2 className="text-foreground da-heading-3">{STEPS[0]}</h2>
         <p className="text-muted-foreground da-caption">
-          Địa chỉ và tài khoản đã lưu. Bấm vào một dòng để dùng.
+          Kết nối giữ địa chỉ và tài khoản chỉ đọc. Một kết nối dùng cho nhiều nguồn, mỗi nguồn lấy
+          những bảng riêng.
         </p>
       </section>
       <ManagePage
@@ -148,49 +156,29 @@ export function AddSourceStart({ kind }: { kind?: string }) {
             />
           </div>
         }
-        onCreate={create}
-        createLabel="Tạo kết nối mới"
-        onOpen={pick}
-        columns={[
-          {
-            id: 'name',
-            header: 'Kết nối',
-            cell: (c) => (
-              <div
-                className={cn('flex min-w-0 items-center gap-da-md', blocked(c) && 'opacity-60')}
+        body={
+          <ul className="grid grid-cols-3 gap-da-lg max-[1279px]:grid-cols-2 max-[767px]:grid-cols-1">
+            <li>
+              <button
+                type="button"
+                onClick={create}
+                className="flex h-full min-h-[136px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong p-da-md text-center hover:bg-subtle"
               >
-                <ConnectorIcon code={c.kind} size={32} />
-                <div className="flex min-w-0 flex-col" title={c.endpoint}>
-                  <span className="flex items-center gap-2 font-medium">
-                    {c.name}
-                    {c.shared && <Badge>Dùng chung</Badge>}
-                  </span>
-                  <span className="break-all font-mono text-[12px] text-muted-foreground">
-                    {c.endpoint}
-                  </span>
-                </div>
-              </div>
-            ),
-          },
-          { id: 'kind', header: 'Loại', cell: (c) => c.kind_label },
-          {
-            header: 'Trạng thái',
-            cell: (c) => (
-              <StatusChip tone={connectionStatus(c).tone}>{connectionStatus(c).label}</StatusChip>
-            ),
-          },
-          {
-            id: 'sources',
-            header: 'Số nguồn',
-            className: 'tabular-nums',
-            cell: (c) => formatNumber(c.source_count),
-          },
-          {
-            header: <span className="sr-only">Chọn</span>,
-            className: 'w-10 text-muted-foreground',
-            cell: (c) => !blocked(c) && <Icon name="chevron-right" />,
-          },
-        ]}
+                <Icon name="plus" />
+                <span className="text-foreground da-body-strong">Tạo kết nối mới</span>
+                <span className="text-muted-foreground da-caption">
+                  MySQL, PostgreSQL, SQL Server, ClickHouse…
+                </span>
+              </button>
+            </li>
+            {view.matchedRows.map((c) => (
+              <li key={c.id}>
+                <ConnectionCard connection={c} blocked={blocked(c)} onPick={() => pick(c)} />
+              </li>
+            ))}
+          </ul>
+        }
+        columns={[]}
       />
     </div>
   );
